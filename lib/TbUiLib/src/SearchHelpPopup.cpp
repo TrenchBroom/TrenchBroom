@@ -20,6 +20,9 @@
 #include "ui/SearchHelpPopup.h"
 
 #include <QLabel>
+#include <QListWidget>
+#include <QStyle>
+#include <QStyleOptionViewItem>
 #include <QVBoxLayout>
 
 #include "ui/AppController.h"
@@ -30,6 +33,23 @@
 
 namespace tb::ui
 {
+namespace
+{
+
+constexpr auto MaxVisibleCompletions = qsizetype{8};
+
+// the list never has the focus, but its selection should be drawn as if it had
+class CompletionList : public QListWidget
+{
+protected:
+  void initViewItemOption(QStyleOptionViewItem* option) const override
+  {
+    QListWidget::initViewItemOption(option);
+    option->state |= QStyle::State_Active;
+  }
+};
+
+} // namespace
 
 SearchHelpPopup::SearchHelpPopup(AppController& appController, QWidget* parent)
   // Qt::Tool windows are plain top-level windows, and on Wayland, clients cannot
@@ -44,6 +64,53 @@ SearchHelpPopup::SearchHelpPopup(AppController& appController, QWidget* parent)
   setAttribute(Qt::WA_ShowWithoutActivating);
   setFrameShape(QFrame::StyledPanel);
   createGui();
+}
+
+QStringList SearchHelpPopup::completions() const
+{
+  auto result = QStringList{};
+  for (int row = 0; row < m_completionList->count(); ++row)
+  {
+    result.append(m_completionList->item(row)->text());
+  }
+  return result;
+}
+
+void SearchHelpPopup::setCompletions(const QStringList& completions)
+{
+  m_completionList->clear();
+  m_completionList->addItems(completions);
+  m_completionList->setVisible(!completions.isEmpty());
+
+  if (!completions.isEmpty())
+  {
+    const auto visibleRows = int(std::min(completions.size(), MaxVisibleCompletions));
+    m_completionList->setFixedHeight(
+      visibleRows * m_completionList->sizeHintForRow(0)
+      + 2 * m_completionList->frameWidth());
+  }
+
+  resize(width(), sizeHint().height());
+}
+
+QString SearchHelpPopup::selectedCompletion() const
+{
+  const auto* item = m_completionList->currentItem();
+  return item ? item->text() : QString{};
+}
+
+void SearchHelpPopup::selectNextCompletion()
+{
+  const auto row = m_completionList->currentRow();
+  m_completionList->setCurrentRow(std::min(row + 1, m_completionList->count() - 1));
+}
+
+void SearchHelpPopup::selectPreviousCompletion()
+{
+  if (const auto row = m_completionList->currentRow(); row > 0)
+  {
+    m_completionList->setCurrentRow(row - 1);
+  }
 }
 
 QString SearchHelpPopup::status() const
@@ -67,6 +134,18 @@ void SearchHelpPopup::showBelow(const QWidget& anchor)
 
 void SearchHelpPopup::createGui()
 {
+  m_completionList = new CompletionList{};
+  m_completionList->setObjectName("SearchHelpPopup_CompletionList");
+  // the search box keeps the focus while the completions are navigated with the keyboard
+  m_completionList->setFocusPolicy(Qt::NoFocus);
+  m_completionList->setUniformItemSizes(true);
+  m_completionList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  m_completionList->setVisible(false);
+
+  connect(m_completionList, &QListWidget::itemClicked, this, [&](const auto* item) {
+    emit completionClicked(item->text());
+  });
+
   m_statusLabel = new QLabel{};
   m_statusLabel->setObjectName("SearchHelpPopup_StatusLabel");
   m_statusLabel->setTextFormat(Qt::PlainText);
@@ -113,6 +192,7 @@ contain it, or whose layer or group name contains it. Use <code>*</code> and
     LayoutConstants::WideHMargin,
     LayoutConstants::WideVMargin);
   layout->setSpacing(LayoutConstants::MediumVMargin);
+  layout->addWidget(m_completionList);
   layout->addWidget(m_statusLabel);
   layout->addWidget(helpLabel);
   setLayout(layout);

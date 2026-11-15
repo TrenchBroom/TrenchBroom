@@ -18,8 +18,16 @@
  */
 
 #include <QApplication>
+#include <QColor>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QPalette>
+#include <QPixmap>
+#include <QStringList>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QWidget>
 #include <QtTest/QTest>
 
@@ -42,9 +50,11 @@
 #include "ui/SearchPanel.h"
 
 #include <memory>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace tb::ui
 {
@@ -315,6 +325,308 @@ TEST_CASE("SearchPanel")
     emit qApp->focusChanged(searchBox, nullptr);
     emit qApp->focusChanged(nullptr, searchBox);
     CHECK(popup->isVisible());
+  }
+
+  SECTION("typing a name shows the words that complete it")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    REQUIRE(popup->isVisible());
+
+    QTest::keyClicks(searchBox, "c");
+    CHECK(popup->completions() == QStringList{"center", "classname"});
+
+    QTest::keyClicks(searchBox, "la");
+    CHECK(popup->completions() == QStringList{"classname"});
+
+    // nothing is left to complete
+    QTest::keyClicks(searchBox, "ssname");
+    CHECK(popup->completions().isEmpty());
+
+    QTest::keyClicks(searchBox, " ");
+    CHECK(popup->completions().isEmpty());
+
+    QTest::keyClicks(searchBox, "i");
+    CHECK(popup->completions() == QStringList{"in", "intersects", "is"});
+  }
+
+  SECTION("a name that is already complete is not offered while it is edited")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+
+    searchBox->setText("classame");
+    searchBox->setCursorPosition(5);
+
+    QTest::keyClicks(searchBox, "n");
+    REQUIRE(searchBox->text() == "classname");
+    CHECK(popup->completions().isEmpty());
+
+    QTest::keyClick(searchBox, Qt::Key_Backspace);
+    REQUIRE(searchBox->text() == "classame");
+    CHECK(popup->completions() == QStringList{"classname"});
+  }
+
+  SECTION("keys are offered after a dot before a name is begun")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+
+    QTest::keyClicks(searchBox, "center.");
+    CHECK(popup->completions() == QStringList{"x", "y", "z"});
+
+    QTest::keyClicks(searchBox, " ");
+    CHECK(popup->completions() == QStringList{"x", "y", "z"});
+  }
+
+  SECTION("words are only offered after a range operator once a name is begun")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+
+    QTest::keyClicks(searchBox, "[1..");
+    CHECK(popup->completions().isEmpty());
+
+    QTest::keyClicks(searchBox, "c");
+    CHECK(popup->completions() == QStringList{"center", "classname"});
+  }
+
+  SECTION("the property keys of the map's entities are offered after properties")
+  {
+    mdl::addNode(
+      map,
+      mdl::parentForNodes(map),
+      std::make_unique<mdl::EntityNode>(mdl::Entity{{
+        {"classname", "trigger_once"},
+        {"target", "door1"},
+      }}));
+
+    // the keys are collected when the search box gets focus
+    emit qApp->focusChanged(nullptr, searchBox);
+
+    QTest::keyClicks(searchBox, "properties.");
+    CHECK(popup->completions().contains("target"));
+
+    QTest::keyClicks(searchBox, "ta");
+    CHECK(popup->completions() == QStringList{"target"});
+  }
+
+  SECTION("up and down select the completions")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    REQUIRE(popup->completions() == QStringList{"center", "classname"});
+    REQUIRE(popup->selectedCompletion().isEmpty());
+
+    // there is nothing before the first completion
+    QTest::keyClick(searchBox, Qt::Key_Up);
+    CHECK(popup->selectedCompletion().isEmpty());
+
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    CHECK(popup->selectedCompletion() == "center");
+
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    CHECK(popup->selectedCompletion() == "classname");
+
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    CHECK(popup->selectedCompletion() == "classname");
+
+    QTest::keyClick(searchBox, Qt::Key_Up);
+    CHECK(popup->selectedCompletion() == "center");
+
+    QTest::keyClick(searchBox, Qt::Key_Up);
+    CHECK(popup->selectedCompletion() == "center");
+
+    CHECK(searchBox->text() == "c");
+  }
+
+  SECTION("the selected completion is drawn as if the list had focus")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    REQUIRE(popup->selectedCompletion() == "center");
+
+    auto* completionList =
+      popup->findChild<QListWidget*>("SearchHelpPopup_CompletionList");
+    REQUIRE(completionList != nullptr);
+
+    // the style and the palette depend on the platform, so use ones that are known to
+    // draw active and inactive selections differently
+    auto* style = QStyleFactory::create("Fusion");
+    style->setParent(completionList);
+    completionList->setStyle(style);
+
+    auto palette = completionList->palette();
+    palette.setColor(QPalette::Active, QPalette::Highlight, Qt::red);
+    palette.setColor(QPalette::Inactive, QPalette::Highlight, Qt::blue);
+    completionList->setPalette(palette);
+
+    const auto image = completionList->viewport()->grab().toImage();
+    const auto itemCenter =
+      completionList->visualItemRect(completionList->item(0)).center();
+    CHECK(
+      image.pixelColor(itemCenter * image.devicePixelRatio()).rgb()
+      == QColor{Qt::red}.rgb());
+  }
+
+  SECTION("keys with modifiers don't select or insert a completion")
+  {
+    using T = std::tuple<Qt::Key, Qt::KeyboardModifier>;
+
+    const auto [key, modifier] = GENERATE(values<T>({
+      {Qt::Key_Up, Qt::ShiftModifier},
+      {Qt::Key_Up, Qt::ControlModifier},
+      {Qt::Key_Up, Qt::AltModifier},
+      {Qt::Key_Down, Qt::ShiftModifier},
+      {Qt::Key_Down, Qt::ControlModifier},
+      {Qt::Key_Down, Qt::AltModifier},
+      {Qt::Key_Tab, Qt::ControlModifier},
+    }));
+
+    CAPTURE(key, modifier);
+
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "n");
+    REQUIRE(popup->completions() == QStringList{"name", "normal", "null"});
+
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    REQUIRE(popup->selectedCompletion() == "normal");
+
+    // depending on the platform, some of these keys move the cursor, which updates the
+    // completions and leaves none selected
+    QTest::keyClick(searchBox, key, modifier);
+    CHECK(popup->selectedCompletion() != "name");
+    CHECK(popup->selectedCompletion() != "null");
+    CHECK(searchBox->text() == "n");
+  }
+
+  SECTION("return with a modifier runs the search even if a completion is selected")
+  {
+    const auto modifier =
+      GENERATE(Qt::ShiftModifier, Qt::ControlModifier, Qt::AltModifier);
+
+    CAPTURE(modifier);
+
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "ce");
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    REQUIRE(popup->selectedCompletion() == "center");
+
+    QTest::keyClick(searchBox, Qt::Key_Return, modifier);
+    CHECK(searchBox->text() == "ce");
+    CHECK(popup->completions().isEmpty());
+    CHECK(popup->status() == "'ce' did not match anything");
+  }
+
+  SECTION("the keypad modifier doesn't affect the completion keys")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    REQUIRE(popup->completions() == QStringList{"center", "classname"});
+
+    // on macOS, the arrow keys always have this modifier
+    QTest::keyClick(searchBox, Qt::Key_Down, Qt::KeypadModifier);
+    CHECK(popup->selectedCompletion() == "center");
+
+    QTest::keyClick(searchBox, Qt::Key_Down, Qt::KeypadModifier);
+    CHECK(popup->selectedCompletion() == "classname");
+
+    QTest::keyClick(searchBox, Qt::Key_Up, Qt::KeypadModifier);
+    CHECK(popup->selectedCompletion() == "center");
+
+    QTest::keyClick(searchBox, Qt::Key_Enter, Qt::KeypadModifier);
+    CHECK(searchBox->text() == "center");
+  }
+
+  SECTION("tab inserts the first completion in place of the name around the cursor")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "visible && loc");
+    QTest::keyClick(searchBox, Qt::Key_Left);
+    REQUIRE(popup->completions() == QStringList{"locked"});
+
+    QTest::keyClick(searchBox, Qt::Key_Tab);
+    CHECK(searchBox->text() == "visible && locked");
+    CHECK(searchBox->cursorPosition() == 17);
+    CHECK(popup->completions().isEmpty());
+  }
+
+  SECTION("return inserts the selected completion instead of running the search")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    QTest::keyClick(searchBox, Qt::Key_Down);
+    REQUIRE(popup->selectedCompletion() == "classname");
+
+    QTest::keyClick(searchBox, Qt::Key_Return);
+    CHECK(searchBox->text() == "classname");
+    CHECK(popup->completions().isEmpty());
+    CHECK(popup->status().isEmpty());
+  }
+
+  SECTION("return runs the search if no completion is selected")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "ce");
+    REQUIRE(popup->completions() == QStringList{"center"});
+
+    QTest::keyClick(searchBox, Qt::Key_Return);
+    CHECK(searchBox->text() == "ce");
+    CHECK(popup->completions().isEmpty());
+    CHECK(popup->status() == "'ce' did not match anything");
+  }
+
+  SECTION("clicking a completion inserts it")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    QApplication::processEvents();
+
+    auto* completionList =
+      popup->findChild<QListWidget*>("SearchHelpPopup_CompletionList");
+    REQUIRE(completionList != nullptr);
+    REQUIRE(completionList->count() == 2);
+
+    const auto itemCenter =
+      completionList->visualItemRect(completionList->item(1)).center();
+    QTest::mouseClick(completionList->viewport(), Qt::LeftButton, {}, itemCenter);
+
+    CHECK(searchBox->text() == "classname");
+    CHECK(popup->completions().isEmpty());
+  }
+
+  SECTION("an inserted completion is searched for once typing pauses")
+  {
+    emit qApp->focusChanged(nullptr, searchBox);
+    setQueryText(*searchBox, "classname == 'info_player_start' && vis");
+    REQUIRE(popup->completions() == QStringList{"visible"});
+
+    // let the search for the text as typed run first
+    REQUIRE(QTest::qWaitFor([&] { return !popup->status().isEmpty(); }, 5000));
+    REQUIRE(map.selection().nodes == std::vector<mdl::Node*>{});
+
+    QTest::keyClick(searchBox, Qt::Key_Tab);
+    REQUIRE(searchBox->text() == "classname == 'info_player_start' && visible");
+
+    REQUIRE(QTest::qWaitFor([&] { return map.selection().hasNodes(); }, 5000));
+    CHECK(map.selection().nodes == std::vector<mdl::Node*>{playerStart});
+  }
+
+  SECTION("escape hides the completions before it hides the popup")
+  {
+    const auto modifier = GENERATE(Qt::NoModifier, Qt::ShiftModifier);
+
+    CAPTURE(modifier);
+
+    emit qApp->focusChanged(nullptr, searchBox);
+    QTest::keyClicks(searchBox, "c");
+    REQUIRE(!popup->completions().isEmpty());
+
+    QTest::keyClick(searchBox, Qt::Key_Escape, modifier);
+    CHECK(popup->completions().isEmpty());
+    CHECK(popup->isVisible());
+
+    QTest::keyClick(searchBox, Qt::Key_Escape, modifier);
+    CHECK(!popup->isVisible());
   }
 
   SECTION("the popup follows the search box when a widget containing it moves")
