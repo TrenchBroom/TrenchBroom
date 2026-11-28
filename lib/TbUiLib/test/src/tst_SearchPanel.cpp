@@ -266,6 +266,13 @@ TEST_CASE("SearchPanel")
     CHECK(popup->focusWidget() == popup);
   }
 
+  SECTION("clicking the popup doesn't take the focus from the search box")
+  {
+    // whether clicking a window activates it depends on the platform, so this can only
+    // check that the popup's window refuses to be activated
+    CHECK(popup->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+  }
+
   SECTION("the popup is shown while the search box or the popup has focus")
   {
     // emitted directly because whether the test window becomes active, and hence
