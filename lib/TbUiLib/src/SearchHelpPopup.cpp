@@ -42,14 +42,8 @@ SearchHelpPopup::SearchHelpPopup(AppController& appController, QWidget* parent)
   , m_appController{appController}
 {
   setAttribute(Qt::WA_ShowWithoutActivating);
-  setFocusPolicy(Qt::ClickFocus);
   setFrameShape(QFrame::StyledPanel);
   createGui();
-
-  // Make this the focus widget of its window. When a window without a focus widget is
-  // activated by a click, Qt clears the focus instead of moving it into that window, and
-  // the popup is hidden before the click is processed.
-  setFocus();
 }
 
 QString SearchHelpPopup::status() const
