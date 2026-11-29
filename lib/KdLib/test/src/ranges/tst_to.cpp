@@ -124,6 +124,41 @@ struct counting_forward_iterator
   std::size_t* increment_count = nullptr;
 };
 
+// A value that counts how often it is moved. The count is shared with all copies of the
+// value.
+struct counting_value
+{
+  counting_value(const int i, std::size_t& count)
+    : value{i}
+    , move_count{&count}
+  {
+  }
+
+  counting_value(const counting_value&) = default;
+
+  counting_value(counting_value&& other) noexcept
+    : value{other.value}
+    , move_count{other.move_count}
+  {
+    ++*move_count;
+  }
+
+  counting_value& operator=(const counting_value&) = default;
+
+  counting_value& operator=(counting_value&& other) noexcept
+  {
+    value = other.value;
+    move_count = other.move_count;
+    ++*move_count;
+    return *this;
+  }
+
+  bool operator<(const counting_value& other) const { return value < other.value; }
+
+  int value;
+  std::size_t* move_count;
+};
+
 } // namespace
 
 TEST_CASE("to")
@@ -193,19 +228,6 @@ TEST_CASE("to")
                                return std::pair{i, std::to_string(i)};
                              });
 
-    SECTION("flat containers")
-    {
-      CHECK((first3 | ranges::to<flat_set>()) == flat_set{0, 1, 2});
-      CHECK((first3 | ranges::to<flat_set<int>>()) == flat_set{0, 1, 2});
-
-      CHECK(
-        (first3Pairs | ranges::to<flat_map>())
-        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
-      CHECK(
-        (first3Pairs | ranges::to<flat_map<int, std::string>>())
-        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
-    }
-
     SECTION("ordered containers")
     {
       CHECK((first3 | ranges::to<std::set>()) == std::set{0, 1, 2});
@@ -245,7 +267,6 @@ TEST_CASE("to")
 
     SECTION("elements that must be converted")
     {
-      CHECK((first3 | ranges::to<flat_set<double>>()) == flat_set{0.0, 1.0, 2.0});
       CHECK((first3 | ranges::to<std::set<double>>()) == std::set{0.0, 1.0, 2.0});
     }
 
@@ -260,6 +281,100 @@ TEST_CASE("to")
       CHECK_THAT(
         m | std::views::values | std::views::transform([](const auto& p) { return *p; }),
         RangeEquals(std::vector{0, 1, 2}));
+    }
+  }
+
+  SECTION("into a container that supports insert_range")
+  {
+    // These aren't common ranges, so they can't be passed to the container's iterator
+    // constructor.
+    const auto first3 =
+      std::views::iota(0) | std::views::take_while([](const int i) { return i < 3; });
+    const auto first3Pairs = first3 | std::views::transform([](const int i) {
+                               return std::pair{i, std::to_string(i)};
+                             });
+
+    SECTION("flat_set")
+    {
+      CHECK((first3 | ranges::to<flat_set>()) == flat_set{0, 1, 2});
+      CHECK((first3 | ranges::to<flat_set<int>>()) == flat_set{0, 1, 2});
+      CHECK((first3 | ranges::to<flat_set<double>>()) == flat_set{0.0, 1.0, 2.0});
+    }
+
+    SECTION("flat_map")
+    {
+      CHECK(
+        (first3Pairs | ranges::to<flat_map>())
+        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<flat_map<int, std::string>>())
+        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+    }
+
+    SECTION("range of unsorted elements with duplicates")
+    {
+      const auto unsorted = std::vector{2, 0, 1, 2, 0};
+      const auto r =
+        std::views::iota(0) | std::views::take_while([](const int i) { return i < 5; });
+
+      CHECK(
+        (r | std::views::transform([&](const int i) {
+           return unsorted[static_cast<std::size_t>(i)];
+         })
+         | ranges::to<flat_set>())
+        == flat_set{0, 1, 2});
+
+      // the first of several elements with the same key is kept
+      CHECK(
+        (r | std::views::transform([&](const int i) {
+           return std::pair{unsorted[static_cast<std::size_t>(i)], std::to_string(i)};
+         })
+         | ranges::to<flat_map>())
+        == flat_map<int, std::string>{{0, "1"}, {1, "2"}, {2, "0"}});
+    }
+
+    SECTION("range of move-only elements")
+    {
+      const auto m = first3 | std::views::transform([](const int i) {
+                       return std::pair{i, std::make_unique<int>(i)};
+                     })
+                     | ranges::to<flat_map<int, std::unique_ptr<int>>>();
+
+      CHECK(m.keys() == std::vector{0, 1, 2});
+      CHECK_THAT(
+        m.values() | std::views::transform([](const auto& p) { return *p; }),
+        RangeEquals(std::vector{0, 1, 2}));
+    }
+
+    SECTION("elements are sorted only once")
+    {
+      // Inserting these elements one by one would move all elements that were already
+      // inserted every time, so about 500 * 1000 moves would be required in total.
+      constexpr auto element_count = std::size_t{1000};
+      constexpr auto max_move_count = element_count * element_count / 4;
+
+      auto move_count = std::size_t{0};
+      const auto descending =
+        std::views::iota(0) | std::views::take_while([](const int i) { return i < 1000; })
+        | std::views::transform(
+          [&](const int i) { return counting_value{-i, move_count}; });
+
+      SECTION("flat_set")
+      {
+        const auto s = descending | ranges::to<flat_set>();
+        CHECK(s.size() == element_count);
+        CHECK(move_count < max_move_count);
+      }
+
+      SECTION("flat_map")
+      {
+        const auto m =
+          descending
+          | std::views::transform([](auto v) { return std::pair{std::move(v), 0}; })
+          | ranges::to<flat_map>();
+        CHECK(m.size() == element_count);
+        CHECK(move_count < max_move_count);
+      }
     }
   }
 
