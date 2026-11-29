@@ -53,7 +53,6 @@ constexpr bool container_appendable = requires(C& c, Reference&& ref) {
   requires(
     requires { c.emplace_back(std::forward<Reference>(ref)); }
     || requires { c.push_back(std::forward<Reference>(ref)); }
-    || requires { c.emplace(c.end(), std::forward<Reference>(ref)); }
     || requires { c.insert(c.end(), std::forward<Reference>(ref)); });
 };
 
@@ -68,10 +67,6 @@ constexpr void container_append(C& c, Reference&& ref)
   else if constexpr (requires { c.push_back(std::forward<Reference>(ref)); })
   {
     c.push_back(std::forward<Reference>(ref));
-  }
-  else if constexpr (requires { c.emplace(c.end(), std::forward<Reference>(ref)); })
-  {
-    c.emplace(c.end(), std::forward<Reference>(ref));
   }
   else
   {

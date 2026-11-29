@@ -183,24 +183,84 @@ TEST_CASE("to")
   SECTION("into a container whose emplace doesn't take a position")
   {
     // These aren't common ranges, so their elements are appended one by one. The emplace
-    // functions of the flat containers only take an element's constructor arguments, so
-    // the elements must be appended by calling insert with a position instead.
+    // functions of associative containers only take an element's constructor arguments,
+    // so the elements must be appended by calling insert with a position instead. Those
+    // of the standard containers are unconstrained, so it appears as if they could be
+    // called with a position, too.
     const auto first3 =
       std::views::iota(0) | std::views::take_while([](const int i) { return i < 3; });
-
-    CHECK((first3 | ranges::to<flat_set>()) == flat_set{0, 1, 2});
-    CHECK((first3 | ranges::to<flat_set<int>>()) == flat_set{0, 1, 2});
-
     const auto first3Pairs = first3 | std::views::transform([](const int i) {
                                return std::pair{i, std::to_string(i)};
                              });
 
-    CHECK(
-      (first3Pairs | ranges::to<flat_map>())
-      == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
-    CHECK(
-      (first3Pairs | ranges::to<flat_map<int, std::string>>())
-      == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+    SECTION("flat containers")
+    {
+      CHECK((first3 | ranges::to<flat_set>()) == flat_set{0, 1, 2});
+      CHECK((first3 | ranges::to<flat_set<int>>()) == flat_set{0, 1, 2});
+
+      CHECK(
+        (first3Pairs | ranges::to<flat_map>())
+        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<flat_map<int, std::string>>())
+        == flat_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+    }
+
+    SECTION("ordered containers")
+    {
+      CHECK((first3 | ranges::to<std::set>()) == std::set{0, 1, 2});
+      CHECK((first3 | ranges::to<std::set<int>>()) == std::set{0, 1, 2});
+      CHECK((first3 | ranges::to<std::multiset<int>>()) == std::multiset{0, 1, 2});
+
+      CHECK(
+        (first3Pairs | ranges::to<std::map>())
+        == std::map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<std::map<int, std::string>>())
+        == std::map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<std::multimap<int, std::string>>())
+        == std::multimap<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+    }
+
+    SECTION("unordered containers")
+    {
+      CHECK((first3 | ranges::to<std::unordered_set>()) == std::unordered_set{0, 1, 2});
+      CHECK(
+        (first3 | ranges::to<std::unordered_set<int>>()) == std::unordered_set{0, 1, 2});
+      CHECK(
+        (first3 | ranges::to<std::unordered_multiset<int>>())
+        == std::unordered_multiset{0, 1, 2});
+
+      CHECK(
+        (first3Pairs | ranges::to<std::unordered_map>())
+        == std::unordered_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<std::unordered_map<int, std::string>>())
+        == std::unordered_map<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+      CHECK(
+        (first3Pairs | ranges::to<std::unordered_multimap<int, std::string>>())
+        == std::unordered_multimap<int, std::string>{{0, "0"}, {1, "1"}, {2, "2"}});
+    }
+
+    SECTION("elements that must be converted")
+    {
+      CHECK((first3 | ranges::to<flat_set<double>>()) == flat_set{0.0, 1.0, 2.0});
+      CHECK((first3 | ranges::to<std::set<double>>()) == std::set{0.0, 1.0, 2.0});
+    }
+
+    SECTION("move-only elements")
+    {
+      const auto m = first3 | std::views::transform([](const int i) {
+                       return std::pair{i, std::make_unique<int>(i)};
+                     })
+                     | ranges::to<std::map<int, std::unique_ptr<int>>>();
+
+      CHECK_THAT(m | std::views::keys, RangeEquals(std::vector{0, 1, 2}));
+      CHECK_THAT(
+        m | std::views::values | std::views::transform([](const auto& p) { return *p; }),
+        RangeEquals(std::vector{0, 1, 2}));
+    }
   }
 
   SECTION("range of move-only elements")
