@@ -36,6 +36,7 @@
 #include "mdl/TestUtils.h"
 #include "mdl/UvAttributes.h"
 
+#include "kd/ranges/cartesian_product_view.h"
 #include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
@@ -486,6 +487,45 @@ void doWithTransformedStandardCubeFaces(L&& lambda)
       lambda(face);
     }
   });
+}
+
+/**
+ * Calls the given lambda for every face of a 128 unit Standard cube, once for each
+ * combination of a texture rotation, a texture scale and a texture offset.
+ *
+ * The texture rotations are the given angles in degrees. The texture scales are fixed:
+ * (1, 1), an uneven (0.5, 2), and a mirrored (-1, 1). Each combination is tried with a
+ * texture offset of (0, 0) and of (16, 8), so that a non-zero offset is covered too.
+ */
+template <class L>
+void doWithRotatedAndScaledStandardCubeFaces(
+  const std::vector<float>& textureRotationsInDegrees, L&& lambda)
+{
+  const auto worldBounds = vm::bbox3d{4096.0};
+  auto material =
+    gl::Material{"testMaterial", gl::createTextureResource(gl::Texture{64, 64})};
+
+  const auto textureScales = std::vector<vm::vec2f>{{1, 1}, {0.5f, 2}, {-1, 1}};
+  const auto textureOffsets = std::vector<vm::vec2f>{{0, 0}, {16, 8}};
+
+  auto cube =
+    BrushBuilder{MapFormat::Standard, worldBounds}.createCube(128.0, "") | kdl::value();
+  for (auto& face : cube.faces())
+  {
+    face.setMaterial(&material);
+  }
+
+  for (const auto& [rotation, scale, offset] : kdl::views::cartesian_product(
+         textureRotationsInDegrees, textureScales, textureOffsets))
+  {
+    CAPTURE(rotation, scale, offset);
+
+    for (auto& face : cube.faces())
+    {
+      REQUIRE(face.setUvAttributes({offset, scale, rotation}).is_success());
+      lambda(face);
+    }
+  }
 }
 
 /**
@@ -1450,6 +1490,19 @@ TEST_CASE("BrushFace")
         checkFaceUvsEqual(standardFace, standardFaceRoundTrip);
       });
     }
+
+    SECTION("preserves UVs of rotated and scaled textures converted to parallel")
+    {
+      doWithRotatedAndScaledStandardCubeFaces(
+        {30.0f, 45.0f, 90.0f, 180.0f, 270.0f}, [](const BrushFace& standardFace) {
+          auto valveFace = standardFace;
+          REQUIRE(valveFace.convertToParallel());
+
+          auto standardFaceRoundTrip = valveFace;
+          REQUIRE(standardFaceRoundTrip.convertToParaxial());
+          checkFaceUvsEqual(standardFace, standardFaceRoundTrip);
+        });
+    }
   }
 
   SECTION("convertToParallel")
@@ -1464,6 +1517,16 @@ TEST_CASE("BrushFace")
         CHECK(valveFace.uvCoordSystem().is<ParallelUvCoordSystem>());
         checkFaceUvsEqual(standardFace, valveFace);
       });
+    }
+
+    SECTION("preserves UVs of rotated and scaled textures")
+    {
+      doWithRotatedAndScaledStandardCubeFaces(
+        {2.0f, 30.0f, 45.0f, 90.0f, 180.0f, 270.0f}, [](const BrushFace& standardFace) {
+          auto valveFace = standardFace;
+          REQUIRE(valveFace.convertToParallel());
+          checkFaceUvsEqual(standardFace, valveFace);
+        });
     }
   }
 

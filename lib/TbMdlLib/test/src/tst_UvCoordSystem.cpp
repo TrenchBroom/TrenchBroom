@@ -23,6 +23,7 @@
 #include "mdl/ParaxialUvCoordSystem.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/UvCoordSystem.h"
+#include "mdl/UvUtils.h"
 
 #include "kd/result.h"
 
@@ -386,6 +387,59 @@ TEST_CASE("ParaxialUvCoordSystem")
       CHECK(
         ParaxialUvCoordSystem::createFromNormal(normal, testUvAttributes)
         == Result<ParaxialUvCoordSystem>{expectedError});
+    }
+  }
+
+  SECTION("createFromParallel")
+  {
+    const auto uvCoords = [](const auto& system, const vm::vec3d& point) {
+      const auto& uvAttributes = system.uvAttributes();
+      return computeUvCoords(point, system.uAxis(), system.vAxis(), uvAttributes.scale)
+             + uvAttributes.offset;
+    };
+
+    SECTION("keeps the UVs of Valve axes that match a paraxial projection")
+    {
+      // a floor, a wall and an oblique face, each through the origin
+      using T = std::tuple<vm::vec3d, vm::vec3d>;
+      const auto [point1, point2] = GENERATE(values<T>({
+        {{64, 0, 0}, {0, 64, 0}},
+        {{0, 64, 0}, {0, 0, 64}},
+        {{64, -32, 0}, {0, 48, -32}},
+      }));
+      const auto point0 = vm::vec3d{0, 0, 0};
+      const auto rotation = GENERATE(0.0f, 30.0f, 90.0f, 180.0f, 270.0f);
+      const auto scale = GENERATE(vm::vec2f{1, 1}, vm::vec2f{0.5f, 2}, vm::vec2f{-1, 1});
+      CAPTURE(point1, point2, rotation, scale);
+
+      const auto uvAttributes = UvAttributes{{13, -7}, scale, rotation};
+      const auto parallel =
+        ParallelUvCoordSystem::createFromParaxial(point0, point1, point2, uvAttributes)
+        | kdl::value();
+      const auto paraxial = ParaxialUvCoordSystem::createFromParallel(
+        point0,
+        point1,
+        point2,
+        parallel.uvAttributes(),
+        parallel.uAxis(),
+        parallel.vAxis());
+      REQUIRE(paraxial);
+
+      // The UVs are an affine function of the position on the face, so if they match at
+      // three points that are not on one line, they match everywhere on the face. These
+      // are not the face points, so the check doesn't only look at what the conversion
+      // was given.
+      for (const auto& point : {
+             point1 + point2,
+             2.0 * point1 - point2,
+             3.0 * point2 - point1,
+           })
+      {
+        CAPTURE(point);
+        CHECK(
+          uvCoords(paraxial.value(), point)
+          == vm::approx{uvCoords(parallel, point), 1e-3f});
+      }
     }
   }
 
