@@ -36,18 +36,14 @@ SearchHelpPopup::SearchHelpPopup(AppController& appController, QWidget* parent)
   // position those at all -- the compositor decides where they end up. Qt::ToolTip
   // windows are instead positioned as popups anchored to their parent, which Wayland
   // does support, and which also still doesn't grab the keyboard like Qt::Popup would.
-  : QFrame{parent, Qt::ToolTip | Qt::FramelessWindowHint}
+  // On Windows, clicking a Qt::ToolTip window activates it, which takes the keyboard
+  // focus from the search box, unless the window doesn't accept focus.
+  : QFrame{parent, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus}
   , m_appController{appController}
 {
   setAttribute(Qt::WA_ShowWithoutActivating);
-  setFocusPolicy(Qt::ClickFocus);
   setFrameShape(QFrame::StyledPanel);
   createGui();
-
-  // Make this the focus widget of its window. When a window without a focus widget is
-  // activated by a click, Qt clears the focus instead of moving it into that window, and
-  // the popup is hidden before the click is processed.
-  setFocus();
 }
 
 QString SearchHelpPopup::status() const

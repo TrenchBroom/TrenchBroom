@@ -120,11 +120,7 @@ TEST_CASE("SearchPanel")
     QTest::keyClicks(searchBox, R"(classname == "info_player_start")");
     REQUIRE(map.selection().nodes == std::vector<mdl::Node*>{});
 
-    // the search keeps waiting while the popup has focus
-    emit qApp->focusChanged(searchBox, popup);
-    REQUIRE(map.selection().nodes == std::vector<mdl::Node*>{});
-
-    emit qApp->focusChanged(popup, nullptr);
+    emit qApp->focusChanged(searchBox, nullptr);
     CHECK(map.selection().nodes == std::vector<mdl::Node*>{playerStart});
   }
 
@@ -259,24 +255,21 @@ TEST_CASE("SearchPanel")
     CHECK(helpLabel->text().contains(R"(<a href="query_language">)"));
   }
 
-  SECTION("the popup takes the focus when its window is activated")
+  SECTION("clicking the popup doesn't take the focus from the search box")
   {
-    // Qt moves the focus to the focus widget of an activated window and clears the focus
-    // if there is none, which would hide the popup when it is first clicked
-    CHECK(popup->focusWidget() == popup);
+    // whether clicking a window activates it depends on the platform, so this can only
+    // check that the popup's window refuses to be activated
+    CHECK(popup->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
   }
 
-  SECTION("the popup is shown while the search box or the popup has focus")
+  SECTION("the popup is shown while the search box has focus")
   {
     // emitted directly because whether the test window becomes active, and hence
     // whether setFocus changes the application's focus widget, depends on the platform
     emit qApp->focusChanged(nullptr, searchBox);
     CHECK(popup->isVisible());
 
-    emit qApp->focusChanged(searchBox, popup);
-    CHECK(popup->isVisible());
-
-    emit qApp->focusChanged(popup, &panel);
+    emit qApp->focusChanged(searchBox, &panel);
     CHECK(!popup->isVisible());
 
     emit qApp->focusChanged(&panel, searchBox);
@@ -294,10 +287,7 @@ TEST_CASE("SearchPanel")
     emit qApp->focusChanged(nullptr, searchBox);
     CHECK(panel.expanded());
 
-    emit qApp->focusChanged(searchBox, popup);
-    CHECK(panel.expanded());
-
-    emit qApp->focusChanged(popup, nullptr);
+    emit qApp->focusChanged(searchBox, nullptr);
     CHECK(!panel.expanded());
 
     searchBox->setText("Combat");

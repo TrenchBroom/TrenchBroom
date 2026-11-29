@@ -76,7 +76,7 @@ SearchPanel::SearchPanel(
 
 SearchPanel::~SearchPanel()
 {
-  // destroying the popup can change the focus widget after this destructor has run
+  // destroying the search box can change the focus widget after this destructor has run
   disconnect(qApp, &QApplication::focusChanged, this, &SearchPanel::focusChanged);
 }
 
@@ -145,18 +145,17 @@ void SearchPanel::createGui(AppController& appController)
 void SearchPanel::focusChanged(QWidget*, QWidget* now)
 {
   const auto searchBoxHasFocus = now == m_searchBox;
-  const auto popupHasFocus = now && (now == m_popup || m_popup->isAncestorOf(now));
   if (searchBoxHasFocus)
   {
     showPopup();
   }
-  else if (!popupHasFocus)
+  else
   {
     m_popup->hide();
     m_searchDelayer->flushSignal();
   }
 
-  m_focused = searchBoxHasFocus || popupHasFocus;
+  m_focused = searchBoxHasFocus;
   updateExpanded();
 }
 

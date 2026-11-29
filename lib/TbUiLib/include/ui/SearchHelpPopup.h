@@ -33,8 +33,9 @@ class AppController;
  * A floating panel shown below the search box while it has focus. It shows the result of
  * the last search and a short reference of the query syntax with a link to the manual.
  *
- * Unlike PopupWindow, this doesn't grab the keyboard, so the user can keep typing into
- * the search box while it is visible.
+ * Unlike PopupWindow, this doesn't grab the keyboard, and clicking it doesn't take the
+ * focus from the search box, so the user can keep typing into the search box while it is
+ * visible.
  */
 class SearchHelpPopup : public QFrame
 {
