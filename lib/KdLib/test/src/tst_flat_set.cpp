@@ -21,8 +21,10 @@
 #include "kd/flat_set.h"
 
 #include <compare>
+#include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -45,6 +47,22 @@ struct tagged_less
 };
 
 using tagged_set = flat_set<tagged, tagged_less>;
+
+struct base
+{
+};
+
+struct derived : base
+{
+};
+
+template <typename Set, typename... Args>
+concept can_emplace =
+  requires(Set& s, Args&&... args) { s.emplace(std::forward<Args>(args)...); };
+
+template <typename Set, typename... Args>
+concept can_emplace_hint = requires(
+  Set& s, Args&&... args) { s.emplace_hint(s.end(), std::forward<Args>(args)...); };
 
 std::vector<int> to_vector(const fset& s)
 {
@@ -253,6 +271,19 @@ TEST_CASE("flat_set")
         == std::vector<std::string>{"0", "a", "bb", "ccc", "zzz"});
     }
 
+    SECTION("heterogeneous_with_narrowing_conversion")
+    {
+      auto s = flat_set<double, std::less<>>{2.0};
+
+      const auto [it1, inserted1] = s.insert(3);
+      CHECK(inserted1);
+      CHECK(*it1 == 3.0);
+
+      const auto it2 = s.insert(s.begin(), 1);
+      CHECK(*it2 == 1.0);
+      CHECK(s == flat_set<double, std::less<>>{1.0, 2.0, 3.0});
+    }
+
     SECTION("range")
     {
       auto s = fset{1, 3, 5};
@@ -308,6 +339,37 @@ TEST_CASE("flat_set")
     const auto it2 = s.emplace_hint(s.begin(), 4);
     CHECK(*it2 == 4);
     CHECK(to_vector(s) == std::vector<int>{1, 2, 3, 4});
+
+    SECTION("narrowing_conversion")
+    {
+      auto d = flat_set<double>{};
+      d.emplace(2);
+      d.emplace_hint(d.begin(), 1);
+      CHECK(d == flat_set{1.0, 2.0});
+    }
+
+    SECTION("value_with_initializer_list_constructor")
+    {
+      using sizes = std::vector<std::size_t>;
+
+      // the arguments are a count and a value, not the elements of the vector
+      auto v = flat_set<sizes>{};
+      v.emplace(std::size_t{3}, std::size_t{1});
+      v.emplace_hint(v.end(), std::size_t{2}, std::size_t{5});
+
+      CHECK(v.size() == 2u);
+      CHECK(v.contains(sizes{1, 1, 1}));
+      CHECK(v.contains(sizes{5, 5}));
+    }
+
+    SECTION("value_must_be_constructible_from_arguments")
+    {
+      CHECK(can_emplace<flat_set<derived*>, derived*>);
+      CHECK(can_emplace_hint<flat_set<derived*>, derived*>);
+
+      CHECK(!can_emplace<flat_set<derived*>, base*>);
+      CHECK(!can_emplace_hint<flat_set<derived*>, base*>);
+    }
   }
 
   SECTION("erase")

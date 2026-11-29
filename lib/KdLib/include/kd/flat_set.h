@@ -182,7 +182,7 @@ public:
     {
       return {pos, false};
     }
-    return {m_data.insert(pos, value_type{std::forward<K>(x)}), true};
+    return {m_data.insert(pos, value_type(std::forward<K>(x))), true};
   }
 
   template <typename K>
@@ -191,7 +191,7 @@ public:
   {
     if (is_valid_hint(hint, x))
     {
-      return m_data.insert(hint, value_type{std::forward<K>(x)});
+      return m_data.insert(hint, value_type(std::forward<K>(x)));
     }
     return insert(std::forward<K>(x)).first;
   }
@@ -238,13 +238,14 @@ public:
     requires std::is_constructible_v<value_type, Args...>
   std::pair<iterator, bool> emplace(Args&&... args)
   {
-    return insert(value_type{std::forward<Args>(args)...});
+    return insert(value_type(std::forward<Args>(args)...));
   }
 
   template <typename... Args>
+    requires std::is_constructible_v<value_type, Args...>
   iterator emplace_hint(const_iterator hint, Args&&... args)
   {
-    return insert(hint, value_type{std::forward<Args>(args)...});
+    return insert(hint, value_type(std::forward<Args>(args)...));
   }
 
   iterator erase(const_iterator pos) { return m_data.erase(pos); }
