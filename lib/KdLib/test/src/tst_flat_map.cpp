@@ -26,6 +26,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -35,6 +36,19 @@ namespace kdl
 namespace
 {
 using fmap = flat_map<int, std::string>;
+
+struct base
+{
+};
+
+struct derived : base
+{
+};
+
+template <typename Map, typename Key, typename... Args>
+concept can_try_emplace = requires(Map& m, Key&& key, Args&&... args) {
+  m.try_emplace(std::forward<Key>(key), std::forward<Args>(args)...);
+};
 
 std::vector<std::pair<int, std::string>> to_vector(const fmap& m)
 {
@@ -295,6 +309,19 @@ TEST_CASE("flat_map")
     const auto [it2, inserted2] = m.try_emplace(2, "TWO");
     CHECK(!inserted2);
     CHECK(it2->second == "two");
+
+    SECTION("value_must_be_constructible_from_arguments")
+    {
+      using pointer_map = flat_map<int, derived*>;
+
+      CHECK(can_try_emplace<pointer_map, const int&>);
+      CHECK(can_try_emplace<pointer_map, int>);
+      CHECK(can_try_emplace<pointer_map, const int&, derived*>);
+      CHECK(can_try_emplace<pointer_map, int, derived*>);
+
+      CHECK(!can_try_emplace<pointer_map, const int&, base*>);
+      CHECK(!can_try_emplace<pointer_map, int, base*>);
+    }
   }
 
   SECTION("emplace")

@@ -53,7 +53,6 @@ constexpr bool container_appendable = requires(C& c, Reference&& ref) {
   requires(
     requires { c.emplace_back(std::forward<Reference>(ref)); }
     || requires { c.push_back(std::forward<Reference>(ref)); }
-    || requires { c.emplace(c.end(), std::forward<Reference>(ref)); }
     || requires { c.insert(c.end(), std::forward<Reference>(ref)); });
 };
 
@@ -68,10 +67,6 @@ constexpr void container_append(C& c, Reference&& ref)
   else if constexpr (requires { c.push_back(std::forward<Reference>(ref)); })
   {
     c.push_back(std::forward<Reference>(ref));
-  }
-  else if constexpr (requires { c.emplace(c.end(), std::forward<Reference>(ref)); })
-  {
-    c.emplace(c.end(), std::forward<Reference>(ref));
   }
   else
   {
@@ -172,16 +167,24 @@ constexpr C to(R&& r, Args&&... args)
     else
     {
       static_assert(std::constructible_from<C, Args...>);
-      static_assert(detail::container_appendable<C, std::ranges::range_reference_t<R>>);
 
       auto c = C(std::forward<Args>(args)...);
-      if constexpr (std::ranges::sized_range<R> && detail::reservable_container<C>)
+      if constexpr (requires { c.insert_range(std::forward<R>(r)); })
       {
-        c.reserve(static_cast<std::ranges::range_size_t<C>>(std::ranges::size(r)));
+        c.insert_range(std::forward<R>(r));
       }
-      for (auto&& elem : r)
+      else
       {
-        detail::container_append(c, std::forward<decltype(elem)>(elem));
+        static_assert(detail::container_appendable<C, std::ranges::range_reference_t<R>>);
+
+        if constexpr (std::ranges::sized_range<R> && detail::reservable_container<C>)
+        {
+          c.reserve(static_cast<std::ranges::range_size_t<C>>(std::ranges::size(r)));
+        }
+        for (auto&& elem : r)
+        {
+          detail::container_append(c, std::forward<decltype(elem)>(elem));
+        }
       }
       return c;
     }

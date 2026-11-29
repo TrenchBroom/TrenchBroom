@@ -440,12 +440,14 @@ public:
   }
 
   template <typename... Args>
+    requires std::is_constructible_v<mapped_type, Args...>
   std::pair<iterator, bool> try_emplace(const key_type& key, Args&&... args)
   {
     return emplace_at(key, std::forward<Args>(args)...);
   }
 
   template <typename... Args>
+    requires std::is_constructible_v<mapped_type, Args...>
   std::pair<iterator, bool> try_emplace(key_type&& key, Args&&... args)
   {
     return emplace_at(std::move(key), std::forward<Args>(args)...);
