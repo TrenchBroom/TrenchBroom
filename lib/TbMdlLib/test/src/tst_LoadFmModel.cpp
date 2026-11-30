@@ -20,7 +20,10 @@
 #include "TestEnvironment.h"
 #include "base/Logger.h"
 #include "fs/DiskFileSystem.h"
+#include "gl/Material.h"
 #include "mdl/LoadFmModel.h"
+
+#include "vm/bbox.h"
 
 #include <fs/VirtualFileSystem.h>
 
@@ -51,6 +54,18 @@ TEST_CASE("loadFmModel")
           const auto& surface = surfaces.front();
           CHECK(surface.skinCount() == 1u);
           CHECK(surface.frameCount() == 1u);
+
+          const auto* skin = surface.skin(0u);
+          REQUIRE(skin != nullptr);
+          CHECK(skin->name() == "!skin");
+
+          const auto* frame = modelData.frame("Frame 1");
+          REQUIRE(frame != nullptr);
+          CHECK(vm::is_equal(
+            vm::bbox3f{
+              {-8.406854f, -0.860562f, -36.076912f}, {9.595994f, 0.947580f, 42.828239f}},
+            frame->bounds(),
+            0.0001f));
         })
       | kdl::transform_error([](const auto& e) { FAIL(e); });
   }
