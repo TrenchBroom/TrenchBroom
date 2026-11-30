@@ -24,6 +24,7 @@
 #include "gl/Texture.h"
 
 #include "kd/path_utils.h"
+#include "kd/ranges/generate_view.h"
 #include "kd/ranges/to.h"
 
 #include <ranges>
@@ -44,9 +45,8 @@ constexpr size_t MipLevels = 16;
 
 std::vector<size_t> readSizeVec(const size_t count, fs::Reader& reader)
 {
-  return std::views::iota(0u, count)
-         | std::views::transform([&](const auto) { return reader.readSize<uint32_t>(); })
-         | kdl::ranges::to<std::vector>();
+  return kdl::views::generate([&] { return reader.readSize<uint32_t>(); })
+         | std::views::take(count) | kdl::ranges::to<std::vector>();
 }
 
 } // namespace
