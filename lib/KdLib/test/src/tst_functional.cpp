@@ -20,9 +20,19 @@
 
 #include "kd/functional.h"
 
+#include <algorithm>
+#include <concepts>
 #include <functional>
+#include <memory>
+#include <optional>
+#include <ranges>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_range_equals.hpp>
 
 namespace kdl
 {
@@ -100,6 +110,111 @@ TEST_CASE("functional")
       CHECK(!fn(1, 1));
       CHECK(fn(1, 2));
     }
+  }
+
+  SECTION("is_not_null")
+  {
+    using is_not_null_type = decltype(is_not_null);
+
+    static_assert(!std::predicate<is_not_null_type, int>);
+    static_assert(!std::predicate<is_not_null_type, bool>);
+    static_assert(!std::predicate<is_not_null_type, std::string>);
+    static_assert(!std::predicate<is_not_null_type, std::string_view>);
+
+    SECTION("pointers")
+    {
+      const auto i = 1;
+      const int* const p = &i;
+      const int* const n = nullptr;
+
+      CHECK(is_not_null(p));
+      CHECK(!is_not_null(n));
+    }
+
+    SECTION("smart pointers")
+    {
+      CHECK(is_not_null(std::make_unique<int>(1)));
+      CHECK(!is_not_null(std::unique_ptr<int>{}));
+      CHECK(is_not_null(std::make_shared<int>(1)));
+      CHECK(!is_not_null(std::shared_ptr<int>{}));
+    }
+
+    SECTION("optionals")
+    {
+      CHECK(is_not_null(std::optional{1}));
+      CHECK(!is_not_null(std::optional<int>{}));
+
+      // only the optional is checked, not its value
+      CHECK(is_not_null(std::optional{false}));
+      CHECK(is_not_null(std::optional<int*>{nullptr}));
+      CHECK(!is_not_null(std::optional<int*>{}));
+      CHECK(is_not_null(std::optional<std::optional<int>>{std::in_place}));
+    }
+  }
+
+  SECTION("deref")
+  {
+    using deref_type = decltype(deref);
+
+    static_assert(!std::invocable<deref_type, int&>);
+
+    SECTION("pointers")
+    {
+      static_assert(std::same_as<std::invoke_result_t<deref_type, int*>, int&>);
+      static_assert(std::same_as<std::invoke_result_t<deref_type, int*&>, int&>);
+      static_assert(
+        std::same_as<std::invoke_result_t<deref_type, const int* const&>, const int&>);
+
+      auto i = 1;
+      CHECK(&deref(&i) == &i);
+
+      auto* const p = &i;
+      CHECK(&deref(p) == &i);
+    }
+
+    SECTION("smart pointers")
+    {
+      static_assert(
+        std::same_as<std::invoke_result_t<deref_type, std::unique_ptr<int>&>, int&>);
+      static_assert(
+        std::
+          same_as<std::invoke_result_t<deref_type, const std::unique_ptr<int>&>, int&>);
+      static_assert(!std::invocable<deref_type, std::unique_ptr<int>>);
+      static_assert(!std::invocable<deref_type, std::shared_ptr<int>>);
+
+      const auto p = std::make_unique<int>(1);
+      CHECK(&deref(p) == p.get());
+    }
+
+    SECTION("optionals")
+    {
+      static_assert(
+        std::same_as<std::invoke_result_t<deref_type, std::optional<int>&>, int&>);
+      static_assert(std::same_as<
+                    std::invoke_result_t<deref_type, const std::optional<int>&>,
+                    const int&>);
+      static_assert(!std::invocable<deref_type, std::optional<int>>);
+      static_assert(!std::invocable<deref_type, const std::optional<int>>);
+
+      const auto o = std::optional{1};
+      CHECK(&deref(o) == &*o);
+    }
+  }
+
+  SECTION("is_not_null and deref in algorithms and views")
+  {
+    const auto o =
+      std::vector<std::optional<int>>{std::optional{3}, std::nullopt, std::optional{1}};
+    CHECK_THAT(
+      o | std::views::filter(is_not_null) | std::views::transform(deref),
+      Catch::Matchers::RangeEquals(std::vector<int>{3, 1}));
+
+    const auto i = std::vector<int>{3, 1, 2};
+    auto p = std::vector<const int*>{&i[0], &i[1], &i[2]};
+    std::ranges::sort(p, std::ranges::less{}, deref);
+    CHECK_THAT(
+      p | std::views::transform(deref),
+      Catch::Matchers::RangeEquals(std::vector<int>{1, 2, 3}));
   }
 }
 
