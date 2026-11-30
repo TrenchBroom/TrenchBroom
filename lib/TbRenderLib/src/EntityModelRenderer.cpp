@@ -39,6 +39,8 @@
 #include "render/RenderContext.h"
 #include "render/Transformation.h"
 
+#include "kd/functional.h"
+
 #include "vm/mat.h"
 #include "vm/vec.h"
 
@@ -59,10 +61,8 @@ bool hasTranslucentSkin(const mdl::EntityModelData& modelData)
       return std::views::iota(0u, surface.skinCount())
              | std::views::transform([&](const auto i) { return surface.skin(i); });
     })
-    | std::views::join
-    | std::views::filter([](const auto* material) { return material != nullptr; })
-    | std::views::transform(
-      [](const auto* material) -> const gl::Material& { return *material; });
+    | std::views::join | std::views::filter(kdl::is_not_null)
+    | std::views::transform(kdl::deref);
 
   return std::ranges::any_of(materials, [](const auto& material) {
     return material.effectiveBlendFunc().enable

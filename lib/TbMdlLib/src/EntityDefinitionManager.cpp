@@ -23,6 +23,8 @@
 #include "mdl/EntityDefinitionUtils.h"
 #include "mdl/EntityNodeBase.h"
 
+#include "kd/functional.h"
+
 #include <algorithm>
 #include <string>
 #include <unordered_map>
@@ -112,10 +114,7 @@ void EntityDefinitionManager::updateGroups()
 
   for (auto& [groupName, definitions] : groupMap)
   {
-    std::ranges::sort(
-      definitions,
-      compareEntityDefinitions,
-      [](const auto* x) -> const EntityDefinition& { return *x; });
+    std::ranges::sort(definitions, compareEntityDefinitions, kdl::deref);
 
     m_groups.push_back(
       EntityDefinitionGroup{std::string{groupName}, std::move(definitions)});

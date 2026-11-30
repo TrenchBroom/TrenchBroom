@@ -30,6 +30,7 @@
 #include "ui/ViewConstants.h"
 
 #include "kd/contracts.h"
+#include "kd/functional.h"
 
 namespace tb::ui
 {
@@ -144,8 +145,7 @@ void FlagsEditor::setFlags(
     }
   }
 
-  contract_post(std::ranges::all_of(
-    m_checkBoxes, [](const auto* checkBox) { return checkBox != nullptr; }));
+  contract_post(std::ranges::all_of(m_checkBoxes, kdl::is_not_null));
 
   m_checkBoxContainer->setLayout(layout);
 }

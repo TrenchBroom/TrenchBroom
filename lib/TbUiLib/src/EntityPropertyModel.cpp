@@ -50,6 +50,7 @@
 #include "kd/contracts.h"
 #include "kd/flat_map.h"
 #include "kd/flat_set.h"
+#include "kd/functional.h"
 #include "kd/range_utils.h"
 #include "kd/reflection_impl.h"
 #include "kd/string_compare_natural.h"
@@ -482,10 +483,7 @@ std::vector<std::string> getAllValuesForPropertyValueTypes(const mdl::Map& map)
           | std::views::transform([&](const auto& propertyDefinition) {
               return entityNode.entity().property(propertyDefinition.key);
             })
-          | std::views::filter(
-            [](const auto* propertyValue) { return propertyValue != nullptr; })
-          | std::views::transform(
-            [](const auto& propertyValue) { return *propertyValue; });
+          | std::views::filter(kdl::is_not_null) | std::views::transform(kdl::deref);
 
         result.insert(propertyValues.begin(), propertyValues.end());
       }
