@@ -29,11 +29,18 @@
 #include "mdl/ParseModelDefinition.h"
 #include "mdl/PropertyDefinition.h"
 
+#include "kd/functional.h"
+#include "kd/ranges/as_rvalue_view.h"
+#include "kd/ranges/generate_view.h"
+#include "kd/ranges/to.h"
 #include "kd/string_format.h"
 
 #include <fmt/format.h>
 
+#include <optional>
+#include <ranges>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tb::mdl
@@ -189,19 +196,15 @@ DefParser::DefParser(std::string_view str, const Color& defaultEntityColor)
 
 std::vector<EntityDefinitionClassInfo> DefParser::parseClassInfos(ParserStatus& status)
 {
-  auto result = std::vector<EntityDefinitionClassInfo>{};
-
-  auto classInfo = parseClassInfo(status);
-  status.progress(m_tokenizer.progress());
-
-  while (classInfo)
-  {
-    result.push_back(std::move(*classInfo));
-    classInfo = parseClassInfo(status);
+  const auto nextClassInfo = [&] {
+    auto classInfo = parseClassInfo(status);
     status.progress(m_tokenizer.progress());
-  }
+    return classInfo;
+  };
 
-  return result;
+  return kdl::views::generate(nextClassInfo) | std::views::take_while(kdl::is_not_null)
+         | std::views::transform(kdl::deref) | kdl::views::as_rvalue
+         | kdl::ranges::to<std::vector>();
 }
 
 std::optional<EntityDefinitionClassInfo> DefParser::parseClassInfo(ParserStatus& status)
