@@ -40,14 +40,12 @@ namespace tb::mdl
 EntityModelManager::EntityModelManager(
   const GameInfo& gameInfo,
   const fs::FileSystem& gameFileSystem,
-  std::optional<Palette> palette,
   CreateEntityModelDataResource createResource,
   Logger& logger)
   : m_gameInfo{gameInfo}
   , m_gameFileSystem{gameFileSystem}
   , m_createResource{std::move(createResource)}
   , m_logger{logger}
-  , m_palette{std::move(palette)}
 {
 }
 

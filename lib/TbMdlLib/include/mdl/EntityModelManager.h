@@ -91,7 +91,6 @@ public:
   EntityModelManager(
     const GameInfo& gameInfo,
     const fs::FileSystem& gameFilesystem,
-    std::optional<Palette> palette,
     CreateEntityModelDataResource createResource,
     Logger& logger);
   ~EntityModelManager();

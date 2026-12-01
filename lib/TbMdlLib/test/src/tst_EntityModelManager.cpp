@@ -74,9 +74,9 @@ TEST_CASE("EntityModelManager")
   auto manager = EntityModelManager{
     gameInfo,
     fileSystem,
-    palette,
     [](auto resourceLoader) { return gl::createResourceSync(std::move(resourceLoader)); },
     logger};
+  manager.setPalette(palette);
 
   SECTION("model")
   {
@@ -102,11 +102,7 @@ TEST_CASE("EntityModelManager")
     SECTION("loads a model that requires the palette if the palette is missing")
     {
       auto managerWithoutPalette = EntityModelManager{
-        gameInfo,
-        fileSystem,
-        std::nullopt,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+        gameInfo, fileSystem, gl::createResourceSync<EntityModelData>, logger};
 
       const auto* model = managerWithoutPalette.model("armor.mdl");
       REQUIRE(model != nullptr);
@@ -176,11 +172,8 @@ TEST_CASE("EntityModelManager")
       const auto quake2Palette =
         loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value();
       auto quake2Manager = EntityModelManager{
-        gameInfo,
-        quake2FileSystem,
-        quake2Palette,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+        gameInfo, quake2FileSystem, gl::createResourceSync<EntityModelData>, logger};
+      quake2Manager.setPalette(quake2Palette);
 
       const auto* model = quake2Manager.model("wal_material.ase");
       REQUIRE(model != nullptr);
@@ -262,11 +255,7 @@ TEST_CASE("EntityModelManager")
   SECTION("setPalette")
   {
     auto managerWithoutPalette = EntityModelManager{
-      gameInfo,
-      fileSystem,
-      std::nullopt,
-      gl::createResourceSync<EntityModelData>,
-      logger};
+      gameInfo, fileSystem, gl::createResourceSync<EntityModelData>, logger};
 
     managerWithoutPalette.setPalette(palette);
 
