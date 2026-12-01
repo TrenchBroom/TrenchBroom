@@ -32,12 +32,17 @@
 #include "mdl/GameInfo.h"
 #include "mdl/ModelSpecification.h"
 #include "mdl/Palette.h"
+#include "mdl/Quake3Shader.h"
 
 #include "kd/result.h"
 
+#include <memory>
 #include <optional>
+#include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
 
 namespace tb::mdl
@@ -268,6 +273,44 @@ TEST_CASE("EntityModelManager")
     REQUIRE(skin != nullptr);
     REQUIRE(skin->texture() != nullptr);
     CHECK(skin->texture()->width() == 128u);
+  }
+
+  SECTION("setShaders")
+  {
+    const auto quake3FileSystem =
+      fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"};
+
+    auto quake3GameInfo = makeTestGameInfo();
+    quake3GameInfo.gameConfig.materialConfig.extensions = {".tga", ".jpg"};
+
+    auto quake3Manager = EntityModelManager{
+      quake3GameInfo, quake3FileSystem, gl::createResourceSync<EntityModelData>, logger};
+
+    auto shader = Quake3Shader{};
+    shader.shaderPath = "models/weapons2/bfg/LDAbfg";
+    shader.culling = Quake3Shader::Culling::None;
+
+    using T = std::tuple<std::vector<Quake3Shader>, gl::MaterialCulling>;
+
+    const auto [shaders, expectedCulling] = GENERATE_COPY(values<T>({
+      {std::vector<Quake3Shader>{}, gl::MaterialCulling::Default},
+      {std::vector{shader}, gl::MaterialCulling::None},
+    }));
+
+    CAPTURE(shaders);
+
+    quake3Manager.setShaders(std::make_shared<const std::vector<Quake3Shader>>(shaders));
+
+    const auto* model = quake3Manager.model("models/weapons2/bfg/bfg.md3");
+    REQUIRE(model != nullptr);
+    REQUIRE(model->data() != nullptr);
+
+    const auto* surface = model->data()->surface("x_bfg");
+    REQUIRE(surface != nullptr);
+
+    const auto* skin = surface->skin("models/weapons2/bfg/LDAbfg");
+    REQUIRE(skin != nullptr);
+    CHECK(skin->culling() == expectedCulling);
   }
 
   SECTION("clear allows a model to be reloaded")

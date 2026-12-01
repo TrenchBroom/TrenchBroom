@@ -79,6 +79,7 @@ class Node;
 class NodeIndex;
 class PickResult;
 class PointTrace;
+class Quake3Shader;
 class RepeatStack;
 class SmartTag;
 class TagManager;
@@ -103,8 +104,9 @@ private:
   std::filesystem::path m_gamePath;
   std::unique_ptr<GameFileSystem> m_gameFileSystem;
 
-  // the palette is shared by the materials and the entity models
+  // the palette and the shaders are shared by the materials and the entity models
   std::optional<Palette> m_palette;
+  std::shared_ptr<const std::vector<Quake3Shader>> m_shaders;
 
   kdl::task_manager& m_taskManager;
   gl::ResourceManager& m_resourceManager;
@@ -368,6 +370,7 @@ private:
   void updateGameFileSystem();
   void reloadWads();
   void reloadPalette();
+  void reloadShaders();
 
 public: // command processing
   bool canUndoCommand() const;

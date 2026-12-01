@@ -34,11 +34,6 @@
 #include <unordered_set>
 #include <vector>
 
-namespace kdl
-{
-class task_manager;
-}
-
 namespace tb
 {
 class Logger;
@@ -74,8 +69,8 @@ private:
   CreateEntityModelDataResource m_createResource;
   Logger& m_logger;
 
-  // Cache Quake 3 shaders to use when loading models
-  std::vector<Quake3Shader> m_shaders;
+  // The Quake 3 shaders to use when loading models
+  std::shared_ptr<const std::vector<Quake3Shader>> m_shaders;
 
   // The palette to use when loading models
   std::optional<Palette> m_palette;
@@ -96,7 +91,7 @@ public:
   ~EntityModelManager();
 
   void clear();
-  void reloadShaders(kdl::task_manager& taskManager);
+  void setShaders(std::shared_ptr<const std::vector<Quake3Shader>> shaders);
   void setPalette(std::optional<Palette> palette);
 
   gl::MaterialRenderer* renderer(const ModelSpecification& spec) const;

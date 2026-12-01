@@ -27,7 +27,6 @@
 #include "mdl/GameInfo.h"
 #include "mdl/LoadEntityModel.h"
 #include "mdl/LoadMaterialCollections.h"
-#include "mdl/LoadShaders.h"
 #include "mdl/MaterialUtils.h"
 #include "mdl/Quake3Shader.h"
 
@@ -46,6 +45,7 @@ EntityModelManager::EntityModelManager(
   , m_gameFileSystem{gameFileSystem}
   , m_createResource{std::move(createResource)}
   , m_logger{logger}
+  , m_shaders{std::make_shared<const std::vector<Quake3Shader>>()}
 {
 }
 
@@ -65,16 +65,12 @@ void EntityModelManager::clear()
   // Remove logging because it might fail when the document is already destroyed.
 }
 
-void EntityModelManager::reloadShaders(kdl::task_manager& taskManager)
+void EntityModelManager::setShaders(
+  std::shared_ptr<const std::vector<Quake3Shader>> shaders)
 {
-  m_shaders.clear();
+  contract_pre(shaders != nullptr);
 
-  m_shaders =
-    loadShaders(
-      m_gameFileSystem, m_gameInfo.gameConfig.materialConfig, taskManager, m_logger)
-    | kdl::if_error(
-      [&](const auto& e) { m_logger.error() << "Failed to reload shaders: " << e.msg; })
-    | kdl::value_or(std::vector<Quake3Shader>{});
+  m_shaders = std::move(shaders);
 }
 
 void EntityModelManager::setPalette(std::optional<Palette> palette)
@@ -181,14 +177,14 @@ Result<EntityModel> EntityModelManager::loadModel(
 {
   // This function is called by the model loader, possibly after this function has
   // returned, so it must not capture any locals by reference.
-  const auto loadMaterial =
-    LoadMaterialFunc{[this, palette = m_palette](const auto& materialPath) {
+  const auto loadMaterial = LoadMaterialFunc{
+    [this, shaders = m_shaders, palette = m_palette](const auto& materialPath) {
       return mdl::loadMaterial(
                m_gameFileSystem,
                m_gameInfo.gameConfig.materialConfig,
                materialPath,
                gl::createResourceSync<gl::Texture>,
-               m_shaders,
+               *shaders,
                palette,
                m_logger)
              | kdl::or_else(makeReadMaterialErrorHandler(m_gameFileSystem, m_logger))
