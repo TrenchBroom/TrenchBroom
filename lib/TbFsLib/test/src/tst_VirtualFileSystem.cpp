@@ -19,6 +19,7 @@
 
 #include "Matchers.h"
 #include "fs/DiskFileSystem.h"
+#include "fs/DiskIO.h"
 #include "fs/File.h"
 #include "fs/FileSystemMetadata.h"
 #include "fs/PathInfo.h"
@@ -35,6 +36,7 @@
 #include <fmt/format.h>
 #include <fmt/std.h>
 
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -198,6 +200,45 @@ TEST_CASE("VirtualFileSystem")
       CHECK(vfs.pathInfo("mnt1/dir") == fs::PathInfo::Unknown);
       CHECK(vfs.pathInfo("mnt2/dir") == fs::PathInfo::Unknown);
     }
+  }
+
+  SECTION("fileStamp")
+  {
+    auto env1 = TestEnvironment{[](auto& e) {
+      e.createFile("both.txt", "1");
+      e.createFile("only1.txt", "1");
+      e.createFile("shadowed", "1");
+    }};
+    auto env2 = TestEnvironment{[](auto& e) {
+      e.createFile("both.txt", "2");
+      e.createDirectory("shadowed");
+    }};
+
+    const auto stamp = [](const auto& env, const auto& filename) {
+      return std::optional<FileStamp>{Disk::fileStamp(env.dir() / filename)};
+    };
+
+    auto vfs = VirtualFileSystem{};
+    CHECK(vfs.fileStamp("both.txt") == std::nullopt);
+
+    vfs.mount("", std::make_unique<DiskFileSystem>(env1.dir()));
+    vfs.mount("mnt", std::make_unique<DiskFileSystem>(env2.dir()));
+
+    CHECK(vfs.fileStamp("both.txt") == stamp(env1, "both.txt"));
+    CHECK(vfs.fileStamp("shadowed") == stamp(env1, "shadowed"));
+    CHECK(vfs.fileStamp("mnt/both.txt") == stamp(env2, "both.txt"));
+    CHECK(vfs.fileStamp("mnt/only1.txt") == std::nullopt);
+    CHECK(vfs.fileStamp("mnt") == std::nullopt);
+    CHECK(vfs.fileStamp("does_not_exist.txt") == std::nullopt);
+
+    // now env2 overrides env1
+    vfs.mount("", std::make_unique<DiskFileSystem>(env2.dir()));
+
+    CHECK(vfs.fileStamp("both.txt") == stamp(env2, "both.txt"));
+    CHECK(vfs.fileStamp("only1.txt") == stamp(env1, "only1.txt"));
+
+    // the file is overridden by a directory
+    CHECK(vfs.fileStamp("shadowed") == std::nullopt);
   }
 
   auto vfs = VirtualFileSystem{};
@@ -989,6 +1030,14 @@ TEST_CASE("WritableVirtualFileSystem")
     CHECK_THAT(
       wvfs.find("", fs::TraversalMode::Flat),
       MatchesPathsResult({"dir", "existing.txt"}));
+  }
+
+  SECTION("fileStamp")
+  {
+    CHECK(
+      wvfs.fileStamp("existing.txt")
+      == std::optional<FileStamp>{Disk::fileStamp(env.dir() / "existing.txt")});
+    CHECK(wvfs.fileStamp("does_not_exist") == std::nullopt);
   }
 
   SECTION("openFile")

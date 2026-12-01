@@ -104,6 +104,13 @@ TEST_CASE("TestFileSystem")
     CHECK(fs.metadata("some_dir/does_not_exist", "key1") == nullptr);
   }
 
+  SECTION("fileStamp")
+  {
+    // the files only exist in memory, so there is no state to identify
+    CHECK(fs.fileStamp("root_file_1") == std::nullopt);
+    CHECK(fs.fileStamp("does_not_exist") == std::nullopt);
+  }
+
   SECTION("find")
   {
     CHECK(

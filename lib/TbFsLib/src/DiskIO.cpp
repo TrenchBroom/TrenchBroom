@@ -117,6 +117,31 @@ PathInfo pathInfo(const std::filesystem::path& path)
   return pathInfoForFixedPath(fixPath(path));
 }
 
+std::optional<DiskFileStamp> fileStamp(const std::filesystem::path& path)
+{
+  const auto fixedPath = fixPath(path);
+  if (pathInfoForFixedPath(fixedPath) != PathInfo::File)
+  {
+    return std::nullopt;
+  }
+
+  auto error = std::error_code{};
+
+  const auto lastWriteTime = std::filesystem::last_write_time(fixedPath, error);
+  if (error)
+  {
+    return std::nullopt;
+  }
+
+  const auto size = std::filesystem::file_size(fixedPath, error);
+  if (error)
+  {
+    return std::nullopt;
+  }
+
+  return DiskFileStamp{fixedPath, lastWriteTime, size};
+}
+
 Result<std::vector<std::filesystem::path>> find(
   const std::filesystem::path& path,
   const TraversalMode& traversalMode,

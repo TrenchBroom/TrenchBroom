@@ -21,11 +21,13 @@
 
 #include "base/Result.h"
 #include "fs/File.h"
+#include "fs/FileStamp.h"
 #include "fs/FileSystemMetadata.h"
 #include "fs/PathMatcher.h"
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -74,6 +76,14 @@ public:
    */
   virtual const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const = 0;
+
+  /** Returns a stamp that identifies the current state of the file at the given path, or
+   * nullopt if the given path does not denote a file or if its state cannot be
+   * identified. If the stamps that were returned for a path at two different times are
+   * equal, then the file can be assumed to be unmodified. The given path is matched case
+   * insensitively.
+   */
+  virtual std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const = 0;
 
   /** Returns a vector of paths listing the contents of the directory  at the given path
    * that satisfy the given path matcher. The returned paths are relative to the root of

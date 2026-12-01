@@ -6,6 +6,7 @@ target_sources(TbFsLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DiskIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DkPakFileSystem.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/File.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FileStamp.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FileSystem.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FileSystemMetadata.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/IdPakFileSystem.cpp

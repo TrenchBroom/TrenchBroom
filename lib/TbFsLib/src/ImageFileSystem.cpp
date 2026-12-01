@@ -45,6 +45,7 @@ ImageFileSystemBase::ImageFileSystemBase()
 ImageFileSystemBase::ImageFileSystemBase(ImageFileSystemBase&& other) noexcept
   : m_root{std::move(other.m_root)}
   , m_metadata{std::move(other.m_metadata)}
+  , m_fileStamp{std::move(other.m_fileStamp)}
   , m_mutex{std::move(other.m_mutex)}
 {
   // leave other in the same usable state a default-constructed instance would be in,
@@ -56,6 +57,7 @@ ImageFileSystemBase& ImageFileSystemBase::operator=(ImageFileSystemBase&& other)
 {
   m_root = std::move(other.m_root);
   m_metadata = std::move(other.m_metadata);
+  m_fileStamp = std::move(other.m_fileStamp);
   m_mutex = std::move(other.m_mutex);
   other.m_mutex = std::make_unique<std::shared_mutex>();
   return *this;
@@ -80,6 +82,11 @@ void ImageFileSystemBase::setMetadata(
   std::unordered_map<std::string, FileSystemMetadata> metadata)
 {
   m_metadata = std::move(metadata);
+}
+
+void ImageFileSystemBase::setFileStamp(FileStamp fileStamp)
+{
+  m_fileStamp = std::move(fileStamp);
 }
 
 void ImageFileSystemBase::addFile(const std::filesystem::path& path, GetImageFile getFile)
@@ -120,6 +127,14 @@ const FileSystemMetadata* ImageFileSystemBase::metadata(
     }
   }
   return nullptr;
+}
+
+std::optional<FileStamp> ImageFileSystemBase::fileStamp(
+  const std::filesystem::path& path) const
+{
+  const auto lock = std::shared_lock{*m_mutex};
+  const auto* entry = findCachedEntry(kdl::path_to_lower(path), m_root);
+  return entry && !isDirectoryEntry(*entry) ? m_fileStamp : std::nullopt;
 }
 
 Result<std::vector<std::filesystem::path>> ImageFileSystemBase::doFind(

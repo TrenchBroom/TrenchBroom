@@ -21,6 +21,7 @@
 
 #include "base/Result.h"
 #include "fs/CachedFileTree.h"
+#include "fs/FileStamp.h"
 #include "fs/FileSystem.h"
 #include "fs/FileSystemMetadata.h"
 
@@ -30,6 +31,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <shared_mutex>
 #include <unordered_map>
 
@@ -49,6 +51,7 @@ class ImageFileSystemBase : public FileSystem
 protected:
   ImageEntry m_root;
   std::unordered_map<std::string, FileSystemMetadata> m_metadata;
+  std::optional<FileStamp> m_fileStamp;
 
   /**
    * Guards m_root and m_metadata against concurrent reload() and reads. Only reload()
@@ -77,6 +80,11 @@ public:
 
   void setMetadata(std::unordered_map<std::string, FileSystemMetadata> metadata);
 
+  /**
+   * Sets the stamp of the image file. The files contained in it have the same stamp.
+   */
+  void setFileStamp(FileStamp fileStamp);
+
 protected:
   void addFile(const std::filesystem::path& path, GetImageFile getFile);
 
@@ -84,6 +92,8 @@ protected:
 
   const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const override;
+
+  std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
 
 private:
   Result<std::vector<std::filesystem::path>> doFind(

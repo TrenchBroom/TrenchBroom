@@ -82,6 +82,7 @@ public:
   PathInfo pathInfo(const std::filesystem::path& path) const override;
   const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const override;
+  std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
 
 private:
   const Entry* findEntry(std::filesystem::path path) const;

@@ -72,6 +72,7 @@ public:
   PathInfo pathInfo(const std::filesystem::path& path) const override;
   const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const override;
+  std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
 
   VirtualMountPointId mount(
     const std::filesystem::path& path, std::unique_ptr<FileSystem> fs);
@@ -105,6 +106,7 @@ public:
   PathInfo pathInfo(const std::filesystem::path& path) const override;
   const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const override;
+  std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
 
 private:
   Result<std::vector<std::filesystem::path>> doFind(

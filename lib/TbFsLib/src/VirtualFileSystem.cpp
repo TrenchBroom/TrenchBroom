@@ -163,6 +163,26 @@ const FileSystemMetadata* VirtualFileSystem::metadata(
   return nullptr;
 }
 
+std::optional<FileStamp> VirtualFileSystem::fileStamp(
+  const std::filesystem::path& path) const
+{
+  const auto lock = std::shared_lock{*m_mutex};
+  for (auto it = m_mountPoints.rbegin(); it != m_mountPoints.rend(); ++it)
+  {
+    const auto& mountPoint = *it;
+    if (matches(mountPoint, path))
+    {
+      const auto pathSuffix = suffix(mountPoint, path);
+      if (mountPoint.mountedFileSystem->pathInfo(pathSuffix) != PathInfo::Unknown)
+      {
+        return mountPoint.mountedFileSystem->fileStamp(pathSuffix);
+      }
+    }
+  }
+
+  return std::nullopt;
+}
+
 VirtualMountPointId VirtualFileSystem::mount(
   const std::filesystem::path& path, std::unique_ptr<FileSystem> fs)
 {
@@ -365,6 +385,12 @@ const FileSystemMetadata* WritableVirtualFileSystem::metadata(
   const std::filesystem::path& path, const std::string& key) const
 {
   return m_virtualFs.metadata(path, key);
+}
+
+std::optional<FileStamp> WritableVirtualFileSystem::fileStamp(
+  const std::filesystem::path& path) const
+{
+  return m_virtualFs.fileStamp(path);
 }
 
 Result<std::vector<std::filesystem::path>> WritableVirtualFileSystem::doFind(

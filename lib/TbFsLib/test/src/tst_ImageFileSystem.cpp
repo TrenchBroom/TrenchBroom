@@ -30,6 +30,7 @@
 #include "fs/ZipFileSystem.h"
 
 #include <filesystem>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -1049,6 +1050,27 @@ TEST_CASE("ImageFileSystemBase")
     CHECK(fs->metadata("amnet.cfg", "some_other_key") == nullptr);
   }
 
+  SECTION("fileStamp")
+  {
+    const auto path = fsTestPath / "Pak/dkpak.pak";
+    const auto diskStamp = Disk::fileStamp(path);
+    REQUIRE(diskStamp);
+    const auto stamp = FileStamp{*diskStamp};
+
+    auto pakFs = openFS<DkPakFileSystem>(path);
+    const auto& fs = static_cast<const FileSystem&>(*pakFs);
+
+    CHECK(fs.fileStamp("amnet.cfg") == std::nullopt);
+
+    pakFs->setFileStamp(stamp);
+
+    CHECK(fs.fileStamp("amnet.cfg") == stamp);
+    CHECK(fs.fileStamp("AMNET.cfg") == stamp);
+    CHECK(fs.fileStamp("textures/e1u1/box1_3.wal") == stamp);
+    CHECK(fs.fileStamp("textures") == std::nullopt);
+    CHECK(fs.fileStamp("does_not_exist") == std::nullopt);
+  }
+
   SECTION("doOpenFile returns an error for a directory entry")
   {
     const std::shared_ptr<FileSystem> fs =
@@ -1060,6 +1082,17 @@ TEST_CASE("ImageFileSystemBase")
 
   SECTION("move constructor")
   {
+    SECTION("moves the file stamp")
+    {
+      const auto stamp = FileStamp{DiskFileStamp{"dkpak.pak", {}, 1}};
+
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+      a->setFileStamp(stamp);
+
+      const auto moved = DkPakFileSystem{std::move(*a)};
+      CHECK(static_cast<const FileSystem&>(moved).fileStamp("amnet.cfg") == stamp);
+    }
+
     SECTION("a move-constructed-from instance remains usable")
     {
       auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
@@ -1077,6 +1110,18 @@ TEST_CASE("ImageFileSystemBase")
 
   SECTION("move assignment operator")
   {
+    SECTION("moves the file stamp")
+    {
+      const auto stamp = FileStamp{DiskFileStamp{"dkpak.pak", {}, 1}};
+
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+      auto b = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak_rle.pak");
+      a->setFileStamp(stamp);
+
+      *b = std::move(*a);
+      CHECK(static_cast<const FileSystem&>(*b).fileStamp("amnet.cfg") == stamp);
+    }
+
     SECTION("a move-assigned-from instance remains usable")
     {
       auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");

@@ -104,6 +104,11 @@ const FileSystemMetadata* TestFileSystem::metadata(
   return nullptr;
 }
 
+std::optional<FileStamp> TestFileSystem::fileStamp(const std::filesystem::path&) const
+{
+  return std::nullopt;
+}
+
 Result<std::filesystem::path> TestFileSystem::makeAbsolute(
   const std::filesystem::path& path) const
 {
