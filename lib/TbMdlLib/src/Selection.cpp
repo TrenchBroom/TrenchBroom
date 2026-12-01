@@ -32,6 +32,7 @@
 #include "mdl/SelectionChange.h"
 #include "mdl/WorldNode.h"
 
+#include "kd/functional.h"
 #include "kd/overload.h"
 #include "kd/ranges/to.h"
 #include "kd/reflection_impl.h"
@@ -134,7 +135,7 @@ template <typename T>
 auto makeNodeFilter()
 {
   return std::views::transform([](auto* n) { return dynamic_cast<T*>(n); })
-         | std::views::filter([](auto* n) { return n != nullptr; });
+         | std::views::filter(kdl::is_not_null);
 }
 
 } // namespace

@@ -21,7 +21,9 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <tuple>
+#include <type_traits>
 
 namespace kdl
 {
@@ -43,6 +45,29 @@ auto logical_or_impl(T&& tuple_of_functions_, const std::index_sequence<I...>&)
     return (... || std::get<I>(tuple_of_functions)(std::forward<decltype(x)>(x)...));
   };
 }
+
+struct is_not_null_fn
+{
+  template <typename T>
+    requires requires(const T& x) { static_cast<bool>(x); }
+             && (requires(const T& x) { x != nullptr; }
+                 || requires(const T& x) { x != std::nullopt; })
+  constexpr bool operator()(const T& x) const
+  {
+    return static_cast<bool>(x);
+  }
+};
+
+struct deref_fn
+{
+  template <typename T>
+    requires(std::is_lvalue_reference_v<T> || std::is_pointer_v<T>)
+            && requires(T& x) { *x; }
+  constexpr decltype(auto) operator()(T&& x) const
+  {
+    return *x;
+  }
+};
 
 } // namespace detail
 
@@ -67,5 +92,22 @@ auto logical_not(F&& fun_)
     return !fun(std::forward<decltype(x)>(x)...);
   };
 }
+
+/**
+ * A function object that checks whether a pointer, a smart pointer or an optional is not
+ * null or empty.
+ *
+ * Only the pointer or the optional itself is checked, so an optional that contains a null
+ * pointer or false is not empty.
+ */
+inline constexpr auto is_not_null = detail::is_not_null_fn{};
+
+/**
+ * A function object that dereferences a pointer, a smart pointer or an optional.
+ *
+ * Except for raw pointers, the argument must be an lvalue because the returned reference
+ * would be dangling if the argument was a temporary that owns the referenced object.
+ */
+inline constexpr auto deref = detail::deref_fn{};
 
 } // namespace kdl

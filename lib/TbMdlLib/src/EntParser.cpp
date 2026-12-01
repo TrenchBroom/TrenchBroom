@@ -33,6 +33,8 @@
 #include "mdl/ParseModelDefinition.h"
 #include "mdl/PropertyDefinition.h"
 
+#include "kd/functional.h"
+#include "kd/ranges/generate_view.h"
 #include "kd/string_compare.h"
 #include "kd/string_format.h"
 #include "kd/string_utils.h"
@@ -45,8 +47,10 @@
 #include <cstdlib>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <sstream>
 #include <string>
+#include <utility>
 
 namespace tb::mdl
 {
@@ -56,6 +60,20 @@ namespace
 std::string_view getName(const tinyxml2::XMLElement& element)
 {
   return element.Name() ? std::string_view{element.Name()} : std::string_view{};
+}
+
+/**
+ * Returns a view of the child elements of the given element that have the given name, or
+ * of all of its child elements if no name is given.
+ */
+auto childElements(const tinyxml2::XMLElement& parent, const char* name = nullptr)
+{
+  const auto nextElement = [element = parent.FirstChildElement(name), name]() mutable {
+    return std::exchange(element, element ? element->NextSiblingElement(name) : nullptr);
+  };
+
+  return kdl::views::generate(nextElement) | std::views::take_while(kdl::is_not_null)
+         | std::views::transform(kdl::deref);
 }
 
 bool hasAttribute(
@@ -212,19 +230,17 @@ std::optional<PropertyDefinition> parseListDeclaration(
     auto name = parseString(element, "name");
     auto options = std::vector<PropertyValueTypes::ChoiceOption>{};
 
-    const auto* itemElement = element.FirstChildElement("item");
-    while (itemElement)
+    for (const auto& itemElement : childElements(element, "item"))
     {
       if (
-        expectAttribute(*itemElement, "name", status)
-        && expectAttribute(*itemElement, "value", status))
+        expectAttribute(itemElement, "name", status)
+        && expectAttribute(itemElement, "value", status))
       {
-        auto itemName = parseString(*itemElement, "name");
-        auto itemValue = parseString(*itemElement, "value");
+        auto itemName = parseString(itemElement, "name");
+        auto itemValue = parseString(itemElement, "value");
         options.push_back(
           PropertyValueTypes::ChoiceOption{std::move(itemValue), std::move(itemName)});
       }
-      itemElement = itemElement->NextSiblingElement("item");
     }
     return PropertyDefinition{
       std::move(name), PropertyValueTypes::Choice{std::move(options)}, "", ""};
@@ -622,16 +638,14 @@ std::vector<PropertyDefinition> parsePropertyDefinitions(
 {
   auto result = std::vector<PropertyDefinition>{};
 
-  const auto* element = parent.FirstChildElement();
-  while (element)
+  for (const auto& element : childElements(parent))
   {
     if (
       auto propertyDefinition =
-        parsePropertyDefinition(*element, propertyDeclarations, status))
+        parsePropertyDefinition(element, propertyDeclarations, status))
     {
       result.push_back(std::move(*propertyDefinition));
     }
-    element = element->NextSiblingElement();
   }
 
   return result;
@@ -640,31 +654,29 @@ std::vector<PropertyDefinition> parsePropertyDefinitions(
 std::optional<PropertyDefinition> parseSpawnflags(
   const tinyxml2::XMLElement& element, ParserStatus& status)
 {
-  if (const auto* flagElement = element.FirstChildElement("flag"))
+  if (element.FirstChildElement("flag"))
   {
     auto flags = std::vector<PropertyValueTypes::Flag>{};
-    do
+    for (const auto& flagElement : childElements(element, "flag"))
     {
-      const auto bit = parseSize(*flagElement, "bit");
+      const auto bit = parseSize(flagElement, "bit");
       if (!bit)
       {
-        const auto strValue = parseString(*flagElement, "bit");
+        const auto strValue = parseString(flagElement, "bit");
         warn(
-          *flagElement,
+          flagElement,
           fmt::format("Invalid value '{}' for bit property definition", strValue),
           status);
       }
       else
       {
         const auto value = 1 << *bit;
-        auto shortDesc = parseString(*flagElement, "key");
-        auto longDesc = parseString(*flagElement, "name");
+        auto shortDesc = parseString(flagElement, "key");
+        auto longDesc = parseString(flagElement, "name");
         flags.push_back(
           PropertyValueTypes::Flag{value, std::move(shortDesc), std::move(longDesc)});
       }
-
-      flagElement = flagElement->NextSiblingElement("flag");
-    } while (flagElement);
+    }
 
     return PropertyDefinition{
       EntityPropertyKeys::Spawnflags,
@@ -800,31 +812,28 @@ std::vector<EntityDefinitionClassInfo> parseClassInfosFromDocument(
 
   if (const auto* classesNode = document.FirstChildElement("classes"))
   {
-    const auto* currentElement = classesNode->FirstChildElement();
-    while (currentElement)
+    for (const auto& currentElement : childElements(*classesNode))
     {
-      if (getName(*currentElement) == "point" || getName(*currentElement) == "group")
+      if (getName(currentElement) == "point" || getName(currentElement) == "group")
       {
-        if (
-          auto classInfo = parseClassInfo(*currentElement, propertyDeclarations, status))
+        if (auto classInfo = parseClassInfo(currentElement, propertyDeclarations, status))
         {
           result.push_back(std::move(*classInfo));
         }
       }
       else
       {
-        if (auto propertyDeclaration = parsePropertyDeclaration(*currentElement, status))
+        if (auto propertyDeclaration = parsePropertyDeclaration(currentElement, status))
         {
           if (!addPropertyDefinition(
                 propertyDeclarations, std::move(*propertyDeclaration)))
           {
-            const auto line = static_cast<size_t>(currentElement->GetLineNum());
+            const auto line = static_cast<size_t>(currentElement.GetLineNum());
             status.warn(
               FileLocation{line}, "Skipping duplicate entity property declaration");
           }
         }
       }
-      currentElement = currentElement->NextSiblingElement();
     }
   }
   return result;

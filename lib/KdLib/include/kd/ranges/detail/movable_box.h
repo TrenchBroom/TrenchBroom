@@ -49,6 +49,7 @@ public:
 
   constexpr movable_box(const movable_box& other) noexcept(
     std::is_nothrow_copy_constructible_v<T>)
+    requires std::copy_constructible<T>
     : std::optional<T>{static_cast<const std::optional<T>&>(other)}
   {
   }
@@ -60,7 +61,8 @@ public:
   }
 
   constexpr movable_box& operator=(const movable_box& other) noexcept(
-    std::is_nothrow_copy_constructible_v<T>)
+    std::is_nothrow_copy_constructible_v<T>
+    && (!std::copyable<T> || std::is_nothrow_copy_assignable_v<T>))
     requires std::copy_constructible<T>
   {
     if constexpr (!std::copyable<T>)
@@ -76,17 +78,17 @@ public:
           reset();
         }
       }
-      return *this;
     }
     else
     {
-      return std::optional<T>::operator=(other);
+      std::optional<T>::operator=(static_cast<const std::optional<T>&>(other));
     }
+    return *this;
   }
 
   constexpr movable_box& operator=(movable_box&& other) noexcept(
-    std::is_nothrow_move_constructible_v<T>)
-    requires(!std::movable<T>)
+    std::is_nothrow_move_constructible_v<T>
+    && (!std::movable<T> || std::is_nothrow_move_assignable_v<T>))
   {
     if constexpr (!std::movable<T>)
     {
@@ -101,12 +103,12 @@ public:
           reset();
         }
       }
-      return *this;
     }
     else
     {
-      return std::optional<T>::operator=(std::move(other));
+      std::optional<T>::operator=(static_cast<std::optional<T>&&>(other));
     }
+    return *this;
   }
 };
 

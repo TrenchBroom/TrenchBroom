@@ -24,6 +24,12 @@
 #include "mdl/CatchConfig.h"
 #include "mdl/LoadMdxModel.h"
 
+#include "vm/bbox.h"
+#include "vm/ray.h"
+#include "vm/vec.h"
+
+#include <optional>
+
 #include <catch2/catch_test_macros.hpp>
 
 namespace tb::mdl
@@ -53,6 +59,54 @@ TEST_CASE("loadMdxModel")
       CHECK(surface.skinCount() == 0u);
       CHECK(surface.frameCount() == 1u);
     }) | kdl::transform_error([](const auto& e) { FAIL(e.msg); });
+  }
+
+  SECTION("meshes")
+  {
+    // a model with a triangle fan of four vertices that covers a square at Z = 0 and a
+    // triangle strip of three vertices at Z = 8, followed by the terminator and another
+    // triangle fan that must be ignored
+    const auto path = getFixtureRoot() / "test/mdl/LoadMdxModel/meshes.mdx";
+    const auto file = fs::Disk::openFile(path) | kdl::value();
+
+    auto reader = file->reader().buffer();
+    loadMdxModel("model", reader, fs, logger) | kdl::transform([](const auto& modelData) {
+      const auto* frame = modelData.frame(0u);
+      REQUIRE(frame != nullptr);
+      CHECK(frame->bounds() == vm::bbox3f{{0, 0, 0}, {30, 10, 8}});
+
+      const auto down = vm::vec3f{0, 0, -1};
+      CHECK(frame->intersect({{7, 1, 64}, down}) == 64.0f);
+      CHECK(frame->intersect({{1, 7, 64}, down}) == 64.0f);
+      CHECK(frame->intersect({{22, 2, 64}, down}) == 56.0f);
+      CHECK(frame->intersect({{42, 2, 64}, down}) == std::nullopt);
+    }) | kdl::transform_error([](const auto& e) { FAIL(e.msg); });
+  }
+
+  SECTION("missing terminator")
+  {
+    // a model with one triangle fan that isn't followed by the terminator
+    const auto path = getFixtureRoot() / "test/mdl/LoadMdxModel/missing_terminator.mdx";
+    const auto file = fs::Disk::openFile(path) | kdl::value();
+
+    auto reader = file->reader().buffer();
+    CHECK(
+      loadMdxModel("model", reader, fs, logger)
+      == Result<mdl::EntityModelData>{
+        Error{"Position 48 is out of bounds for reader of size 44"}});
+  }
+
+  SECTION("no mesh commands")
+  {
+    // a model whose list of mesh commands is empty
+    const auto path = getFixtureRoot() / "test/mdl/LoadMdxModel/no_mesh_commands.mdx";
+    const auto file = fs::Disk::openFile(path) | kdl::value();
+
+    auto reader = file->reader().buffer();
+    CHECK(
+      loadMdxModel("model", reader, fs, logger)
+      == Result<mdl::EntityModelData>{
+        Error{"Position 4 is out of bounds for reader of size 0"}});
   }
 
   SECTION("invalid MDX file")
