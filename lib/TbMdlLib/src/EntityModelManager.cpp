@@ -159,18 +159,11 @@ const EntityModel* EntityModelManager::model(const std::filesystem::path& path) 
       return &it->second;
     }
 
-    return loadModel(path) | kdl::transform([&](auto model) {
-             const auto [pos, success] = m_models.emplace(path, std::move(model));
-             contract_assert(success);
+    const auto [pos, success] = m_models.emplace(path, loadModel(path));
+    contract_assert(success);
 
-             m_logger.debug() << "Loading entity model " << path;
-             return &(pos->second);
-           })
-           | kdl::transform_error([&](auto e) {
-               m_logger.error() << e.msg;
-               return nullptr;
-             })
-           | kdl::value();
+    m_logger.debug() << "Loading entity model " << path;
+    return &(pos->second);
   }
 
   return nullptr;
@@ -194,8 +187,7 @@ const std::vector<const EntityModel*> EntityModelManager::
          | views::transform(toPointer) | kdl::ranges::to<std::vector>();
 }
 
-Result<EntityModel> EntityModelManager::loadModel(
-  const std::filesystem::path& modelPath) const
+EntityModel EntityModelManager::loadModel(const std::filesystem::path& modelPath) const
 {
   auto resource = m_createResource(makeModelLoader(
     m_gameFileSystem,

@@ -19,7 +19,6 @@
 
 #pragma once
 
-#include "base/Result.h"
 #include "gl/ResourceId.h"
 #include "mdl/EntityModel.h"
 #include "mdl/ModelSpecification.h"
@@ -103,7 +102,7 @@ public:
     const std::vector<gl::ResourceId>& resourceIds) const;
 
 private:
-  Result<EntityModel> loadModel(const std::filesystem::path& path) const;
+  EntityModel loadModel(const std::filesystem::path& path) const;
 
 public:
   void prepare(gl::Gl& gl, gl::VboManager& vboManager);
