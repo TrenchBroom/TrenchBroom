@@ -47,6 +47,12 @@ namespace mdl
 {
 struct MaterialConfig;
 
+/**
+ * Loads the material with the given path. If there is a shader for the material, the
+ * material is loaded from that shader.
+ *
+ * The given shaders must be sorted as returned by loadShaders.
+ */
 Result<gl::Material> loadMaterial(
   const fs::FileSystem& fs,
   const MaterialConfig& materialConfig,
@@ -56,6 +62,12 @@ Result<gl::Material> loadMaterial(
   const std::optional<Palette>& palette,
   Logger& logger);
 
+/**
+ * Loads all materials and groups them into collections. Materials that have a shader are
+ * loaded from that shader.
+ *
+ * The given shaders must be sorted as returned by loadShaders.
+ */
 Result<std::vector<gl::MaterialCollection>> loadMaterialCollections(
   const fs::FileSystem& fs,
   const MaterialConfig& materialConfig,
