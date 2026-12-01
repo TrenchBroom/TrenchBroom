@@ -644,7 +644,7 @@ Map::Map(
   , m_entityModelManager{std::make_unique<EntityModelManager>(
       m_gameInfo,
       *m_gameFileSystem,
-      std::nullopt,
+      m_palette,
       makeCreateResource<EntityModelDataResource>(m_resourceManager),
       logger)}
   , m_materialManager{std::make_unique<gl::MaterialManager>(logger)}
@@ -1408,7 +1408,6 @@ void Map::updateGameFileSystem()
 void Map::reloadPalette()
 {
   m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, gameInfo(), m_logger);
-  entityModelManager().setPalette(m_palette);
 }
 
 bool Map::canUndoCommand() const

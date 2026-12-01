@@ -40,14 +40,14 @@ namespace tb::mdl
 EntityModelManager::EntityModelManager(
   const GameInfo& gameInfo,
   const fs::FileSystem& gameFileSystem,
-  std::optional<Palette> palette,
+  const std::optional<Palette>& palette,
   CreateEntityModelDataResource createResource,
   Logger& logger)
   : m_gameInfo{gameInfo}
   , m_gameFileSystem{gameFileSystem}
   , m_createResource{std::move(createResource)}
   , m_logger{logger}
-  , m_palette{std::move(palette)}
+  , m_palette{palette}
 {
 }
 
@@ -77,11 +77,6 @@ void EntityModelManager::reloadShaders(kdl::task_manager& taskManager)
     | kdl::if_error(
       [&](const auto& e) { m_logger.error() << "Failed to reload shaders: " << e.msg; })
     | kdl::value_or(std::vector<Quake3Shader>{});
-}
-
-void EntityModelManager::setPalette(std::optional<Palette> palette)
-{
-  m_palette = std::move(palette);
 }
 
 gl::MaterialRenderer* EntityModelManager::renderer(const ModelSpecification& spec) const

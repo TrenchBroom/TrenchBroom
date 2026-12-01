@@ -69,7 +69,9 @@ TEST_CASE("EntityModelManager")
   auto logger = TestLogger{};
   auto fileSystem = fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMdlModel"};
   const auto gameInfo = makeTestGameInfo();
-  const auto palette = loadPalette(fileSystem, "palette.lmp") | kdl::value();
+  const auto palette =
+    std::optional{loadPalette(fileSystem, "palette.lmp") | kdl::value()};
+  const auto noPalette = std::optional<Palette>{};
 
   auto manager = EntityModelManager{
     gameInfo,
@@ -99,14 +101,23 @@ TEST_CASE("EntityModelManager")
       CHECK(model1 == model2);
     }
 
+    SECTION("loads a model that requires the palette with the palette")
+    {
+      const auto* model = manager.model("armor.mdl");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
+
+      // armor.mdl's skins are 128x128 and can only be decoded with the palette
+      const auto* skin = model->data()->surfaces().front().skin(0u);
+      REQUIRE(skin != nullptr);
+      REQUIRE(skin->texture() != nullptr);
+      CHECK(skin->texture()->width() == 128u);
+    }
+
     SECTION("loads a model that requires the palette if the palette is missing")
     {
       auto managerWithoutPalette = EntityModelManager{
-        gameInfo,
-        fileSystem,
-        std::nullopt,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+        gameInfo, fileSystem, noPalette, gl::createResourceSync<EntityModelData>, logger};
 
       const auto* model = managerWithoutPalette.model("armor.mdl");
       REQUIRE(model != nullptr);
@@ -174,7 +185,7 @@ TEST_CASE("EntityModelManager")
       quake2FileSystem.mount("", std::make_unique<fs::DiskFileSystem>(env.dir()));
 
       const auto quake2Palette =
-        loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value();
+        std::optional{loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value()};
       auto quake2Manager = EntityModelManager{
         gameInfo,
         quake2FileSystem,
@@ -257,28 +268,6 @@ TEST_CASE("EntityModelManager")
       // second call takes the cached-mismatch path instead of trying to build again
       CHECK(manager.renderer(badSpec) == nullptr);
     }
-  }
-
-  SECTION("setPalette")
-  {
-    auto managerWithoutPalette = EntityModelManager{
-      gameInfo,
-      fileSystem,
-      std::nullopt,
-      gl::createResourceSync<EntityModelData>,
-      logger};
-
-    managerWithoutPalette.setPalette(palette);
-
-    const auto* model = managerWithoutPalette.model("armor.mdl");
-    REQUIRE(model != nullptr);
-    REQUIRE(model->data() != nullptr);
-
-    // armor.mdl's skins are 128x128 and can only be decoded with the palette
-    const auto* skin = model->data()->surfaces().front().skin(0u);
-    REQUIRE(skin != nullptr);
-    REQUIRE(skin->texture() != nullptr);
-    CHECK(skin->texture()->width() == 128u);
   }
 
   SECTION("clear allows a model to be reloaded")
