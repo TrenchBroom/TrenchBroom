@@ -78,7 +78,7 @@ TEST_CASE("VirtualFileSystem")
     using ThreadFunc = std::function<void()>;
 
     // Reproduces the shape of the reachable race this test protects against:
-    // GameFileSystem::reloadWads() (mount()/unmount() from one thread) racing with
+    // GameFileSystem::initialize() (mount()/unmount() from one thread) racing with
     // background material/model loading (pathInfo()/find()/openFile() from other
     // threads) on the same VirtualFileSystem. Not a deterministic assertion of
     // absence-of-race (that's what running this under -DTB_ENABLE_TSAN=ON is for) -

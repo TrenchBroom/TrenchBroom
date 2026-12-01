@@ -368,7 +368,6 @@ private: // Asset management
 
 private:
   void updateGameFileSystem();
-  void reloadWads();
   void reloadPalette();
   void reloadShaders();
 
