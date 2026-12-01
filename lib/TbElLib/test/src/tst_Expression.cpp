@@ -26,10 +26,12 @@
 #include "el/Value.h"
 #include "el/VariableStore.h"
 
+#include "kd/ranges/to.h"
 #include "kd/result_io.h" // IWYU pragma: keep
 
 #include <fmt/ostream.h>
 
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -2601,6 +2603,45 @@ TEST_CASE("Expression")
     CAPTURE(expression);
 
     CHECK(preorderVisit(expression) == expectedVisits);
+  }
+
+  SECTION("builtinFunctions")
+  {
+    CHECK(
+      (builtinFunctions() | std::views::keys | kdl::ranges::to<std::vector>())
+      == std::vector<std::string>{
+        "bbox", "contains", "distanceTo", "in", "intersects", "is", "like", "vec"});
+
+    CHECK(builtinFunctions().at("bbox").notation == FunctionNotation::Prefix);
+    CHECK(builtinFunctions().at("vec").notation == FunctionNotation::Prefix);
+    CHECK(builtinFunctions().at("contains").notation == FunctionNotation::Infix);
+    CHECK(builtinFunctions().at("distanceTo").notation == FunctionNotation::Infix);
+    CHECK(builtinFunctions().at("in").notation == FunctionNotation::Infix);
+    CHECK(builtinFunctions().at("intersects").notation == FunctionNotation::Infix);
+    CHECK(builtinFunctions().at("is").notation == FunctionNotation::Infix);
+    CHECK(builtinFunctions().at("like").notation == FunctionNotation::Infix);
+
+    CHECK(builtinFunctions().at("bbox").resultType == ValueType::BBox);
+    CHECK(builtinFunctions().at("vec").resultType == ValueType::Vec3);
+    CHECK(builtinFunctions().at("contains").resultType == ValueType::Boolean);
+    CHECK(builtinFunctions().at("distanceTo").resultType == ValueType::Number);
+    CHECK(builtinFunctions().at("in").resultType == ValueType::Boolean);
+    CHECK(builtinFunctions().at("intersects").resultType == ValueType::Boolean);
+    CHECK(builtinFunctions().at("is").resultType == ValueType::Boolean);
+    CHECK(builtinFunctions().at("like").resultType == ValueType::Boolean);
+
+    // only a function that takes two arguments can be called with infix notation
+    for (const auto& [name, function] : builtinFunctions())
+    {
+      CAPTURE(name);
+      CHECK((function.notation != FunctionNotation::Infix || function.arity == 2u));
+    }
+  }
+
+  SECTION("findBuiltinFunction")
+  {
+    CHECK(findBuiltinFunction("vec") == &builtinFunctions().at("vec"));
+    CHECK(findBuiltinFunction("unknown") == nullptr);
   }
 }
 
