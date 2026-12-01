@@ -1385,32 +1385,24 @@ void Map::unsetEntityModels(const std::vector<Node*>& nodes)
 
 void Map::updateGameFileSystem()
 {
-  m_gameFileSystem->initialize(
-    environmentConfig(),
-    gameInfo().gameConfig,
-    gamePath(),
-    searchPaths(*m_worldNode),
-    logger());
-
-  reloadWads();
-  reloadPalette();
-
-  entityModelManager().reloadShaders(m_taskManager);
-}
-
-void Map::reloadWads()
-{
   const auto wadSearchPaths = std::vector<std::filesystem::path>{
     path().parent_path(),              // relative to the map file
     gamePath(),                        // relative to game path
     environmentConfig().appFolderPath, // relative to the application
   };
 
-  m_gameFileSystem->reloadWads(
-    gameInfo().gameConfig.materialConfig.root,
+  m_gameFileSystem->initialize(
+    environmentConfig(),
+    gameInfo().gameConfig,
+    gamePath(),
+    searchPaths(*m_worldNode),
     wadSearchPaths,
     wadPaths(*m_worldNode),
     logger());
+
+  reloadPalette();
+
+  entityModelManager().reloadShaders(m_taskManager);
 }
 
 void Map::reloadPalette()

@@ -47,6 +47,8 @@ void GameFileSystem::initialize(
   const GameConfig& gameConfig,
   const std::filesystem::path& gamePath,
   const std::vector<std::filesystem::path>& additionalSearchPaths,
+  const std::vector<std::filesystem::path>& wadSearchPaths,
+  const std::vector<std::filesystem::path>& wadPaths,
   Logger& logger)
 {
   unmountAll();
@@ -57,16 +59,8 @@ void GameFileSystem::initialize(
   {
     addGameFileSystems(gameConfig, gamePath, additionalSearchPaths, logger);
   }
-}
 
-void GameFileSystem::reloadWads(
-  const std::filesystem::path& rootPath,
-  const std::vector<std::filesystem::path>& wadSearchPaths,
-  const std::vector<std::filesystem::path>& wadPaths,
-  Logger& logger)
-{
-  unmountWads();
-  mountWads(rootPath, wadSearchPaths, wadPaths, logger);
+  mountWads(gameConfig.materialConfig.root, wadSearchPaths, wadPaths, logger);
 }
 
 void GameFileSystem::addDefaultAssetPaths(
@@ -210,20 +204,11 @@ void GameFileSystem::mountWads(
       return fs::createImageFileSystem<fs::WadFileSystem>(std::move(file));
     }) | kdl::transform([&](auto fs) {
       fs->setMetadata(fs::makeImageFileSystemMetadata(resolvedWadPath));
-      m_wadMountPoints.push_back(mount(rootPath, std::move(fs)));
+      mount(rootPath, std::move(fs));
     }) | kdl::transform_error([&](auto e) {
       logger.error() << "Could not load wad file at '" << wadPath << "': " << e.msg;
     });
   }
-}
-
-void GameFileSystem::unmountWads()
-{
-  for (const auto& id : m_wadMountPoints)
-  {
-    unmount(id);
-  }
-  m_wadMountPoints.clear();
 }
 
 } // namespace tb::mdl
