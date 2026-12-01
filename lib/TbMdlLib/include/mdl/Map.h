@@ -366,6 +366,7 @@ private: // Asset management
 
 private:
   void updateGameFileSystem();
+  void reloadWads();
   void reloadPalette();
 
 public: // command processing

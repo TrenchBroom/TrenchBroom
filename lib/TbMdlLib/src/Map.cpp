@@ -142,29 +142,6 @@ std::vector<std::filesystem::path> wadPaths(const WorldNode& worldNode)
   return {};
 }
 
-void updateGameFileSystem(
-  GameFileSystem& fs,
-  const EnvironmentConfig& environmentConfig,
-  const GameInfo& gameInfo,
-  const std::filesystem::path& gamePath,
-  const std::vector<std::filesystem::path>& searchPaths,
-  Logger& logger)
-{
-  fs.initialize(environmentConfig, gameInfo.gameConfig, gamePath, searchPaths, logger);
-}
-
-auto createGameFileSystem(
-  const EnvironmentConfig& environmentConfig,
-  const GameInfo& gameInfo,
-  const std::filesystem::path& gamePath,
-  const std::vector<std::filesystem::path>& searchPaths,
-  Logger& logger)
-{
-  auto fs = std::make_unique<GameFileSystem>();
-  updateGameFileSystem(*fs, environmentConfig, gameInfo, gamePath, searchPaths, logger);
-  return fs;
-}
-
 std::optional<Palette> loadPaletteAndLogErrors(
   const GameFileSystem& fs, const GameInfo& gameInfo, Logger& logger)
 {
@@ -659,9 +636,7 @@ Map::Map(
   : m_environmentConfig{environmentConfig}
   , m_gameInfo{gameInfo}
   , m_gamePath{gamePath}
-  , m_gameFileSystem{createGameFileSystem(
-      m_environmentConfig, m_gameInfo, m_gamePath, searchPaths(*worldNode), logger)}
-  , m_palette{loadPaletteAndLogErrors(*m_gameFileSystem, m_gameInfo, logger)}
+  , m_gameFileSystem{std::make_unique<GameFileSystem>()}
   , m_taskManager{taskManager}
   , m_resourceManager{resourceManager}
   , m_logger{logger}
@@ -669,7 +644,7 @@ Map::Map(
   , m_entityModelManager{std::make_unique<EntityModelManager>(
       m_gameInfo,
       *m_gameFileSystem,
-      m_palette,
+      std::nullopt,
       makeCreateResource<EntityModelDataResource>(m_resourceManager),
       logger)}
   , m_materialManager{std::make_unique<gl::MaterialManager>(logger)}
@@ -695,8 +670,7 @@ Map::Map(
 
   editorContext().setCurrentLayer(m_worldNode->defaultLayer());
 
-  entityModelManager().reloadShaders(m_taskManager);
-
+  updateGameFileSystem();
   loadAssets();
   registerValidators();
   registerSmartTags();
@@ -1304,18 +1278,6 @@ void Map::clearEntityDefinitions()
 
 void Map::loadMaterials()
 {
-  const auto wadSearchPaths = std::vector<std::filesystem::path>{
-    path().parent_path(),              // relative to the map file
-    gamePath(),                        // relative to game path
-    environmentConfig().appFolderPath, // relative to the application
-  };
-
-  m_gameFileSystem->reloadWads(
-    gameInfo().gameConfig.materialConfig.root,
-    wadSearchPaths,
-    wadPaths(*m_worldNode),
-    logger());
-
   m_materialManager->clear();
 
   loadMaterialCollections(
@@ -1423,16 +1385,32 @@ void Map::unsetEntityModels(const std::vector<Node*>& nodes)
 
 void Map::updateGameFileSystem()
 {
-  mdl::updateGameFileSystem(
-    *m_gameFileSystem,
+  m_gameFileSystem->initialize(
     environmentConfig(),
-    gameInfo(),
+    gameInfo().gameConfig,
     gamePath(),
     searchPaths(*m_worldNode),
     logger());
+
+  reloadWads();
   reloadPalette();
 
   entityModelManager().reloadShaders(m_taskManager);
+}
+
+void Map::reloadWads()
+{
+  const auto wadSearchPaths = std::vector<std::filesystem::path>{
+    path().parent_path(),              // relative to the map file
+    gamePath(),                        // relative to game path
+    environmentConfig().appFolderPath, // relative to the application
+  };
+
+  m_gameFileSystem->reloadWads(
+    gameInfo().gameConfig.materialConfig.root,
+    wadSearchPaths,
+    wadPaths(*m_worldNode),
+    logger());
 }
 
 void Map::reloadPalette()
