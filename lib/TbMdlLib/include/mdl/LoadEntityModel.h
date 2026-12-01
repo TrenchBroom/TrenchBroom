@@ -20,7 +20,6 @@
 #pragma once
 
 #include "base/Result.h"
-#include "mdl/EntityModelDataResource.h"
 #include "mdl/Palette.h"
 
 #include <filesystem>
@@ -44,22 +43,22 @@ class FileSystem;
 namespace mdl
 {
 class EntityModel;
+class EntityModelData;
 
 using LoadMaterialFunc = std::function<gl::Material(const std::filesystem::path&)>;
 
-Result<EntityModel> loadEntityModelSync(
+Result<EntityModelData> loadEntityModelData(
   const fs::FileSystem& fs,
   const std::optional<Palette>& palette,
   const std::filesystem::path& path,
   const LoadMaterialFunc& loadMaterial,
   Logger& logger);
 
-EntityModel loadEntityModelAsync(
+Result<EntityModel> loadEntityModelSync(
   const fs::FileSystem& fs,
   const std::optional<Palette>& palette,
   const std::filesystem::path& path,
   const LoadMaterialFunc& loadMaterial,
-  const CreateEntityModelDataResource& createResource,
   Logger& logger);
 
 } // namespace mdl
