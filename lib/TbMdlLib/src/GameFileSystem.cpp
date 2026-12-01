@@ -41,6 +41,42 @@
 
 namespace tb::mdl
 {
+namespace
+{
+
+Result<std::unique_ptr<fs::FileSystem>> createImageFileSystem(
+  const std::string& packageFormat, const std::filesystem::path& path)
+{
+  const auto setMetadataAndCast = [&](auto fs) {
+    fs->setMetadata(fs::makeImageFileSystemMetadata(path));
+    return std::unique_ptr<fs::FileSystem>{std::move(fs)};
+  };
+
+  if (kdl::ci::str_is_equal(packageFormat, "idpak"))
+  {
+    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
+             return fs::createImageFileSystem<fs::IdPakFileSystem>(std::move(file));
+           })
+           | kdl::transform(setMetadataAndCast);
+  }
+  else if (kdl::ci::str_is_equal(packageFormat, "dkpak"))
+  {
+    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
+             return fs::createImageFileSystem<fs::DkPakFileSystem>(std::move(file));
+           })
+           | kdl::transform(setMetadataAndCast);
+  }
+  else if (kdl::ci::str_is_equal(packageFormat, "zip"))
+  {
+    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
+             return fs::createImageFileSystem<fs::ZipFileSystem>(std::move(file));
+           })
+           | kdl::transform(setMetadataAndCast);
+  }
+  return Error{"Unknown package format: " + packageFormat};
+}
+
+} // namespace
 
 void GameFileSystem::initialize(
   const EnvironmentConfig& environmentConfig,
@@ -117,41 +153,6 @@ void GameFileSystem::addFileSystemPath(const std::filesystem::path& path, Logger
   logger.info() << "Adding file system path " << path;
   mount("", std::make_unique<fs::DiskFileSystem>(path));
 }
-
-namespace
-{
-Result<std::unique_ptr<fs::FileSystem>> createImageFileSystem(
-  const std::string& packageFormat, const std::filesystem::path& path)
-{
-  const auto setMetadataAndCast = [&](auto fs) {
-    fs->setMetadata(fs::makeImageFileSystemMetadata(path));
-    return std::unique_ptr<fs::FileSystem>{std::move(fs)};
-  };
-
-  if (kdl::ci::str_is_equal(packageFormat, "idpak"))
-  {
-    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
-             return fs::createImageFileSystem<fs::IdPakFileSystem>(std::move(file));
-           })
-           | kdl::transform(setMetadataAndCast);
-  }
-  else if (kdl::ci::str_is_equal(packageFormat, "dkpak"))
-  {
-    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
-             return fs::createImageFileSystem<fs::DkPakFileSystem>(std::move(file));
-           })
-           | kdl::transform(setMetadataAndCast);
-  }
-  else if (kdl::ci::str_is_equal(packageFormat, "zip"))
-  {
-    return fs::Disk::openFile(path) | kdl::and_then([&](auto file) {
-             return fs::createImageFileSystem<fs::ZipFileSystem>(std::move(file));
-           })
-           | kdl::transform(setMetadataAndCast);
-  }
-  return Error{"Unknown package format: " + packageFormat};
-}
-} // namespace
 
 void GameFileSystem::addFileSystemPackages(
   const GameConfig& config, const std::filesystem::path& searchPath, Logger& logger)
