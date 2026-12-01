@@ -30,6 +30,7 @@
 #include "mdl/CatchConfig.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadMaterialCollections.h"
+#include "mdl/LoadShaders.h"
 #include "mdl/TestUtils.h"
 
 #include "kd/ranges/to.h"
@@ -298,8 +299,7 @@ TEST_CASE("LoadMaterialCollections")
       const auto palette = loadPalette(fs, materialConfig.palette) | kdl::value();
 
       CHECK_THAT(
-        loadMaterialCollections(
-          fs, materialConfig, createResource, palette, taskManager, logger),
+        loadMaterialCollections(fs, materialConfig, createResource, {}, palette, logger),
         MatchesMaterialCollections({
           {
             "cr8_czg.wad",
@@ -340,7 +340,7 @@ TEST_CASE("LoadMaterialCollections")
         // are sorted by name and not by load order!
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, palette, taskManager, logger),
+            fs, materialConfig, createResource, {}, palette, logger),
           MatchesMaterialCollections({
             {
               "cr8_a_excerpt.wad", // sorting does not depend on load order
@@ -407,7 +407,7 @@ TEST_CASE("LoadMaterialCollections")
 
       CHECK_THAT(
         loadMaterialCollections(
-          fs, materialConfig, createResource, std::nullopt, taskManager, testLogger),
+          fs, materialConfig, createResource, {}, std::nullopt, testLogger),
         MatchesMaterialCollections({
           {
             "cr8_a_excerpt.wad",
@@ -441,9 +441,12 @@ TEST_CASE("LoadMaterialCollections")
             {},
           };
 
+          const auto shaders =
+            loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, std::nullopt, taskManager, logger),
+              fs, materialConfig, createResource, shaders, std::nullopt, logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -472,9 +475,12 @@ TEST_CASE("LoadMaterialCollections")
             {},
           };
 
+          const auto shaders =
+            loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, std::nullopt, taskManager, logger),
+              fs, materialConfig, createResource, shaders, std::nullopt, logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -508,9 +514,12 @@ TEST_CASE("LoadMaterialCollections")
             {},
           };
 
+          const auto shaders =
+            loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, std::nullopt, taskManager, logger),
+              fs, materialConfig, createResource, shaders, std::nullopt, logger),
             MatchesMaterialCollections({
               {
                 "textures",
@@ -543,9 +552,12 @@ TEST_CASE("LoadMaterialCollections")
           {},
         };
 
+        const auto shaders =
+          loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, std::nullopt, taskManager, logger),
+            fs, materialConfig, createResource, shaders, std::nullopt, logger),
           MatchesMaterialCollections({
             {
               "textures/test",
@@ -577,9 +589,12 @@ TEST_CASE("LoadMaterialCollections")
           {},
         };
 
+        const auto shaders =
+          loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, std::nullopt, taskManager, logger),
+            fs, materialConfig, createResource, shaders, std::nullopt, logger),
           MatchesMaterialCollections({
             {
               "textures",

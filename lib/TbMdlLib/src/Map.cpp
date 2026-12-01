@@ -54,6 +54,7 @@
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/LoadEntityDefinitions.h"
 #include "mdl/LoadMaterialCollections.h"
+#include "mdl/LoadShaders.h"
 #include "mdl/LongPropertyKeyValidator.h"
 #include "mdl/LongPropertyValueValidator.h"
 #include "mdl/Map.h"
@@ -1280,13 +1281,17 @@ void Map::loadMaterials()
 {
   m_materialManager->clear();
 
-  loadMaterialCollections(
-    *m_gameFileSystem,
-    gameInfo().gameConfig.materialConfig,
-    makeCreateResource<gl::TextureResource>(m_resourceManager),
-    m_palette,
-    taskManager(),
-    m_logger)
+  const auto& materialConfig = gameInfo().gameConfig.materialConfig;
+  loadShaders(*m_gameFileSystem, materialConfig, taskManager(), m_logger)
+    | kdl::and_then([&](const auto& shaders) {
+        return loadMaterialCollections(
+          *m_gameFileSystem,
+          materialConfig,
+          makeCreateResource<gl::TextureResource>(m_resourceManager),
+          shaders,
+          m_palette,
+          m_logger);
+      })
     | kdl::transform([&](auto materialCollections) {
         m_materialManager->setMaterialCollections(std::move(materialCollections));
       })
