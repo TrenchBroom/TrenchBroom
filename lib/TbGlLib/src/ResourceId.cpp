@@ -21,12 +21,14 @@
 
 #include "kd/reflection_impl.h"
 
+#include <atomic>
+
 namespace tb::gl
 {
 namespace
 {
-size_t currentId = 0;
-}
+std::atomic<size_t> currentId = 0;
+} // namespace
 
 kdl_reflect_impl(ResourceId);
 
