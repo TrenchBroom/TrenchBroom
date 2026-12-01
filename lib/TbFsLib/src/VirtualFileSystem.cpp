@@ -184,7 +184,7 @@ std::optional<FileStamp> VirtualFileSystem::fileStamp(
 }
 
 VirtualMountPointId VirtualFileSystem::mount(
-  const std::filesystem::path& path, std::unique_ptr<FileSystem> fs)
+  const std::filesystem::path& path, std::shared_ptr<FileSystem> fs)
 {
   const auto lock = std::unique_lock{*m_mutex};
   const auto id = VirtualMountPointId{};
