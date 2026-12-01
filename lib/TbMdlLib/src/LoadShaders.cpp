@@ -29,6 +29,7 @@
 #include "mdl/Quake3Shader.h"
 #include "mdl/Quake3ShaderParser.h"
 
+#include "kd/path_utils.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
 #include "kd/task_manager.h"
@@ -36,6 +37,8 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
+#include <functional>
 #include <vector>
 
 namespace tb::mdl
@@ -97,6 +100,16 @@ Result<std::vector<Quake3Shader>> loadShaders(
              logger.info() << "Found " << shaders.size() << " shaders";
              return shaders;
            });
+}
+
+const Quake3Shader* findShader(
+  const std::vector<Quake3Shader>& shaders, const std::filesystem::path& materialPath)
+{
+  const auto shaderPath = kdl::path_remove_extension(materialPath);
+  const auto it =
+    std::ranges::lower_bound(shaders, shaderPath, std::less{}, &Quake3Shader::shaderPath);
+
+  return it != shaders.end() && it->shaderPath == shaderPath ? &*it : nullptr;
 }
 
 } // namespace tb::mdl

@@ -31,6 +31,7 @@
 #include "mdl/GameConfig.h"
 #include "mdl/LoadImageTexture.h"
 #include "mdl/LoadMipTexture.h"
+#include "mdl/LoadShaders.h"
 #include "mdl/LoadTexture.h"
 #include "mdl/MaterialUtils.h"
 #include "mdl/Palette.h"
@@ -381,14 +382,11 @@ Result<gl::Material> loadMaterial(
   const std::optional<Palette>& palette,
   Logger& logger)
 {
-  const auto materialPathStem = kdl::path_remove_extension(materialPath);
-  const auto iShader = std::ranges::find_if(
-    shaders, [&](const auto& shader) { return shader.shaderPath == materialPathStem; });
+  const auto* shader = findShader(shaders, materialPath);
 
-  return (iShader != shaders.end()
-            ? loadShaderMaterial(*iShader, fs, materialConfig, createResource)
-            : loadTextureMaterial(
-                materialPath, fs, materialConfig, createResource, palette, logger))
+  return (shader ? loadShaderMaterial(*shader, fs, materialConfig, createResource)
+                 : loadTextureMaterial(
+                     materialPath, fs, materialConfig, createResource, palette, logger))
          | kdl::transform([&](auto material) {
              fs.makeAbsolute(materialPath)
                | kdl::transform([&](auto absPath) { material.setAbsolutePath(absPath); })

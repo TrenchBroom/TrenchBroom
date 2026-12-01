@@ -21,6 +21,7 @@
 
 #include "base/Result.h"
 
+#include <filesystem>
 #include <vector>
 
 namespace kdl
@@ -42,11 +43,25 @@ namespace mdl
 struct MaterialConfig;
 class Quake3Shader;
 
+/**
+ * Loads all shaders. The returned shaders are sorted by their paths, and each path is
+ * unique.
+ */
 Result<std::vector<Quake3Shader>> loadShaders(
   const fs::FileSystem& fs,
   const MaterialConfig& materialConfig,
   kdl::task_manager& taskManager,
   Logger& logger);
+
+/**
+ * Finds the shader for the material with the given path, ignoring the path's extension.
+ *
+ * @param shaders the shaders to search, must be sorted as returned by loadShaders
+ * @param materialPath the path of the material
+ * @return the shader, or null if there is no shader for the given path
+ */
+const Quake3Shader* findShader(
+  const std::vector<Quake3Shader>& shaders, const std::filesystem::path& materialPath);
 
 } // namespace mdl
 } // namespace tb
