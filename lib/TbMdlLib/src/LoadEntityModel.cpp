@@ -21,7 +21,6 @@
 
 #include "base/Result.h"
 #include "fs/FileSystem.h"
-#include "gl/Resource.h"
 #include "mdl/EntityModel.h"
 #include "mdl/LoadAseModel.h"
 #include "mdl/LoadAssimpModel.h"
@@ -41,9 +40,6 @@
 #include <fmt/std.h>
 
 namespace tb::mdl
-{
-
-namespace
 {
 
 Result<EntityModelData> loadEntityModelData(
@@ -109,20 +105,6 @@ Result<EntityModelData> loadEntityModelData(
            });
 }
 
-gl::ResourceLoader<EntityModelData> makeEntityModelDataResourceLoader(
-  const fs::FileSystem& fs,
-  const std::optional<Palette>& palette,
-  const std::filesystem::path& path,
-  const LoadMaterialFunc& loadMaterial,
-  Logger& logger)
-{
-  return [&fs, palette, path, loadMaterial, &logger]() {
-    return loadEntityModelData(fs, palette, path, loadMaterial, logger);
-  };
-}
-
-} // namespace
-
 Result<EntityModel> loadEntityModelSync(
   const fs::FileSystem& fs,
   const std::optional<Palette>& palette,
@@ -136,21 +118,6 @@ Result<EntityModel> loadEntityModelSync(
              auto modelResource = createEntityModelDataResource(std::move(modelData));
              return EntityModel{std::move(modelName), std::move(modelResource)};
            });
-}
-
-EntityModel loadEntityModelAsync(
-  const fs::FileSystem& fs,
-  const std::optional<Palette>& palette,
-  const std::filesystem::path& path,
-  const LoadMaterialFunc& loadMaterial,
-  const CreateEntityModelDataResource& createResource,
-  Logger& logger)
-{
-  auto name = path.filename().string();
-  auto loader =
-    makeEntityModelDataResourceLoader(fs, palette, path, loadMaterial, logger);
-  auto resource = createResource(std::move(loader));
-  return EntityModel{std::move(name), std::move(resource)};
 }
 
 } // namespace tb::mdl

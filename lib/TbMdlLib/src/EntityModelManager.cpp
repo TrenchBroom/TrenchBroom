@@ -36,6 +36,43 @@
 
 namespace tb::mdl
 {
+namespace
+{
+
+auto makeModelLoader(
+  const fs::FileSystem& fs,
+  const MaterialConfig& materialConfig,
+  const std::filesystem::path& modelPath,
+  std::shared_ptr<const std::vector<Quake3Shader>> shaders_,
+  std::optional<Palette> palette_,
+  Logger& logger)
+{
+  // The loader may be called after this function has returned, so it must not capture any
+  // locals by reference.
+  return [&fs,
+          &materialConfig,
+          modelPath,
+          shaders = std::move(shaders_),
+          palette = std::move(palette_),
+          &logger]() {
+    const auto loadMaterial = [&](const auto& materialPath) {
+      return mdl::loadMaterial(
+               fs,
+               materialConfig,
+               materialPath,
+               gl::createResourceSync<gl::Texture>,
+               *shaders,
+               palette,
+               logger)
+             | kdl::or_else(makeReadMaterialErrorHandler(fs, logger)) | kdl::value();
+    };
+
+    return loadEntityModelData(fs, palette, modelPath, loadMaterial, logger);
+  };
+}
+
+} // namespace
+
 EntityModelManager::EntityModelManager(
   const GameInfo& gameInfo,
   const fs::FileSystem& gameFileSystem,
@@ -175,24 +212,15 @@ const std::vector<const EntityModel*> EntityModelManager::
 Result<EntityModel> EntityModelManager::loadModel(
   const std::filesystem::path& modelPath) const
 {
-  // This function is called by the model loader, possibly after this function has
-  // returned, so it must not capture any locals by reference.
-  const auto loadMaterial = LoadMaterialFunc{
-    [this, shaders = m_shaders, palette = m_palette](const auto& materialPath) {
-      return mdl::loadMaterial(
-               m_gameFileSystem,
-               m_gameInfo.gameConfig.materialConfig,
-               materialPath,
-               gl::createResourceSync<gl::Texture>,
-               *shaders,
-               palette,
-               m_logger)
-             | kdl::or_else(makeReadMaterialErrorHandler(m_gameFileSystem, m_logger))
-             | kdl::value();
-    }};
+  auto resource = m_createResource(makeModelLoader(
+    m_gameFileSystem,
+    m_gameInfo.gameConfig.materialConfig,
+    modelPath,
+    m_shaders,
+    m_palette,
+    m_logger));
 
-  return mdl::loadEntityModelAsync(
-    m_gameFileSystem, m_palette, modelPath, loadMaterial, m_createResource, m_logger);
+  return EntityModel{modelPath.filename().string(), std::move(resource)};
 }
 
 void EntityModelManager::prepare(gl::Gl& gl, gl::VboManager& vboManager)
