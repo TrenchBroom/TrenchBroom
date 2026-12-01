@@ -19,6 +19,9 @@
 
 #include "TestEnvironment.h"
 #include "base/Logger.h"
+#include "fs/DiskIO.h"
+#include "fs/File.h"
+#include "fs/FileStamp.h"
 #include "fs/FileSystemMetadata.h"
 #include "fs/PathInfo.h"
 #include "fs/TestEnvironment.h"
@@ -29,7 +32,9 @@
 #include "mdl/GameFileSystem.h"
 #include "mdl/TestUtils.h"
 
+#include <chrono>
 #include <filesystem>
+#include <optional>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -203,6 +208,168 @@ TEST_CASE("GameFileSystem")
       fs.metadata("added.D", fs::FileSystemMetadataKeys::ImageFilePath);
     REQUIRE(metadata != nullptr);
     CHECK(*metadata == fs::FileSystemMetadata{wadPath});
+  }
+
+  SECTION("initializing again")
+  {
+    const auto wadFixturePath =
+      getFixtureRoot() / "test/mdl/LoadMaterialCollections/wads";
+
+    auto env = fs::TestEnvironment{[&](auto& e) {
+      std::filesystem::copy(
+        fixturePath / "id1", e.dir() / "id1", std::filesystem::copy_options::recursive);
+      std::filesystem::copy(
+        fixturePath / "mod1", e.dir() / "mod1", std::filesystem::copy_options::recursive);
+      std::filesystem::copy_file(wadFixturePath / "cr8_czg.wad", e.dir() / "wad1.wad");
+      std::filesystem::copy_file(
+        wadFixturePath / "cr8_a_excerpt.wad", e.dir() / "wad2.wad");
+    }};
+
+    // Must be destroyed before the test environment because it keeps the packages open
+    auto gameFs = GameFileSystem{};
+
+    const auto initialize =
+      [&](
+        const std::vector<std::filesystem::path>& additionalSearchPaths,
+        const std::vector<std::filesystem::path>& wadPaths) {
+        gameFs.initialize(
+          environmentConfig,
+          gameConfig,
+          env.dir(),
+          additionalSearchPaths,
+          {env.dir()},
+          wadPaths,
+          logger);
+      };
+
+    // An image file system returns the same file every time unless it's opened again
+    const auto openFile = [&](const auto& path) {
+      return gameFs.openFile(path) | kdl::value();
+    };
+
+    const auto touch = [&](const auto& path) {
+      std::filesystem::last_write_time(
+        env.dir() / path,
+        std::filesystem::last_write_time(env.dir() / path) + std::chrono::seconds{1});
+    };
+
+    initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+    const auto id1File = openFile("id1_pak0_1.txt");
+    const auto mod1File = openFile("mod1_pak0_1.txt");
+    const auto wad1File = openFile("czg_backhole.D");
+    const auto wad2File = openFile("added.D");
+
+    SECTION("doesn't open unchanged packages and wads again")
+    {
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(openFile("id1_pak0_1.txt") == id1File);
+      CHECK(openFile("mod1_pak0_1.txt") == mod1File);
+      CHECK(openFile("czg_backhole.D") == wad1File);
+      CHECK(openFile("added.D") == wad2File);
+    }
+
+    SECTION("opens changed packages again")
+    {
+      touch("id1/pak0.pak");
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(openFile("id1_pak0_1.txt") != id1File);
+      CHECK(openFile("mod1_pak0_1.txt") == mod1File);
+      CHECK(openFile("czg_backhole.D") == wad1File);
+    }
+
+    SECTION("opens changed wads again")
+    {
+      std::filesystem::copy_file(
+        wadFixturePath / "cr8_a_excerpt.wad",
+        env.dir() / "wad1.wad",
+        std::filesystem::copy_options::overwrite_existing);
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(gameFs.pathInfo("czg_backhole.D") == fs::PathInfo::Unknown);
+      CHECK(openFile("added.D") == wad2File);
+      CHECK(openFile("id1_pak0_1.txt") == id1File);
+    }
+
+    SECTION("updates the mount order")
+    {
+      REQUIRE(fs::readTextFile(gameFs, "id1_pak0_2.txt") == "mod1_pak0_2");
+      const auto wad2Override = openFile("cr8_czg_1.D");
+
+      initialize({}, {"wad2.wad", "wad1.wad"});
+
+      CHECK(openFile("id1_pak0_1.txt") == id1File);
+      CHECK(fs::readTextFile(gameFs, "id1_pak0_2.txt") == "id1_pak0_2");
+
+      CHECK(openFile("czg_backhole.D") == wad1File);
+      CHECK(openFile("cr8_czg_1.D") != wad2Override);
+    }
+
+    SECTION("picks up added files and packages")
+    {
+      env.createFile("id1/new_file.txt", "new file");
+      std::filesystem::copy_file(
+        fixturePath / "natural_order/pak2.pak", env.dir() / "id1/pak1.pak");
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(fs::readTextFile(gameFs, "new_file.txt") == "new file");
+      CHECK(fs::readTextFile(gameFs, "shared.txt") == "pak2");
+      CHECK(openFile("id1_pak0_1.txt") == id1File);
+    }
+
+    SECTION("unmounts and closes packages and wads that aren't used anymore")
+    {
+      initialize({}, {"wad1.wad"});
+
+      CHECK(gameFs.pathInfo("mod1_pak0_1.txt") == fs::PathInfo::Unknown);
+      CHECK(gameFs.pathInfo("added.D") == fs::PathInfo::Unknown);
+
+      CHECK(openFile("id1_pak0_1.txt") == id1File);
+      CHECK(openFile("czg_backhole.D") == wad1File);
+
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(openFile("mod1_pak0_1.txt") != mod1File);
+      CHECK(openFile("added.D") != wad2File);
+    }
+
+    SECTION("unmounts packages that were deleted")
+    {
+#ifndef _WIN32
+      // an open file cannot be deleted on Windows
+      REQUIRE(env.remove("id1/pak0.pak"));
+      initialize({"mod1"}, {"wad1.wad", "wad2.wad"});
+
+      CHECK(gameFs.pathInfo("id1_pak0_1.txt") == fs::PathInfo::Unknown);
+      CHECK(openFile("mod1_pak0_1.txt") == mod1File);
+#endif
+    }
+
+    SECTION("mounts the same package more than once")
+    {
+      initialize({"mod1", "mod1"}, {"wad1.wad", "wad1.wad"});
+
+      CHECK(openFile("mod1_pak0_1.txt") == mod1File);
+      CHECK(openFile("czg_backhole.D") == wad1File);
+    }
+  }
+
+  SECTION("fileStamp returns the stamp of the package or wad that contains the file")
+  {
+    const auto wadPath =
+      getFixtureRoot() / "test/mdl/LoadMaterialCollections/wads/cr8_czg.wad";
+
+    fs.initialize(environmentConfig, gameConfig, fixturePath, {}, {}, {wadPath}, logger);
+
+    const auto packageStamp = fs::Disk::fileStamp(fixturePath / "id1/pak0.pak");
+    REQUIRE(packageStamp);
+    CHECK(fs.fileStamp("id1_pak0_1.txt") == std::optional<fs::FileStamp>{packageStamp});
+
+    const auto wadStamp = fs::Disk::fileStamp(wadPath);
+    REQUIRE(wadStamp);
+    CHECK(fs.fileStamp("czg_backhole.D") == std::optional<fs::FileStamp>{wadStamp});
   }
 }
 

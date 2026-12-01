@@ -36,6 +36,7 @@
 #include "kd/result_fold.h"
 #include "kd/string_compare.h"
 #include "kd/string_compare_natural.h"
+#include "kd/unpack.h"
 
 #include <memory>
 #include <ranges>
@@ -96,6 +97,8 @@ void GameFileSystem::initialize(
   }
 
   mountWads(gameConfig.materialConfig.root, wadSearchPaths, wadPaths, logger);
+
+  removeUnmountedImages();
 }
 
 Result<std::filesystem::path> GameFileSystem::makeAbsolute(
@@ -256,10 +259,36 @@ Result<void> GameFileSystem::mountImage(
   const std::filesystem::path& imagePath,
   const OpenImage& openImage)
 {
-  return openImage(imagePath) | kdl::transform([&](auto image) {
+  // Take the stamp before opening the image. If it changes in the meantime, then the
+  // stamp is outdated, and the image is opened again the next time.
+  const auto stamp = fs::Disk::fileStamp(imagePath);
+
+  if (const auto it = m_images.find(imagePath);
+      stamp && it != m_images.end() && it->second->fileStamp() == fs::FileStamp{*stamp})
+  {
+    m_virtualFs.mount(mountPath, it->second);
+    return kdl::void_success;
+  }
+
+  return openImage(imagePath) | kdl::transform([&](auto openedImage) {
+           auto image = std::shared_ptr<fs::ImageFileSystemBase>{std::move(openedImage)};
            image->setMetadata(fs::makeImageFileSystemMetadata(imagePath));
+
+           if (stamp)
+           {
+             image->setFileStamp(*stamp);
+             m_images.insert_or_assign(imagePath, image);
+           }
+
            m_virtualFs.mount(mountPath, std::move(image));
          });
+}
+
+void GameFileSystem::removeUnmountedImages()
+{
+  std::erase_if(m_images, kdl::unpack([](const auto&, const auto& image) {
+                  return image.use_count() == 1;
+                }));
 }
 
 } // namespace tb::mdl
