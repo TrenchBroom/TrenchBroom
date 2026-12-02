@@ -2,6 +2,7 @@ add_executable(TbMdlLibTest)
 EMBED_UTF8_MANIFEST(TbMdlLibTest)
 
 target_sources(TbMdlLibTest PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_AssetDependencies.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_AssetManager.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_AssetSources.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_AssetUtils.cpp
@@ -108,6 +109,7 @@ target_sources(TbMdlLibTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_Polyhedron.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PortalFile.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_Quake3ShaderParser.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RecordingAssetSources.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RockFormation.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_Selection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_Tagging.cpp
