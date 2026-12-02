@@ -599,6 +599,98 @@ TEST_CASE("Map_Assets")
     CHECK(model->data()->surfaces().front().skin(0)->texture()->width() == 128);
   }
 
+  SECTION("reloadAssets only reloads entity models that have changed")
+  {
+    auto env = fs::TestEnvironment{};
+    env.createDirectory("progs");
+    for (const auto* name : {"progs/a.mdl", "progs/b.mdl"})
+    {
+      std::filesystem::copy_file(
+        getFixtureRoot() / "test/mdl/LoadMdlModel/armor.mdl", env.dir() / name);
+    }
+    std::filesystem::copy_file(
+      getFixtureRoot() / "test/mdl/Palette/palette.lmp", env.dir() / "palette.lmp");
+
+    env.createFile("Test.fgd", R"(
+@PointClass model("progs/a.mdl") = item_a : "A" []
+@PointClass model("progs/b.mdl") = item_b : "B" []
+    )");
+
+    auto gameConfig = DefaultGameInfo.gameConfig;
+    gameConfig.materialConfig.palette = "palette.lmp";
+
+    auto fixtureConfig = MapFixtureConfig{};
+    fixtureConfig.gameInfo = detail::makeGameInfoFixture(gameConfig, env.dir());
+
+    auto& map = fixture.create(fixtureConfig);
+    setEntityDefinitionFile(
+      map, EntityDefinitionFileSpec::makeExternal(env.dir() / "Test.fgd"));
+
+    const auto createEntity = [&](const auto& classname) {
+      const auto* definition =
+        map.assetManager().entityDefinitionManager().definition(classname);
+      REQUIRE(definition != nullptr);
+      return createPointEntity(map, *definition, vm::vec3d{0, 0, 0});
+    };
+
+    const auto* entityNodeA = createEntity("item_a");
+    REQUIRE(entityNodeA->entity().model() != nullptr);
+
+    const auto* entityNodeB = createEntity("item_b");
+    REQUIRE(entityNodeB->entity().model() != nullptr);
+
+    const auto idA = entityNodeA->entity().model()->dataResource().id();
+    const auto idB = entityNodeB->entity().model()->dataResource().id();
+
+    auto gl = gl::TestGl{};
+    const auto processContext = gl::ProcessContext{gl, [](auto, auto) {}};
+
+    SECTION("if the models are loaded")
+    {
+      gl::processResourcesSync(map.resourceManager(), processContext);
+      REQUIRE(entityNodeA->entity().model()->data() != nullptr);
+      REQUIRE(entityNodeB->entity().model()->data() != nullptr);
+
+      const auto path = env.dir() / "progs/b.mdl";
+      std::filesystem::last_write_time(
+        path, std::filesystem::last_write_time(path) + std::chrono::seconds{1});
+
+      reloadAssets(map);
+
+      // the model is kept and still loaded
+      REQUIRE(entityNodeA->entity().model() != nullptr);
+      CHECK(entityNodeA->entity().model()->dataResource().id() == idA);
+      CHECK(entityNodeA->entity().model()->data() != nullptr);
+
+      // the model must be loaded again
+      REQUIRE(entityNodeB->entity().model() != nullptr);
+      CHECK(entityNodeB->entity().model()->dataResource().id() != idB);
+      CHECK(entityNodeB->entity().model()->data() == nullptr);
+
+      gl::processResourcesSync(map.resourceManager(), processContext);
+      CHECK(entityNodeA->entity().model()->data() != nullptr);
+      CHECK(entityNodeB->entity().model()->data() != nullptr);
+    }
+
+    SECTION("if the models are being loaded")
+    {
+      // a deferred task only runs when its future is waited for, so the models are
+      // loaded while reloadAssets waits for them
+      map.resourceManager().process(
+        [](auto task) { return std::async(std::launch::deferred, std::move(task)); },
+        processContext);
+
+      reloadAssets(map);
+
+      REQUIRE(entityNodeA->entity().model() != nullptr);
+      CHECK(entityNodeA->entity().model()->dataResource().id() == idA);
+
+      gl::processResourcesSync(map.resourceManager(), processContext);
+      CHECK(entityNodeA->entity().model()->data() != nullptr);
+      CHECK(entityNodeB->entity().model()->data() != nullptr);
+    }
+  }
+
   SECTION("reloadAssets picks up entity definition changes on disk")
   {
     const auto fgdFilename = "Test.fgd";
