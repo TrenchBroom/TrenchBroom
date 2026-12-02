@@ -131,9 +131,9 @@ target_link_libraries(TrenchBroom
     PrecompileStdHeaders
     Qt6::Svg
     Qt6::Widgets
+    SingleInstanceLib
     TbBaseLib
     TbPreferencesLib
-    TbSingleInstanceLib
     TbUiLib
 )
 

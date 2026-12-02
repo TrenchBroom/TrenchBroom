@@ -34,7 +34,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
-namespace tb::singleinstance
+namespace singleinstance
 {
 namespace
 {
@@ -263,4 +263,4 @@ TEST_CASE("SingleInstance functions")
   }
 }
 
-} // namespace tb::singleinstance
+} // namespace singleinstance

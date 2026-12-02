@@ -45,7 +45,7 @@
 #include <unistd.h>
 #endif
 
-namespace tb::singleinstance
+namespace singleinstance
 {
 namespace
 {
@@ -365,4 +365,4 @@ QString makeKey(const QStringView appName, const QStringList& scope)
   return makeKey(appName, currentUserId(), scope);
 }
 
-} // namespace tb::singleinstance
+} // namespace singleinstance
