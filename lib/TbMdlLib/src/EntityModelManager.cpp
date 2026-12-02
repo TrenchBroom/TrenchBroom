@@ -20,9 +20,9 @@
 #include "mdl/EntityModelManager.h"
 
 #include "base/Logger.h"
-#include "gl/CreateResource.h"
 #include "gl/MaterialIndexRangeRenderer.h"
 #include "mdl/AssetSources.h"
+#include "mdl/CreateTextureResource.h"
 #include "mdl/EntityModel.h"
 #include "mdl/LoadEntityModel.h"
 #include "mdl/LoadMaterialCollections.h"
@@ -45,9 +45,10 @@ auto makeModelLoader(
   // The loader may be called after this function has returned, so it must not capture any
   // locals by reference.
   return [assetSources = std::move(assetSources_), modelPath, &logger]() {
+    const auto createResource = createTextureResourceSync(*assetSources);
+
     const auto loadMaterial = [&](const auto& materialPath) {
-      return mdl::loadMaterial(
-               *assetSources, materialPath, gl::createResourceSync<gl::Texture>, logger)
+      return mdl::loadMaterial(*assetSources, materialPath, createResource, logger)
              | kdl::or_else(
                makeReadMaterialErrorHandler(assetSources->fileSystem(), logger))
              | kdl::value();

@@ -19,7 +19,6 @@
 
 #pragma once
 
-#include "gl/CreateResource.h"
 #include "gl/Resource.h"
 #include "gl/Texture.h"
 
@@ -29,7 +28,6 @@ namespace tb::gl
 {
 
 using TextureResource = Resource<Texture>;
-using CreateTextureResource = CreateResource<Texture>;
 
 std::shared_ptr<TextureResource> createTextureResource(Texture texture);
 

@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "gl/CreateResource.h"
 #include "gl/MaterialCollection.h"
 #include "gl/ResourceId.h"
 #include "gl/TextureResource.h"
@@ -44,7 +45,7 @@ class GameAssetSources;
 class MaterialManager
 {
 private:
-  gl::CreateTextureResource m_createResource;
+  gl::CreateResource<gl::Texture> m_createResource;
   Logger& m_logger;
 
   std::vector<gl::MaterialCollection> m_collections;
@@ -53,7 +54,7 @@ private:
   std::vector<const gl::Material*> m_materials;
 
 public:
-  MaterialManager(gl::CreateTextureResource createResource, Logger& logger);
+  MaterialManager(gl::CreateResource<gl::Texture> createResource, Logger& logger);
   ~MaterialManager();
 
   /**

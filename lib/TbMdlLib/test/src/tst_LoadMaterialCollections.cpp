@@ -21,6 +21,7 @@
 #include "TestLogger.h"
 #include "base/Logger.h"
 #include "fs/DiskFileSystem.h"
+#include "fs/TestEnvironment.h"
 #include "fs/TestUtils.h"
 #include "fs/VirtualFileSystem.h"
 #include "fs/WadFileSystem.h"
@@ -29,6 +30,7 @@
 #include "gl/Texture.h"
 #include "mdl/AssetSources.h"
 #include "mdl/CatchConfig.h"
+#include "mdl/CreateTextureResource.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadMaterialCollections.h"
 #include "mdl/LoadShaders.h"
@@ -40,8 +42,10 @@
 
 #include <memory>
 #include <ranges>
+#include <tuple>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
 namespace tb::mdl
@@ -123,11 +127,19 @@ auto MatchesMaterialCollections(std::vector<MaterialCollectionInfo> expected)
   return MaterialCollectionsMatcher{std::move(expected)};
 }
 
-auto createResource(gl::ResourceLoader<gl::Texture> resourceLoader)
+auto loadMaterialSync(
+  const GameAssetSources& assetSources,
+  const std::filesystem::path& materialPath,
+  Logger& logger)
 {
-  auto resource = std::make_shared<gl::TextureResource>(std::move(resourceLoader));
-  resource->loadSync();
-  return resource;
+  return loadMaterial(
+    assetSources, materialPath, createTextureResourceSync(assetSources), logger);
+}
+
+auto loadMaterialCollectionsSync(const GameAssetSources& assetSources, Logger& logger)
+{
+  return loadMaterialCollections(
+    assetSources, createTextureResourceSync(assetSources), logger);
 }
 
 } // namespace
@@ -155,13 +167,12 @@ TEST_CASE("LoadMaterialCollections")
       {},
     };
 
-    CHECK(loadMaterial(
-      GameAssetSources{fs, materialConfig}, "material.jpg", createResource, logger));
+    CHECK(loadMaterialSync(GameAssetSources{fs, materialConfig}, "material.jpg", logger));
 
     SECTION("find alternative file extensions")
     {
-      CHECK(loadMaterial(
-        GameAssetSources{fs, materialConfig}, "material.png", createResource, logger));
+      CHECK(
+        loadMaterialSync(GameAssetSources{fs, materialConfig}, "material.png", logger));
     }
 
     SECTION(
@@ -177,16 +188,19 @@ TEST_CASE("LoadMaterialCollections")
         {},
       };
 
-      auto lazyCreateResource = [](gl::ResourceLoader<gl::Texture> resourceLoader) {
-        return std::make_shared<gl::TextureResource>(std::move(resourceLoader));
+      const auto assetSources = GameAssetSources{fs, mipMaterialConfig};
+
+      // the resource is never loaded
+      auto lazyCreateResource = [&](const auto&, auto textureLoader_) {
+        return std::make_shared<gl::TextureResource>(
+          [&, textureLoader = std::move(textureLoader_)]() {
+            return textureLoader(assetSources);
+          });
       };
 
-      const auto material = loadMaterial(
-                              GameAssetSources{fs, mipMaterialConfig},
-                              "textures/{fence.D",
-                              lazyCreateResource,
-                              logger)
-                            | kdl::value();
+      const auto material =
+        loadMaterial(assetSources, "textures/{fence.D", lazyCreateResource, logger)
+        | kdl::value();
 
       // the resource must still be unresolved, or the check below could also be
       // satisfied by Material::effectiveAlphaFunc()'s ImageAlphaDomain fallback
@@ -198,18 +212,82 @@ TEST_CASE("LoadMaterialCollections")
 
     SECTION("a `{`-prefixed name on a non-MIP texture extension is not masked")
     {
-      auto lazyCreateResource = [](gl::ResourceLoader<gl::Texture> resourceLoader) {
-        return std::make_shared<gl::TextureResource>(std::move(resourceLoader));
+      const auto assetSources = GameAssetSources{fs, materialConfig};
+
+      // the resource is never loaded
+      auto lazyCreateResource = [&](const auto&, auto textureLoader_) {
+        return std::make_shared<gl::TextureResource>(
+          [&, textureLoader = std::move(textureLoader_)]() {
+            return textureLoader(assetSources);
+          });
       };
 
-      const auto material = loadMaterial(
-                              GameAssetSources{fs, materialConfig},
-                              "textures/{material.jpg",
-                              lazyCreateResource,
-                              logger)
-                            | kdl::value();
+      const auto material =
+        loadMaterial(assetSources, "textures/{material.jpg", lazyCreateResource, logger)
+        | kdl::value();
 
       CHECK(!material.effectiveAlphaFunc());
+    }
+
+    SECTION("passes the key and the loader of the texture to createResource")
+    {
+      auto env = fs::TestEnvironment{[](auto& e) { e.createDirectory("textures"); }};
+      std::filesystem::copy_file(
+        fixtureRoot
+          / "test/mdl/LoadMaterialCollections/shaders/shader_with_image/textures/test/"
+            "editor_image.jpg",
+        env.dir() / "textures/image.jpg");
+
+      const auto otherFs = fs::DiskFileSystem{env.dir()};
+      const auto emptyFs = fs::VirtualFileSystem{};
+
+      auto shader = Quake3Shader{};
+      shader.shaderPath = "textures/shader";
+      shader.editorImage = "textures/image.jpg";
+
+      const auto assetSources =
+        GameAssetSources{otherFs, materialConfig, std::nullopt, {shader}};
+      const auto emptyAssetSources = GameAssetSources{emptyFs, materialConfig};
+
+      using T = std::tuple<std::filesystem::path, TextureKey, size_t>;
+
+      // a missing texture is replaced by the default texture, unless it's a shader image
+      const auto [materialPath, expectedKey, expectedWidthIfMissing] =
+        GENERATE(values<T>({
+          {"textures/image.jpg",
+           {"textures/image.jpg", TextureKind::MaterialTexture},
+           32},
+          {"textures/shader", {"textures/image.jpg", TextureKind::ShaderImage}, 0},
+        }));
+
+      CAPTURE(materialPath);
+
+      auto keys = std::vector<TextureKey>{};
+      auto widths = std::vector<size_t>{};
+
+      const auto createTestResource = [&](const auto& key, auto textureLoader) {
+        const auto loadWidth = [&](const auto& loaderAssetSources) {
+          return textureLoader(loaderAssetSources)
+                 | kdl::transform([](const auto& texture) { return texture.width(); })
+                 | kdl::value_or(size_t(0));
+        };
+
+        keys.push_back(key);
+
+        // the loader must read from the sources that it's called with
+        widths.push_back(loadWidth(assetSources));
+        widths.push_back(loadWidth(emptyAssetSources));
+
+        return gl::createTextureResource(gl::Texture{1, 1});
+      };
+
+      const auto material =
+        loadMaterial(assetSources, materialPath, createTestResource, logger)
+        | kdl::value();
+
+      CHECK(keys == std::vector{expectedKey});
+      CHECK(widths == std::vector<size_t>{128, expectedWidthIfMissing});
+      CHECK(material.texture()->width() == 1);
     }
 
     SECTION("a Quake 3 shader stage's alphaFunc sets Material::effectiveAlphaFunc")
@@ -221,10 +299,9 @@ TEST_CASE("LoadMaterialCollections")
         gl::MaterialAlphaFunc{gl::MaterialAlphaFunc::Compare::Greater, 0.0f};
 
       const auto material =
-        loadMaterial(
+        loadMaterialSync(
           GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
           "material",
-          createResource,
           logger)
         | kdl::value();
       CHECK(
@@ -241,10 +318,9 @@ TEST_CASE("LoadMaterialCollections")
         gl::MaterialAlphaFunc{gl::MaterialAlphaFunc::Compare::GreaterEqual, 0.25f};
 
       const auto material =
-        loadMaterial(
+        loadMaterialSync(
           GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
           "material",
-          createResource,
           logger)
         | kdl::value();
       CHECK(
@@ -263,10 +339,9 @@ TEST_CASE("LoadMaterialCollections")
         gl::MaterialAlphaFunc{gl::MaterialAlphaFunc::Compare::Less, 0.5f};
 
       const auto material =
-        loadMaterial(
+        loadMaterialSync(
           GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
           "material",
-          createResource,
           logger)
         | kdl::value();
       CHECK(
@@ -303,8 +378,8 @@ TEST_CASE("LoadMaterialCollections")
       const auto palette = loadPalette(fs, materialConfig.palette) | kdl::value();
 
       CHECK_THAT(
-        loadMaterialCollections(
-          GameAssetSources{fs, materialConfig, palette}, createResource, logger),
+        loadMaterialCollectionsSync(
+          GameAssetSources{fs, materialConfig, palette}, logger),
         MatchesMaterialCollections({
           {
             "cr8_czg.wad",
@@ -344,8 +419,8 @@ TEST_CASE("LoadMaterialCollections")
         // materials from other wads that were loaded before. But the material collections
         // are sorted by name and not by load order!
         CHECK_THAT(
-          loadMaterialCollections(
-            GameAssetSources{fs, materialConfig, palette}, createResource, logger),
+          loadMaterialCollectionsSync(
+            GameAssetSources{fs, materialConfig, palette}, logger),
           MatchesMaterialCollections({
             {
               "cr8_a_excerpt.wad", // sorting does not depend on load order
@@ -411,8 +486,7 @@ TEST_CASE("LoadMaterialCollections")
       auto testLogger = TestLogger{};
 
       CHECK_THAT(
-        loadMaterialCollections(
-          GameAssetSources{fs, materialConfig}, createResource, testLogger),
+        loadMaterialCollectionsSync(GameAssetSources{fs, materialConfig}, testLogger),
         MatchesMaterialCollections({
           {
             "cr8_a_excerpt.wad",
@@ -450,10 +524,8 @@ TEST_CASE("LoadMaterialCollections")
             loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
 
           CHECK_THAT(
-            loadMaterialCollections(
-              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
-              createResource,
-              logger),
+            loadMaterialCollectionsSync(
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders}, logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -486,10 +558,8 @@ TEST_CASE("LoadMaterialCollections")
             loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
 
           CHECK_THAT(
-            loadMaterialCollections(
-              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
-              createResource,
-              logger),
+            loadMaterialCollectionsSync(
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders}, logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -527,10 +597,8 @@ TEST_CASE("LoadMaterialCollections")
             loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
 
           CHECK_THAT(
-            loadMaterialCollections(
-              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
-              createResource,
-              logger),
+            loadMaterialCollectionsSync(
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders}, logger),
             MatchesMaterialCollections({
               {
                 "textures",
@@ -567,10 +635,8 @@ TEST_CASE("LoadMaterialCollections")
           loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
 
         CHECK_THAT(
-          loadMaterialCollections(
-            GameAssetSources{fs, materialConfig, std::nullopt, shaders},
-            createResource,
-            logger),
+          loadMaterialCollectionsSync(
+            GameAssetSources{fs, materialConfig, std::nullopt, shaders}, logger),
           MatchesMaterialCollections({
             {
               "textures/test",
@@ -606,10 +672,8 @@ TEST_CASE("LoadMaterialCollections")
           loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
 
         CHECK_THAT(
-          loadMaterialCollections(
-            GameAssetSources{fs, materialConfig, std::nullopt, shaders},
-            createResource,
-            logger),
+          loadMaterialCollectionsSync(
+            GameAssetSources{fs, materialConfig, std::nullopt, shaders}, logger),
           MatchesMaterialCollections({
             {
               "textures",

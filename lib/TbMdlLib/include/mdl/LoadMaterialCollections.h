@@ -20,7 +20,7 @@
 #pragma once
 
 #include "base/Result.h"
-#include "gl/TextureResource.h"
+#include "mdl/CreateTextureResource.h"
 
 #include <filesystem>
 #include <vector>
@@ -49,7 +49,7 @@ class GameAssetSources;
 Result<gl::Material> loadMaterial(
   const AssetSources& assetSources,
   const std::filesystem::path& materialPath,
-  const gl::CreateTextureResource& createResource,
+  const CreateTextureResource& createResource,
   Logger& logger);
 
 /**
@@ -60,7 +60,7 @@ Result<gl::Material> loadMaterial(
  */
 Result<std::vector<gl::MaterialCollection>> loadMaterialCollections(
   const GameAssetSources& assetSources,
-  const gl::CreateTextureResource& createResource,
+  const CreateTextureResource& createResource,
   Logger& logger);
 
 } // namespace mdl

@@ -25,6 +25,7 @@
 #include "gl/Material.h"
 #include "mdl/AssetSources.h"
 #include "mdl/CatchConfig.h"
+#include "mdl/CreateTextureResource.h"
 #include "mdl/EntityModel.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadAseModel.h"
@@ -75,9 +76,7 @@ TEST_CASE("loadAseModel")
       std::nullopt,
       loadShaders(fs, materialConfig, taskManager, logger) | kdl::value()};
 
-    const auto createResource = [](auto resourceLoader) {
-      return gl::createResourceSync(std::move(resourceLoader));
-    };
+    const auto createResource = createTextureResourceSync(assetSources);
 
     const auto loadMaterial = [&](const auto& materialPath) {
       return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
@@ -118,9 +117,7 @@ TEST_CASE("loadAseModel")
       std::nullopt,
       loadShaders(fs, materialConfig, taskManager, logger) | kdl::value()};
 
-    const auto createResource = [](auto resourceLoader) {
-      return gl::createResourceSync(std::move(resourceLoader));
-    };
+    const auto createResource = createTextureResourceSync(assetSources);
 
     const auto loadMaterial = [&](const auto& materialPath) {
       return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
@@ -150,9 +147,7 @@ TEST_CASE("loadAseModel")
       std::nullopt,
       loadShaders(fs, materialConfig, taskManager, logger) | kdl::value()};
 
-    const auto createResource = [](auto resourceLoader) {
-      return gl::createResourceSync(std::move(resourceLoader));
-    };
+    const auto createResource = createTextureResourceSync(assetSources);
 
     const auto loadMaterial = [&](const auto& materialPath) {
       return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
@@ -192,9 +187,7 @@ TEST_CASE("loadAseModel")
         std::nullopt,
         loadShaders(regressionFs, materialConfig, taskManager, logger) | kdl::value()};
 
-      const auto createResource = [](auto resourceLoader) {
-        return gl::createResourceSync(std::move(resourceLoader));
-      };
+      const auto createResource = createTextureResourceSync(assetSources);
 
       const auto loadMaterial = [&](const auto& materialPath) {
         return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
@@ -219,9 +212,7 @@ TEST_CASE("loadAseModel")
         std::nullopt,
         loadShaders(regressionFs, materialConfig, taskManager, logger) | kdl::value()};
 
-      const auto createResource = [](auto resourceLoader) {
-        return gl::createResourceSync(std::move(resourceLoader));
-      };
+      const auto createResource = createTextureResourceSync(assetSources);
 
       const auto loadMaterial = [&](const auto& materialPath) {
         return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
@@ -247,9 +238,7 @@ TEST_CASE("loadAseModel")
         std::nullopt,
         loadShaders(regressionFs, materialConfig, taskManager, logger) | kdl::value()};
 
-      const auto createResource = [](auto resourceLoader) {
-        return gl::createResourceSync(std::move(resourceLoader));
-      };
+      const auto createResource = createTextureResourceSync(assetSources);
 
       const auto loadMaterial = [&](const auto& materialPath) {
         return mdl::loadMaterial(assetSources, materialPath, createResource, logger)

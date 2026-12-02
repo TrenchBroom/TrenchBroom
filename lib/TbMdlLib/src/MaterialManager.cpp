@@ -39,7 +39,8 @@
 namespace tb::mdl
 {
 
-MaterialManager::MaterialManager(gl::CreateTextureResource createResource, Logger& logger)
+MaterialManager::MaterialManager(
+  gl::CreateResource<gl::Texture> createResource, Logger& logger)
   : m_createResource{std::move(createResource)}
   , m_logger{logger}
 {
@@ -53,7 +54,13 @@ void MaterialManager::reload(std::shared_ptr<const GameAssetSources> assetSource
 
   clear();
 
-  loadMaterialCollections(*assetSources, m_createResource, m_logger)
+  const auto createResource = [&](const TextureKey&, TextureLoader textureLoader_) {
+    return m_createResource([assetSources, textureLoader = std::move(textureLoader_)]() {
+      return textureLoader(*assetSources);
+    });
+  };
+
+  loadMaterialCollections(*assetSources, createResource, m_logger)
     | kdl::transform([&](auto materialCollections) {
         setMaterialCollections(std::move(materialCollections));
       })
