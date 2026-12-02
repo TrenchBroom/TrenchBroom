@@ -47,6 +47,7 @@
 #include "mdl/TestUtils.h"
 #include "mdl/WorldNode.h"
 
+#include "kd/flat_set.h"
 #include "kd/path_utils.h"
 #include "kd/ranges/to.h"
 
@@ -597,6 +598,261 @@ TEST_CASE("Map_Assets")
 
     REQUIRE(model->data() != nullptr);
     CHECK(model->data()->surfaces().front().skin(0)->texture()->width() == 128);
+  }
+
+  SECTION("reloadAssets only reloads textures that have changed")
+  {
+    const auto imagePath =
+      getFixtureRoot()
+      / "test/mdl/LoadMaterialCollections/shaders/shader_with_missing_image/fallback/"
+        "textures/__TB_empty.png";
+    const auto wadPath = getFixtureRoot() / "test/mdl/Map/folder/cr8_a_excerpt.wad";
+    const auto otherWadPath = getFixtureRoot() / "test/mdl/Map/cr8_czg.wad";
+
+    auto env = fs::TestEnvironment{[&](auto& e) {
+      e.createDirectory("textures");
+      e.createDirectory("scripts");
+      std::filesystem::copy_file(imagePath, e.dir() / "textures/a.png");
+      std::filesystem::copy_file(imagePath, e.dir() / "textures/b.png");
+      std::filesystem::copy_file(wadPath, e.dir() / "wad1.wad");
+      std::filesystem::copy_file(otherWadPath, e.dir() / "wad2.wad");
+      std::filesystem::copy_file(
+        getFixtureRoot() / "test/mdl/Palette/palette.lmp", e.dir() / "palette.lmp");
+    }};
+
+    auto gameConfig = DefaultGameInfo.gameConfig;
+    gameConfig.materialConfig.extensions = {".png", ".D"};
+    gameConfig.materialConfig.palette = "palette.lmp";
+    gameConfig.materialConfig.property = "wad";
+    gameConfig.materialConfig.shaderSearchPath = "scripts";
+
+    auto fixtureConfig = MapFixtureConfig{};
+    fixtureConfig.gameInfo = detail::makeGameInfoFixture(gameConfig, env.dir());
+
+    auto& map = fixture.create(fixtureConfig);
+    REQUIRE(setEntityProperty(map, EntityPropertyKeys::Wad, "wad1.wad;wad2.wad"));
+
+    auto gl = gl::TestGl{};
+    const auto processContext = gl::ProcessContext{gl, [](auto, auto) {}};
+
+    const auto touch = [&](const auto& path) {
+      std::filesystem::last_write_time(
+        env.dir() / path,
+        std::filesystem::last_write_time(env.dir() / path) + std::chrono::seconds{1});
+    };
+
+    const auto resourceId = [&](const auto& name) {
+      const auto* material = map.assetManager().materialManager().material(name);
+      return material ? std::optional{material->textureResource().id()} : std::nullopt;
+    };
+
+    const auto isLoaded = [&](const auto& name) {
+      const auto* material = map.assetManager().materialManager().material(name);
+      return material && material->texture();
+    };
+
+    const auto isManaged = [&](const auto& id) {
+      return std::ranges::any_of(
+        map.resourceManager().resources(),
+        [&](const auto* resource) { return resource->id() == *id; });
+    };
+
+    const auto idA = resourceId("a");
+    const auto idB = resourceId("b");
+    const auto idWad1 = resourceId("added");
+    const auto idWad2 = resourceId("czg_backhole");
+
+    REQUIRE(idA);
+    REQUIRE(idB);
+    REQUIRE(idWad1);
+    REQUIRE(idWad2);
+
+    SECTION("if the textures are being loaded")
+    {
+      // a deferred task only runs when its future is waited for, so the textures are
+      // loaded while reloadAssets waits for them
+      map.resourceManager().process(
+        [](auto task) { return std::async(std::launch::deferred, std::move(task)); },
+        processContext);
+
+      reloadAssets(map);
+      CHECK(resourceId("a") == idA);
+      CHECK(resourceId("added") == idWad1);
+
+      gl::processResourcesSync(map.resourceManager(), processContext);
+      CHECK(isLoaded("a"));
+      CHECK(isLoaded("added"));
+    }
+
+    SECTION("if the textures are loaded")
+    {
+      gl::processResourcesSync(map.resourceManager(), processContext);
+      REQUIRE(isLoaded("a"));
+      REQUIRE(isLoaded("added"));
+
+      SECTION("keeps the textures if nothing has changed")
+      {
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(resourceId("b") == idB);
+        CHECK(resourceId("added") == idWad1);
+        CHECK(resourceId("czg_backhole") == idWad2);
+
+        CHECK(isLoaded("a"));
+        CHECK(isLoaded("added"));
+
+        // they must not be dropped later, either
+        gl::processResourcesSync(map.resourceManager(), processContext);
+        CHECK(isLoaded("a"));
+        CHECK(isLoaded("added"));
+      }
+
+      SECTION("reloads a file that was modified")
+      {
+        touch("textures/b.png");
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(isLoaded("a"));
+        CHECK(resourceId("added") == idWad1);
+
+        CHECK(resourceId("b") != idB);
+        CHECK(!isLoaded("b"));
+
+        gl::processResourcesSync(map.resourceManager(), processContext);
+        CHECK(isLoaded("b"));
+        CHECK(!isManaged(idB));
+      }
+
+      SECTION("loads a file that was added")
+      {
+        std::filesystem::copy_file(imagePath, env.dir() / "textures/c.png");
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(resourceId("c"));
+      }
+
+      SECTION("drops a texture if its file was deleted")
+      {
+        REQUIRE(env.remove("textures/b.png"));
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(resourceId("b") == std::nullopt);
+
+        gl::processResourcesSync(map.resourceManager(), processContext);
+        CHECK(isManaged(idA));
+        CHECK(!isManaged(idB));
+      }
+
+      SECTION("drops all textures if the materials cannot be loaded")
+      {
+        REQUIRE(setEntityProperty(map, EntityPropertyKeys::Wad, ""));
+        std::filesystem::remove_all(env.dir() / "textures");
+        reloadAssets(map);
+
+        CHECK(map.assetManager().materialManager().collections().empty());
+
+        gl::processResourcesSync(map.resourceManager(), processContext);
+        CHECK(!isManaged(idA));
+        CHECK(!isManaged(idWad1));
+      }
+
+      SECTION("reloads the textures of a wad that was modified")
+      {
+        touch("wad1.wad");
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(resourceId("added") != idWad1);
+        CHECK(resourceId("czg_backhole") == idWad2);
+        CHECK(isLoaded("czg_backhole"));
+      }
+
+      SECTION("drops the textures of a wad that was removed")
+      {
+        REQUIRE(setEntityProperty(map, EntityPropertyKeys::Wad, "wad2.wad"));
+
+        CHECK(resourceId("added") == std::nullopt);
+        CHECK(resourceId("czg_backhole") == idWad2);
+
+        gl::processResourcesSync(map.resourceManager(), processContext);
+        CHECK(!isManaged(idWad1));
+        CHECK(isManaged(idWad2));
+      }
+
+      SECTION("reloads all textures if the palette was modified")
+      {
+        env.createFile("palette.lmp", std::string(768, 'x'));
+        reloadAssets(map);
+
+        CHECK(resourceId("a") != idA);
+        CHECK(resourceId("added") != idWad1);
+      }
+
+      SECTION("keeps all textures if the palette file was replaced by an equal one")
+      {
+        touch("palette.lmp");
+        reloadAssets(map);
+
+        CHECK(resourceId("a") == idA);
+        CHECK(resourceId("added") == idWad1);
+      }
+
+      SECTION("updates materials without reloading their textures")
+      {
+        env.createFile(
+          "scripts/test.shader",
+          R"(
+textures/s1
+{
+  qer_editorimage textures/a.png
+  surfaceparm parm1
+}
+
+textures/s2
+{
+  qer_editorimage textures/a.png
+}
+)");
+        reloadAssets(map);
+        gl::processResourcesSync(map.resourceManager(), processContext);
+
+        const auto shaderId = resourceId("s1");
+        REQUIRE(shaderId);
+
+        // the shaders share the texture because they use the same image
+        CHECK(resourceId("s2") == shaderId);
+
+        // materials without a shader don't share it because it's loaded differently
+        CHECK(shaderId != idA);
+        CHECK(resourceId("a") == idA);
+
+        CHECK(
+          map.assetManager().materialManager().material("s1")->surfaceParms()
+          == kdl::flat_set<std::string>{"parm1"});
+
+        env.createFileAtomically(
+          "scripts/test.shader",
+          R"(
+textures/s1
+{
+  qer_editorimage textures/a.png
+  surfaceparm parm2
+}
+)");
+        reloadAssets(map);
+
+        CHECK(resourceId("s1") == shaderId);
+        CHECK(resourceId("s2") == std::nullopt);
+        CHECK(isLoaded("s1"));
+        CHECK(
+          map.assetManager().materialManager().material("s1")->surfaceParms()
+          == kdl::flat_set<std::string>{"parm2"});
+      }
+    }
   }
 
   SECTION("reloadAssets only reloads entity models that have changed")

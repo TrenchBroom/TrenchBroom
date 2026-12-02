@@ -23,6 +23,8 @@
 #include "gl/MaterialCollection.h"
 #include "gl/ResourceId.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetCache.h"
+#include "mdl/CreateTextureResource.h"
 
 #include <memory>
 #include <string>
@@ -45,7 +47,7 @@ class GameAssetSources;
 class MaterialManager
 {
 private:
-  gl::CreateResource<gl::Texture> m_createResource;
+  AssetCache<TextureKey, gl::Texture> m_cache;
   Logger& m_logger;
 
   std::vector<gl::MaterialCollection> m_collections;
@@ -58,8 +60,9 @@ public:
   ~MaterialManager();
 
   /**
-   * Replaces all materials by those loaded from the given sources. This invalidates all
-   * pointers to materials that were loaded before.
+   * Replaces all materials by those loaded from the given sources. Keeps the textures
+   * that would be the same if they were loaded again, and waits for textures that are
+   * being loaded. This invalidates all pointers to materials that were loaded before.
    */
   void reload(std::shared_ptr<const GameAssetSources> assetSources);
 
