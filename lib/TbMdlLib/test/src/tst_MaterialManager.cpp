@@ -20,9 +20,9 @@
 #include "base/Logger.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
-#include "gl/MaterialManager.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/MaterialManager.h"
 
 #include "kd/ranges/contains.h"
 
@@ -32,17 +32,17 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-namespace tb::gl
+namespace tb::mdl
 {
 namespace
 {
 
-std::vector<Material> makeMaterials(const std::vector<std::string>& names)
+std::vector<gl::Material> makeMaterials(const std::vector<std::string>& names)
 {
-  auto result = std::vector<Material>{};
+  auto result = std::vector<gl::Material>{};
   for (const auto& name : names)
   {
-    result.emplace_back(name, createTextureResource(Texture{4, 4}));
+    result.emplace_back(name, gl::createTextureResource(gl::Texture{4, 4}));
   }
   return result;
 }
@@ -65,7 +65,7 @@ TEST_CASE("MaterialManager")
   {
     SECTION("adds the collections and indexes their materials")
     {
-      auto collections = std::vector<MaterialCollection>{};
+      auto collections = std::vector<gl::MaterialCollection>{};
       collections.emplace_back(makeMaterials({"a", "b"}));
       collections.emplace_back(makeMaterials({"c"}));
       manager.setMaterialCollections(std::move(collections));
@@ -84,7 +84,7 @@ TEST_CASE("MaterialManager")
 
     SECTION("material lookup is case-insensitive")
     {
-      auto collections = std::vector<MaterialCollection>{};
+      auto collections = std::vector<gl::MaterialCollection>{};
       collections.emplace_back(makeMaterials({"SomeMaterial"}));
       manager.setMaterialCollections(std::move(collections));
 
@@ -94,7 +94,7 @@ TEST_CASE("MaterialManager")
 
     SECTION("a material with the same name as an earlier one replaces it in the index")
     {
-      auto collections = std::vector<MaterialCollection>{};
+      auto collections = std::vector<gl::MaterialCollection>{};
       collections.emplace_back(makeMaterials({"a"}));
       collections.emplace_back(makeMaterials({"a"}));
       manager.setMaterialCollections(std::move(collections));
@@ -107,7 +107,7 @@ TEST_CASE("MaterialManager")
 
   SECTION("clear removes all collections and materials")
   {
-    auto collections = std::vector<MaterialCollection>{};
+    auto collections = std::vector<gl::MaterialCollection>{};
     collections.emplace_back(makeMaterials({"a"}));
     manager.setMaterialCollections(std::move(collections));
     REQUIRE_FALSE(manager.materials().empty());
@@ -122,7 +122,7 @@ TEST_CASE("MaterialManager")
   {
     SECTION("finds materials whose texture resource id is in the given list")
     {
-      auto collections = std::vector<MaterialCollection>{};
+      auto collections = std::vector<gl::MaterialCollection>{};
       collections.emplace_back(makeMaterials({"a", "b", "c"}));
       manager.setMaterialCollections(std::move(collections));
 
@@ -131,7 +131,7 @@ TEST_CASE("MaterialManager")
       REQUIRE(materialA != nullptr);
       REQUIRE(materialB != nullptr);
 
-      const auto ids = std::vector<ResourceId>{
+      const auto ids = std::vector<gl::ResourceId>{
         materialA->textureResource().id(), materialB->textureResource().id()};
       const auto found = manager.findMaterialsByTextureResourceId(ids);
 
@@ -142,11 +142,11 @@ TEST_CASE("MaterialManager")
 
     SECTION("returns nothing for an unknown id")
     {
-      auto collections = std::vector<MaterialCollection>{};
+      auto collections = std::vector<gl::MaterialCollection>{};
       collections.emplace_back(makeMaterials({"a"}));
       manager.setMaterialCollections(std::move(collections));
 
-      const auto otherResource = createTextureResource(Texture{4, 4});
+      const auto otherResource = gl::createTextureResource(gl::Texture{4, 4});
       const auto found = manager.findMaterialsByTextureResourceId({otherResource->id()});
 
       CHECK(found.empty());
@@ -154,4 +154,4 @@ TEST_CASE("MaterialManager")
   }
 }
 
-} // namespace tb::gl
+} // namespace tb::mdl

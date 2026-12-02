@@ -20,7 +20,6 @@
 #include "render/MapRenderer.h"
 
 #include "base/PreferenceManager.h"
-#include "gl/MaterialManager.h"
 #include "gl/ResourceId.h"
 #include "gl/ResourceManager.h"
 #include "mdl/Brush.h"
@@ -32,6 +31,7 @@
 #include "mdl/GroupNode.h"
 #include "mdl/LayerNode.h"
 #include "mdl/Map.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/Node.h"
 #include "mdl/NodeQueries.h"
 #include "mdl/PatchNode.h"

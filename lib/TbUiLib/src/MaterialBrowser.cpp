@@ -28,9 +28,9 @@
 
 #include "base/PreferenceManager.h"
 #include "gl/Material.h"
-#include "gl/MaterialManager.h"
 #include "mdl/GameInfo.h"
 #include "mdl/Map.h"
+#include "mdl/MaterialManager.h"
 #include "prefs/Preferences.h"
 #include "ui/MapDocument.h"
 #include "ui/MaterialBrowserView.h"

@@ -23,7 +23,6 @@
 #include "fs/TestEnvironment.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
-#include "gl/MaterialManager.h"
 #include "gl/Resource.h"
 #include "gl/ResourceManager.h"
 #include "gl/TestGl.h"
@@ -43,6 +42,7 @@
 #include "mdl/MapFixture.h"
 #include "mdl/Map_Assets.h"
 #include "mdl/Map_Entities.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/TestUtils.h"
 #include "mdl/WorldNode.h"
 

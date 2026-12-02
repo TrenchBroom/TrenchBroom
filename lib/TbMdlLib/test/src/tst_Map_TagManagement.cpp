@@ -18,7 +18,6 @@
  */
 
 #include "gl/Material.h"
-#include "gl/MaterialManager.h"
 #include "gl/TextureResource.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
@@ -34,6 +33,7 @@
 #include "mdl/Map_Geometry.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PatchNode.h"
 #include "mdl/TagManager.h"
 #include "mdl/TagMatcher.h"

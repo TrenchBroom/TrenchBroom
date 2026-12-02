@@ -28,7 +28,6 @@ target_sources(TbGlLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MaterialIndexArrayRenderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MaterialIndexRangeMap.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MaterialIndexRangeRenderer.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/MaterialManager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MaterialRenderFunc.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/OrthographicCamera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PerspectiveCamera.cpp
