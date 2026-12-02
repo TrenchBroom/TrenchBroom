@@ -33,39 +33,42 @@ class Logger;
 namespace gl
 {
 class Material;
-class MaterialCollection;
+} // namespace gl
+
+namespace mdl
+{
 
 class MaterialManager
 {
 private:
   Logger& m_logger;
 
-  std::vector<MaterialCollection> m_collections;
+  std::vector<gl::MaterialCollection> m_collections;
 
-  std::unordered_map<std::string, Material*> m_materialsByName;
-  std::vector<const Material*> m_materials;
+  std::unordered_map<std::string, gl::Material*> m_materialsByName;
+  std::vector<const gl::Material*> m_materials;
 
 public:
   explicit MaterialManager(Logger& logger);
   ~MaterialManager();
 
-  void setMaterialCollections(std::vector<MaterialCollection> collections);
+  void setMaterialCollections(std::vector<gl::MaterialCollection> collections);
 
   void clear();
 
-  const Material* material(const std::string& name) const;
-  Material* material(const std::string& name);
+  const gl::Material* material(const std::string& name) const;
+  gl::Material* material(const std::string& name);
 
-  const std::vector<const Material*> findMaterialsByTextureResourceId(
-    const std::vector<ResourceId>& textureResourceIds) const;
+  const std::vector<const gl::Material*> findMaterialsByTextureResourceId(
+    const std::vector<gl::ResourceId>& textureResourceIds) const;
 
-  const std::vector<const Material*>& materials() const;
-  const std::vector<MaterialCollection>& collections() const;
+  const std::vector<const gl::Material*>& materials() const;
+  const std::vector<gl::MaterialCollection>& collections() const;
 
 private:
-  void addMaterialCollection(MaterialCollection collection);
+  void addMaterialCollection(gl::MaterialCollection collection);
   void updateMaterials();
 };
 
-} // namespace gl
+} // namespace mdl
 } // namespace tb

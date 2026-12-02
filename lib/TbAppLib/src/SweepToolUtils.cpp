@@ -21,7 +21,6 @@
 #include "ui/SweepToolUtils.h"
 
 #include "base/Logger.h"
-#include "gl/MaterialManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h" // IWYU pragma: keep
 #include "mdl/BrushNode.h"
@@ -31,6 +30,7 @@
 #include "mdl/Map.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/Node.h"
 #include "mdl/Transaction.h"
 #include "mdl/WorldNode.h"

@@ -19,12 +19,12 @@
 
 #include "fs/TestEnvironment.h"
 #include "gl/MaterialCollection.h"
-#include "gl/MaterialManager.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/GameConfigFixture.h"
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
 #include "mdl/Map_World.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/WorldNode.h"
 
 #include <filesystem>

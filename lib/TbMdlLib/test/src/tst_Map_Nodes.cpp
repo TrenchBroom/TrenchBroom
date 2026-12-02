@@ -18,7 +18,6 @@
  */
 
 #include "Observer.h"
-#include "gl/MaterialManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
@@ -40,6 +39,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/Matchers.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PatchNode.h"
 #include "mdl/TagManager.h"
 #include "mdl/TagMatcher.h"
