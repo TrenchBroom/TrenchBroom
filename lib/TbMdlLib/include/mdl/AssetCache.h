@@ -125,6 +125,11 @@ public:
     return removedKeys;
   }
 
+  /**
+   * Forgets all resources, so that the next request for a key creates a new resource.
+   */
+  void clear() { m_entries.clear(); }
+
 private:
   static bool isUpToDate(const Entry& entry, const AssetSources& assetSources)
   {

@@ -300,6 +300,14 @@ TEST_CASE("AssetCache")
       CHECK(removedKeys == expectedKeys);
     }
   }
+
+  SECTION("clear")
+  {
+    resource->loadSync();
+    cache.clear();
+
+    CHECK(cache.resource("a", assetSources, loader) != resource);
+  }
 }
 
 } // namespace tb::mdl
