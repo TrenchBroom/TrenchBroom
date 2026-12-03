@@ -22,9 +22,11 @@
 #include "base/Logger.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
+#include "mdl/LoadMaterialCollections.h"
 
 #include "kd/const_overload.h"
 #include "kd/ranges/to.h"
+#include "kd/result.h"
 #include "kd/string_format.h"
 
 #include <ranges>
@@ -35,12 +37,31 @@
 namespace tb::mdl
 {
 
-MaterialManager::MaterialManager(Logger& logger)
-  : m_logger{logger}
+MaterialManager::MaterialManager(gl::CreateTextureResource createResource, Logger& logger)
+  : m_createResource{std::move(createResource)}
+  , m_logger{logger}
 {
 }
 
 MaterialManager::~MaterialManager() = default;
+
+void MaterialManager::reload(
+  const fs::FileSystem& fs,
+  const MaterialConfig& materialConfig,
+  const std::vector<Quake3Shader>& shaders,
+  const std::optional<Palette>& palette)
+{
+  clear();
+
+  loadMaterialCollections(
+    fs, materialConfig, m_createResource, shaders, palette, m_logger)
+    | kdl::transform([&](auto materialCollections) {
+        setMaterialCollections(std::move(materialCollections));
+      })
+    | kdl::transform_error([&](auto e) {
+        m_logger.error() << "Could not reload material collections: " + e.msg;
+      });
+}
 
 void MaterialManager::setMaterialCollections(
   std::vector<gl::MaterialCollection> collections)

@@ -18,14 +18,20 @@
  */
 
 #include "base/Logger.h"
+#include "fs/DiskFileSystem.h"
+#include "fs/TestEnvironment.h"
+#include "gl/CreateResource.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/GameConfig.h"
 #include "mdl/MaterialManager.h"
+#include "mdl/Quake3Shader.h"
 
 #include "kd/ranges/contains.h"
 
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -52,7 +58,7 @@ std::vector<gl::Material> makeMaterials(const std::vector<std::string>& names)
 TEST_CASE("MaterialManager")
 {
   auto logger = NullLogger{};
-  auto manager = MaterialManager{logger};
+  auto manager = MaterialManager{gl::createResourceSync<gl::Texture>, logger};
 
   SECTION("a fresh manager is empty")
   {
@@ -102,6 +108,42 @@ TEST_CASE("MaterialManager")
       // the later collection's material wins and shadows the earlier one entirely
       CHECK(manager.materials().size() == 1u);
       CHECK(manager.material("a") == manager.collections()[1].materialByIndex(0));
+    }
+  }
+
+  SECTION("reload")
+  {
+    auto env = fs::TestEnvironment{[](auto& e) {
+      e.createDirectory("textures");
+      e.createFile("textures/b.png", "b");
+      e.createFile("textures/c.png", "c");
+    }};
+
+    const auto fs = fs::DiskFileSystem{env.dir()};
+    const auto materialConfig = MaterialConfig{"textures", {".png"}, "", {}, "", {}};
+
+    auto collections = std::vector<gl::MaterialCollection>{};
+    collections.emplace_back(makeMaterials({"a"}));
+    manager.setMaterialCollections(std::move(collections));
+
+    SECTION("replaces the materials by those loaded from the file system")
+    {
+      manager.reload(fs, materialConfig, {}, std::nullopt);
+
+      CHECK(manager.collections().size() == 1u);
+      CHECK(manager.material("a") == nullptr);
+      CHECK(manager.material("b") != nullptr);
+      CHECK(manager.material("c") != nullptr);
+    }
+
+    SECTION("removes all materials if the materials cannot be loaded")
+    {
+      const auto otherMaterialConfig =
+        MaterialConfig{"does_not_exist", {".png"}, "", {}, "", {}};
+      manager.reload(fs, otherMaterialConfig, {}, std::nullopt);
+
+      CHECK(manager.collections().empty());
+      CHECK(manager.materials().empty());
     }
   }
 

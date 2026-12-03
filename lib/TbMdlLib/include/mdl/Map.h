@@ -345,9 +345,6 @@ private: // Asset management
   void loadEntityDefinitions();
   void clearEntityDefinitions();
 
-  void loadMaterials();
-  void clearMaterials();
-
   void setMaterials();
   void setMaterials(const std::vector<Node*>& nodes);
   void setMaterials(const std::vector<BrushFaceHandle>& faceHandles);

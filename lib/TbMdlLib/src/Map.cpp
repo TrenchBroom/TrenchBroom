@@ -52,7 +52,6 @@
 #include "mdl/LinkTargetValidator.h"
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/LoadEntityDefinitions.h"
-#include "mdl/LoadMaterialCollections.h"
 #include "mdl/LoadShaders.h"
 #include "mdl/LongPropertyKeyValidator.h"
 #include "mdl/LongPropertyValueValidator.h"
@@ -664,7 +663,8 @@ Map::Map(
       m_palette,
       makeCreateResource<EntityModelDataResource>(m_resourceManager),
       logger)}
-  , m_materialManager{std::make_unique<MaterialManager>(logger)}
+  , m_materialManager{std::make_unique<MaterialManager>(
+      makeCreateResource<gl::TextureResource>(m_resourceManager), logger)}
   , m_tagManager{std::make_unique<TagManager>()}
   , m_editorContext{std::make_unique<EditorContext>()}
   , m_grid{std::make_unique<Grid>(4)}
@@ -1235,7 +1235,8 @@ void Map::loadAssets()
   loadEntityDefinitions();
   setEntityDefinitions();
   setEntityModels();
-  loadMaterials();
+  materialManager().reload(
+    *m_gameFileSystem, gameInfo().gameConfig.materialConfig, m_shaders, m_palette);
   setMaterials();
 }
 
@@ -1243,7 +1244,7 @@ void Map::clearAssets()
 {
   clearEntityDefinitions();
   clearEntityModels();
-  clearMaterials();
+  unsetMaterials();
 }
 
 void Map::loadEntityDefinitions()
@@ -1291,31 +1292,6 @@ void Map::clearEntityDefinitions()
 {
   unsetEntityDefinitions();
   m_entityDefinitionManager->clear();
-}
-
-void Map::loadMaterials()
-{
-  m_materialManager->clear();
-
-  loadMaterialCollections(
-    *m_gameFileSystem,
-    gameInfo().gameConfig.materialConfig,
-    makeCreateResource<gl::TextureResource>(m_resourceManager),
-    m_shaders,
-    m_palette,
-    m_logger)
-    | kdl::transform([&](auto materialCollections) {
-        m_materialManager->setMaterialCollections(std::move(materialCollections));
-      })
-    | kdl::transform_error([&](auto e) {
-        m_logger.error() << "Could not reload material collections: " + e.msg;
-      });
-}
-
-void Map::clearMaterials()
-{
-  unsetMaterials();
-  materialManager().clear();
 }
 
 void Map::setMaterials()
