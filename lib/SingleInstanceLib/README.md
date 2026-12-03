@@ -37,11 +37,11 @@ Windows. `makeKey` takes care of that.
 ```cpp
 auto app = QApplication{argc, argv};
 
-auto singleInstance = tb::singleinstance::SingleInstance{
-  tb::singleinstance::makeKey(u"MyApp", {QCoreApplication::applicationFilePath()}),
+auto singleInstance = singleinstance::SingleInstance{
+  singleinstance::makeKey(u"MyApp", {QCoreApplication::applicationFilePath()}),
   std::chrono::seconds{5}};
 
-if (singleInstance.role() == tb::singleinstance::Role::Secondary)
+if (singleInstance.role() == singleinstance::Role::Secondary)
 {
   if (singleInstance.sendMessage(app.arguments(), std::chrono::seconds{10}))
   {
@@ -52,7 +52,7 @@ if (singleInstance.role() == tb::singleinstance::Role::Secondary)
 
 QObject::connect(
   &singleInstance,
-  &tb::singleinstance::SingleInstance::messageReceived,
+  &singleinstance::SingleInstance::messageReceived,
   [](const QStringList& arguments) {
     // open the files, bring a window to the front, ...
   });

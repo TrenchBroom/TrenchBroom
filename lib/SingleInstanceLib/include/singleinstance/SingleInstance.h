@@ -32,7 +32,7 @@ class QLocalServer;
 class QLocalSocket;
 class QLockFile;
 
-namespace tb::singleinstance
+namespace singleinstance
 {
 
 enum class Role
@@ -152,4 +152,4 @@ QString makeKey(QStringView appName, QStringView userId, const QStringList& scop
  */
 QString makeKey(QStringView appName, const QStringList& scope);
 
-} // namespace tb::singleinstance
+} // namespace singleinstance
