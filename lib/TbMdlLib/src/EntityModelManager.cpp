@@ -102,16 +102,14 @@ void EntityModelManager::clear()
   // Remove logging because it might fail when the document is already destroyed.
 }
 
-void EntityModelManager::setShaders(
-  std::shared_ptr<const std::vector<Quake3Shader>> shaders)
+void EntityModelManager::reload(
+  std::shared_ptr<const std::vector<Quake3Shader>> shaders,
+  std::optional<Palette> palette)
 {
   contract_pre(shaders != nullptr);
 
+  clear();
   m_shaders = std::move(shaders);
-}
-
-void EntityModelManager::setPalette(std::optional<Palette> palette)
-{
   m_palette = std::move(palette);
 }
 

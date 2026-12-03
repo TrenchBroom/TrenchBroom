@@ -359,8 +359,6 @@ private: // Asset management
   void unsetEntityDefinitions();
   void unsetEntityDefinitions(const std::vector<Node*>& nodes);
 
-  void clearEntityModels();
-
   void setEntityModels();
   void setEntityModels(const std::vector<Node*>& nodes);
   void unsetEntityModels();

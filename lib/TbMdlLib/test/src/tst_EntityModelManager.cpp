@@ -75,13 +75,14 @@ TEST_CASE("EntityModelManager")
   auto fileSystem = fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMdlModel"};
   const auto gameInfo = makeTestGameInfo();
   const auto palette = loadPalette(fileSystem, "palette.lmp") | kdl::value();
+  const auto noShaders = std::make_shared<const std::vector<Quake3Shader>>();
 
   auto manager = EntityModelManager{
     gameInfo,
     fileSystem,
     [](auto resourceLoader) { return gl::createResourceSync(std::move(resourceLoader)); },
     logger};
-  manager.setPalette(palette);
+  manager.reload(noShaders, palette);
 
   SECTION("model")
   {
@@ -178,7 +179,7 @@ TEST_CASE("EntityModelManager")
         loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value();
       auto quake2Manager = EntityModelManager{
         gameInfo, quake2FileSystem, gl::createResourceSync<EntityModelData>, logger};
-      quake2Manager.setPalette(quake2Palette);
+      quake2Manager.reload(noShaders, quake2Palette);
 
       const auto* model = quake2Manager.model("wal_material.ase");
       REQUIRE(model != nullptr);
@@ -257,60 +258,67 @@ TEST_CASE("EntityModelManager")
     }
   }
 
-  SECTION("setPalette")
+  SECTION("reload")
   {
-    auto managerWithoutPalette = EntityModelManager{
-      gameInfo, fileSystem, gl::createResourceSync<EntityModelData>, logger};
+    SECTION("models are loaded with the palette")
+    {
+      auto otherManager = EntityModelManager{
+        gameInfo, fileSystem, gl::createResourceSync<EntityModelData>, logger};
+      otherManager.reload(noShaders, std::nullopt);
+      otherManager.reload(noShaders, palette);
 
-    managerWithoutPalette.setPalette(palette);
+      const auto* model = otherManager.model("armor.mdl");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
 
-    const auto* model = managerWithoutPalette.model("armor.mdl");
-    REQUIRE(model != nullptr);
-    REQUIRE(model->data() != nullptr);
+      // armor.mdl's skins are 128x128 and can only be decoded with the palette
+      const auto* skin = model->data()->surfaces().front().skin(0u);
+      REQUIRE(skin != nullptr);
+      REQUIRE(skin->texture() != nullptr);
+      CHECK(skin->texture()->width() == 128u);
+    }
 
-    // armor.mdl's skins are 128x128 and can only be decoded with the palette
-    const auto* skin = model->data()->surfaces().front().skin(0u);
-    REQUIRE(skin != nullptr);
-    REQUIRE(skin->texture() != nullptr);
-    CHECK(skin->texture()->width() == 128u);
-  }
+    SECTION("materials of models use the shaders")
+    {
+      const auto quake3FileSystem =
+        fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"};
 
-  SECTION("setShaders")
-  {
-    const auto quake3FileSystem =
-      fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"};
+      auto quake3GameInfo = makeTestGameInfo();
+      quake3GameInfo.gameConfig.materialConfig.extensions = {".tga", ".jpg"};
 
-    auto quake3GameInfo = makeTestGameInfo();
-    quake3GameInfo.gameConfig.materialConfig.extensions = {".tga", ".jpg"};
+      auto quake3Manager = EntityModelManager{
+        quake3GameInfo,
+        quake3FileSystem,
+        gl::createResourceSync<EntityModelData>,
+        logger};
 
-    auto quake3Manager = EntityModelManager{
-      quake3GameInfo, quake3FileSystem, gl::createResourceSync<EntityModelData>, logger};
+      auto shader = Quake3Shader{};
+      shader.shaderPath = "models/weapons2/bfg/LDAbfg";
+      shader.culling = Quake3Shader::Culling::None;
 
-    auto shader = Quake3Shader{};
-    shader.shaderPath = "models/weapons2/bfg/LDAbfg";
-    shader.culling = Quake3Shader::Culling::None;
+      using T = std::tuple<std::vector<Quake3Shader>, gl::MaterialCulling>;
 
-    using T = std::tuple<std::vector<Quake3Shader>, gl::MaterialCulling>;
+      const auto [shaders, expectedCulling] = GENERATE_COPY(values<T>({
+        {std::vector<Quake3Shader>{}, gl::MaterialCulling::Default},
+        {std::vector{shader}, gl::MaterialCulling::None},
+      }));
 
-    const auto [shaders, expectedCulling] = GENERATE_COPY(values<T>({
-      {std::vector<Quake3Shader>{}, gl::MaterialCulling::Default},
-      {std::vector{shader}, gl::MaterialCulling::None},
-    }));
+      CAPTURE(shaders);
 
-    CAPTURE(shaders);
+      quake3Manager.reload(
+        std::make_shared<const std::vector<Quake3Shader>>(shaders), std::nullopt);
 
-    quake3Manager.setShaders(std::make_shared<const std::vector<Quake3Shader>>(shaders));
+      const auto* model = quake3Manager.model("models/weapons2/bfg/bfg.md3");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
 
-    const auto* model = quake3Manager.model("models/weapons2/bfg/bfg.md3");
-    REQUIRE(model != nullptr);
-    REQUIRE(model->data() != nullptr);
+      const auto* surface = model->data()->surface("x_bfg");
+      REQUIRE(surface != nullptr);
 
-    const auto* surface = model->data()->surface("x_bfg");
-    REQUIRE(surface != nullptr);
-
-    const auto* skin = surface->skin("models/weapons2/bfg/LDAbfg");
-    REQUIRE(skin != nullptr);
-    CHECK(skin->culling() == expectedCulling);
+      const auto* skin = surface->skin("models/weapons2/bfg/LDAbfg");
+      REQUIRE(skin != nullptr);
+      CHECK(skin->culling() == expectedCulling);
+    }
   }
 
   SECTION("clear allows a model to be reloaded")

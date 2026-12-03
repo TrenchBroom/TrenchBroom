@@ -1240,7 +1240,7 @@ void Map::loadAssets()
 void Map::clearAssets()
 {
   clearEntityDefinitions();
-  clearEntityModels();
+  unsetEntityModels();
   clearMaterials();
 }
 
@@ -1372,12 +1372,6 @@ void Map::unsetEntityDefinitions(const std::vector<Node*>& nodes)
   Node::visitAll(nodes, makeUnsetEntityDefinitionsVisitor());
 }
 
-void Map::clearEntityModels()
-{
-  unsetEntityModels();
-  m_entityModelManager->clear();
-}
-
 void Map::setEntityModels()
 {
   m_worldNode->accept(makeSetEntityModelsVisitor(*m_entityModelManager, logger()));
@@ -1417,19 +1411,18 @@ void Map::updateGameFileSystem()
 
   reloadPalette();
   reloadShaders();
+  entityModelManager().reload(m_shaders, m_palette);
 }
 
 void Map::reloadPalette()
 {
   m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, gameInfo(), m_logger);
-  entityModelManager().setPalette(m_palette);
 }
 
 void Map::reloadShaders()
 {
   m_shaders = std::make_shared<const std::vector<Quake3Shader>>(
     loadShadersAndLogErrors(*m_gameFileSystem, gameInfo(), m_taskManager, m_logger));
-  entityModelManager().setShaders(m_shaders);
 }
 
 bool Map::canUndoCommand() const

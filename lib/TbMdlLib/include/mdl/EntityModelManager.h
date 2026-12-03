@@ -90,8 +90,14 @@ public:
   ~EntityModelManager();
 
   void clear();
-  void setShaders(std::shared_ptr<const std::vector<Quake3Shader>> shaders);
-  void setPalette(std::optional<Palette> palette);
+
+  /**
+   * Sets the shaders and the palette to load models with and removes all models that
+   * were loaded with others.
+   */
+  void reload(
+    std::shared_ptr<const std::vector<Quake3Shader>> shaders,
+    std::optional<Palette> palette);
 
   gl::MaterialRenderer* renderer(const ModelSpecification& spec) const;
 
