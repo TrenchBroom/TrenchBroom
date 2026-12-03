@@ -21,7 +21,10 @@
 
 #include "gl/MaterialCollection.h"
 #include "gl/ResourceId.h"
+#include "gl/TextureResource.h"
+#include "mdl/Palette.h"
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -30,6 +33,11 @@ namespace tb
 {
 class Logger;
 
+namespace fs
+{
+class FileSystem;
+} // namespace fs
+
 namespace gl
 {
 class Material;
@@ -37,10 +45,13 @@ class Material;
 
 namespace mdl
 {
+class Quake3Shader;
+struct MaterialConfig;
 
 class MaterialManager
 {
 private:
+  gl::CreateTextureResource m_createResource;
   Logger& m_logger;
 
   std::vector<gl::MaterialCollection> m_collections;
@@ -49,8 +60,18 @@ private:
   std::vector<const gl::Material*> m_materials;
 
 public:
-  explicit MaterialManager(Logger& logger);
+  MaterialManager(gl::CreateTextureResource createResource, Logger& logger);
   ~MaterialManager();
+
+  /**
+   * Replaces all materials by those loaded from the given file system. This invalidates
+   * all pointers to materials that were loaded before.
+   */
+  void reload(
+    const fs::FileSystem& fs,
+    const MaterialConfig& materialConfig,
+    const std::vector<Quake3Shader>& shaders,
+    const std::optional<Palette>& palette);
 
   void setMaterialCollections(std::vector<gl::MaterialCollection> collections);
 
