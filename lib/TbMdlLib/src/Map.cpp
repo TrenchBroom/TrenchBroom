@@ -24,6 +24,7 @@
 #include "fs/DiskIO.h"
 #include "fs/PathInfo.h"
 #include "gl/ResourceManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/AssetUtils.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -41,7 +42,6 @@
 #include "mdl/EntityModelManager.h"
 #include "mdl/EntityNode.h"
 #include "mdl/EnvironmentConfig.h"
-#include "mdl/GameFileSystem.h"
 #include "mdl/GameInfo.h"
 #include "mdl/Grid.h"
 #include "mdl/GroupNode.h"
@@ -51,8 +51,6 @@
 #include "mdl/LinkSourceValidator.h"
 #include "mdl/LinkTargetValidator.h"
 #include "mdl/LinkedGroupUtils.h"
-#include "mdl/LoadEntityDefinitions.h"
-#include "mdl/LoadShaders.h"
 #include "mdl/LongPropertyKeyValidator.h"
 #include "mdl/LongPropertyValueValidator.h"
 #include "mdl/Map.h"
@@ -85,7 +83,6 @@
 #include "mdl/PropertyKeyWithDoubleQuotationMarksValidator.h"
 #include "mdl/PropertyValueWithDoubleQuotationMarksValidator.h"
 #include "mdl/PushSelection.h"
-#include "mdl/Quake3Shader.h"
 #include "mdl/RepeatStack.h"
 #include "mdl/SelectionChange.h"
 #include "mdl/SoftMapBoundsValidator.h"
@@ -143,38 +140,20 @@ std::vector<std::filesystem::path> wadPaths(const WorldNode& worldNode)
   return {};
 }
 
-std::optional<Palette> loadPaletteAndLogErrors(
-  const GameFileSystem& fs, const GameInfo& gameInfo, Logger& logger)
+AssetConfig makeAssetConfig(const Map& map)
 {
-  return loadPalette(fs, gameInfo.gameConfig.materialConfig.palette)
-         | kdl::transform_error([&](auto e) {
-             logger.error() << e.msg;
-             return std::optional<Palette>{};
-           })
-         | kdl::value();
-}
-
-std::vector<Quake3Shader> loadShadersAndLogErrors(
-  const GameFileSystem& fs,
-  const GameInfo& gameInfo,
-  kdl::task_manager& taskManager,
-  Logger& logger)
-{
-  return loadShaders(fs, gameInfo.gameConfig.materialConfig, taskManager, logger)
-         | kdl::transform_error([&](auto e) {
-             logger.error() << "Could not load shaders: " << e.msg;
-             return std::vector<Quake3Shader>{};
-           })
-         | kdl::value();
-}
-
-template <typename Resource>
-auto makeCreateResource(gl::ResourceManager& resourceManager)
-{
-  return [&](auto resourceLoader) {
-    auto resource = std::make_shared<Resource>(std::move(resourceLoader));
-    resourceManager.addResource(resource);
-    return resource;
+  return {
+    .gamePath = map.gamePath(),
+    .searchPaths = searchPaths(map.worldNode()),
+    .wadSearchPaths =
+      {
+        map.path().parent_path(),              // relative to the map file
+        map.gamePath(),                        // relative to game path
+        map.environmentConfig().appFolderPath, // relative to the application
+      },
+    .wadPaths = wadPaths(map.worldNode()),
+    .entityDefinitionFile = entityDefinitionFile(map),
+    .entityDefinitionSearchPaths = externalSearchPaths(map),
   };
 }
 
@@ -295,24 +274,6 @@ void setWorldDefaultProperties(
 
     nodesDidChangeNotifier(nodes);
   }
-}
-
-auto findEntityDefinitionFile(
-  const GameConfig& gameConfig,
-  const EntityDefinitionFileSpec& spec,
-  const std::vector<std::filesystem::path>& searchPaths)
-{
-  if (spec.type == EntityDefinitionFileSpec::Type::Builtin)
-  {
-    return gameConfig.findConfigFile(spec.path);
-  }
-
-  if (spec.path.is_absolute())
-  {
-    return spec.path;
-  }
-
-  return fs::Disk::resolvePath(searchPaths, spec.path);
 }
 
 auto makeInitializeNodeTagsVisitor(TagManager& tagManager)
@@ -633,7 +594,7 @@ Map::Map(
 {
   setWorldDefaultProperties(
     *m_worldNode,
-    *m_entityDefinitionManager,
+    entityDefinitionManager(),
     nodesWillChangeNotifier,
     nodesDidChangeNotifier);
 }
@@ -651,18 +612,11 @@ Map::Map(
   : m_environmentConfig{environmentConfig}
   , m_gameInfo{gameInfo}
   , m_gamePath{gamePath}
-  , m_gameFileSystem{std::make_unique<GameFileSystem>()}
   , m_taskManager{taskManager}
   , m_resourceManager{resourceManager}
   , m_logger{logger}
-  , m_entityDefinitionManager{std::make_unique<EntityDefinitionManager>()}
-  , m_entityModelManager{std::make_unique<EntityModelManager>(
-      m_gameInfo,
-      *m_gameFileSystem,
-      makeCreateResource<EntityModelDataResource>(m_resourceManager),
-      logger)}
-  , m_materialManager{std::make_unique<MaterialManager>(
-      makeCreateResource<gl::TextureResource>(m_resourceManager), logger)}
+  , m_assetManager{std::make_unique<AssetManager>(
+      m_environmentConfig, m_gameInfo, m_taskManager, m_resourceManager, logger)}
   , m_tagManager{std::make_unique<TagManager>()}
   , m_editorContext{std::make_unique<EditorContext>()}
   , m_grid{std::make_unique<Grid>(4)}
@@ -685,7 +639,6 @@ Map::Map(
 
   editorContext().setCurrentLayer(m_worldNode->defaultLayer());
 
-  updateGameFileSystem();
   loadAssets();
   registerValidators();
   registerSmartTags();
@@ -779,32 +732,32 @@ const gl::ResourceManager& Map::resourceManager() const
 
 EntityDefinitionManager& Map::entityDefinitionManager()
 {
-  return *m_entityDefinitionManager;
+  return m_assetManager->entityDefinitionManager();
 }
 
 const EntityDefinitionManager& Map::entityDefinitionManager() const
 {
-  return *m_entityDefinitionManager;
+  return m_assetManager->entityDefinitionManager();
 }
 
 EntityModelManager& Map::entityModelManager()
 {
-  return *m_entityModelManager;
+  return m_assetManager->entityModelManager();
 }
 
 const EntityModelManager& Map::entityModelManager() const
 {
-  return *m_entityModelManager;
+  return m_assetManager->entityModelManager();
 }
 
 MaterialManager& Map::materialManager()
 {
-  return *m_materialManager;
+  return m_assetManager->materialManager();
 }
 
 const MaterialManager& Map::materialManager() const
 {
-  return *m_materialManager;
+  return m_assetManager->materialManager();
 }
 
 TagManager& Map::tagManager()
@@ -1162,7 +1115,7 @@ void Map::updateFaceTagsAfterResourcesWhereProcessed(
   // Some textures contain embedded default values for surface flags and such, so we
   // must update the face tags after the resources have been processed.
 
-  const auto materials = m_materialManager->findMaterialsByTextureResourceId(resourceIds);
+  const auto materials = materialManager().findMaterialsByTextureResourceId(resourceIds);
   const auto materialSet =
     std::unordered_set<const gl::Material*>{materials.begin(), materials.end()};
 
@@ -1230,77 +1183,29 @@ void Map::setIssueHidden(const Issue& issue, const bool hidden)
 
 void Map::loadAssets()
 {
-  loadEntityDefinitions();
+  m_assetManager->reload(makeAssetConfig(*this));
+
   setEntityDefinitions();
   setEntityModels();
-  materialManager().reload(
-    *m_gameFileSystem, gameInfo().gameConfig.materialConfig, *m_shaders, m_palette);
   setMaterials();
 }
 
 void Map::clearAssets()
 {
-  clearEntityDefinitions();
+  unsetEntityDefinitions();
   unsetEntityModels();
   unsetMaterials();
 }
 
-void Map::loadEntityDefinitions()
-{
-  if (const auto spec = entityDefinitionFile(*this))
-  {
-    const auto& gameConfig = gameInfo().gameConfig;
-
-    const auto path =
-      findEntityDefinitionFile(gameConfig, *spec, externalSearchPaths(*this));
-    const auto& defaultColor = gameConfig.entityConfig.defaultColor;
-    auto status = SimpleParserStatus{logger()};
-
-    mdl::loadEntityDefinitions(path, defaultColor, status)
-      | kdl::transform([&](auto entityDefinitions) {
-          logger().info() << fmt::format(
-            "Loaded entity definition file {}", path.filename());
-
-          addOrSetDefaultEntityLinkProperties(entityDefinitions);
-          addOrConvertOriginProperties(entityDefinitions);
-
-          entityDefinitionManager().setDefinitions(std::move(entityDefinitions));
-        })
-      | kdl::transform_error([&](auto e) {
-          switch (spec->type)
-          {
-          case EntityDefinitionFileSpec::Type::Builtin:
-            logger().error() << "Could not load builtin entity definition file '"
-                             << spec->path << "': " << e.msg;
-            break;
-          case EntityDefinitionFileSpec::Type::External:
-            logger().error() << "Could not load external entity definition file '"
-                             << spec->path << "': " << e.msg;
-            break;
-          }
-        });
-  }
-  else
-  {
-    entityDefinitionManager().clear();
-  }
-}
-
-void Map::clearEntityDefinitions()
-{
-  unsetEntityDefinitions();
-  m_entityDefinitionManager->clear();
-}
-
 void Map::setMaterials()
 {
-  m_worldNode->accept(makeSetMaterialsVisitor(*m_materialManager));
+  m_worldNode->accept(makeSetMaterialsVisitor(materialManager()));
   materialUsageCountsDidChangeNotifier();
 }
 
 void Map::setMaterials(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetMaterialsVisitor(*m_materialManager));
+  Node::visitAll(nodes, makeSetMaterialsVisitor(materialManager()));
   materialUsageCountsDidChangeNotifier();
 }
 
@@ -1310,7 +1215,7 @@ void Map::setMaterials(const std::vector<BrushFaceHandle>& faceHandles)
   {
     auto& node = faceHandle.node();
     const BrushFace& face = faceHandle.face();
-    auto* material = m_materialManager->material(face.materialName());
+    auto* material = materialManager().material(face.materialName());
     node.setFaceMaterial(faceHandle.faceIndex(), material);
   }
   materialUsageCountsDidChangeNotifier();
@@ -1330,12 +1235,12 @@ void Map::unsetMaterials(const std::vector<Node*>& nodes)
 
 void Map::setEntityDefinitions()
 {
-  m_worldNode->accept(makeSetEntityDefinitionsVisitor(*m_entityDefinitionManager));
+  m_worldNode->accept(makeSetEntityDefinitionsVisitor(entityDefinitionManager()));
 }
 
 void Map::setEntityDefinitions(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetEntityDefinitionsVisitor(*m_entityDefinitionManager));
+  Node::visitAll(nodes, makeSetEntityDefinitionsVisitor(entityDefinitionManager()));
 }
 
 void Map::unsetEntityDefinitions()
@@ -1350,12 +1255,12 @@ void Map::unsetEntityDefinitions(const std::vector<Node*>& nodes)
 
 void Map::setEntityModels()
 {
-  m_worldNode->accept(makeSetEntityModelsVisitor(*m_entityModelManager, logger()));
+  m_worldNode->accept(makeSetEntityModelsVisitor(entityModelManager(), logger()));
 }
 
 void Map::setEntityModels(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetEntityModelsVisitor(*m_entityModelManager, logger()));
+  Node::visitAll(nodes, makeSetEntityModelsVisitor(entityModelManager(), logger()));
 }
 
 void Map::unsetEntityModels()
@@ -1366,39 +1271,6 @@ void Map::unsetEntityModels()
 void Map::unsetEntityModels(const std::vector<Node*>& nodes)
 {
   Node::visitAll(nodes, makeUnsetEntityModelsVisitor());
-}
-
-void Map::updateGameFileSystem()
-{
-  const auto wadSearchPaths = std::vector<std::filesystem::path>{
-    path().parent_path(),              // relative to the map file
-    gamePath(),                        // relative to game path
-    environmentConfig().appFolderPath, // relative to the application
-  };
-
-  m_gameFileSystem->initialize(
-    environmentConfig(),
-    gameInfo().gameConfig,
-    gamePath(),
-    searchPaths(*m_worldNode),
-    wadSearchPaths,
-    wadPaths(*m_worldNode),
-    logger());
-
-  reloadPalette();
-  reloadShaders();
-  entityModelManager().reload(m_shaders, m_palette);
-}
-
-void Map::reloadPalette()
-{
-  m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, gameInfo(), m_logger);
-}
-
-void Map::reloadShaders()
-{
-  m_shaders = std::make_shared<const std::vector<Quake3Shader>>(
-    loadShadersAndLogErrors(*m_gameFileSystem, gameInfo(), m_taskManager, m_logger));
 }
 
 bool Map::canUndoCommand() const
@@ -1686,14 +1558,12 @@ void Map::selectionDidChange(const SelectionChange& selectionChange)
 
 void Map::assetsWillChange()
 {
-  m_resourceManager.waitForLoading();
   clearAssets();
   clearEntityLinks(*m_entityLinkManager);
 }
 
 void Map::assetsDidChange()
 {
-  updateGameFileSystem();
   loadAssets();
   initializeEntityLinks(*m_entityLinkManager, *m_worldNode);
   updateAllFaceTags();
