@@ -131,6 +131,17 @@ auto searchPaths(const WorldNode& worldNode)
          | kdl::ranges::to<std::vector>();
 }
 
+std::vector<std::filesystem::path> wadPaths(const WorldNode& worldNode)
+{
+  if (const auto* wadStr = worldNode.entity().property(EntityPropertyKeys::Wad))
+  {
+    return splitWadProperty(*wadStr)
+           | kdl::ranges::to<std::vector<std::filesystem::path>>();
+  }
+
+  return {};
+}
+
 void updateGameFileSystem(
   GameFileSystem& fs,
   const EnvironmentConfig& environmentConfig,
@@ -1293,22 +1304,17 @@ void Map::clearEntityDefinitions()
 
 void Map::loadMaterials()
 {
-  if (const auto* wadStr = m_worldNode->entity().property(EntityPropertyKeys::Wad))
-  {
-    const auto searchPaths = std::vector<std::filesystem::path>{
-      path().parent_path(),              // relative to the map file
-      gamePath(),                        // relative to game path
-      environmentConfig().appFolderPath, // relative to the application
-    };
+  const auto wadSearchPaths = std::vector<std::filesystem::path>{
+    path().parent_path(),              // relative to the map file
+    gamePath(),                        // relative to game path
+    environmentConfig().appFolderPath, // relative to the application
+  };
 
-    const auto wadPaths = splitWadProperty(*wadStr)
-                          | std::views::transform([](const auto& pathStr) {
-                              return std::filesystem::path{pathStr};
-                            })
-                          | kdl::ranges::to<std::vector>();
-    m_gameFileSystem->reloadWads(
-      gameInfo().gameConfig.materialConfig.root, searchPaths, wadPaths, logger());
-  }
+  m_gameFileSystem->reloadWads(
+    gameInfo().gameConfig.materialConfig.root,
+    wadSearchPaths,
+    wadPaths(*m_worldNode),
+    logger());
 
   m_materialManager->clear();
 
