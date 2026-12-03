@@ -22,6 +22,7 @@
 #include "fs/DiskFileSystem.h"
 #include "fs/Reader.h"
 #include "fs/VirtualFileSystem.h"
+#include "mdl/AssetSources.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadMaterialCollections.h"
@@ -64,22 +65,18 @@ TEST_CASE("loadMd3Model")
       std::make_unique<fs::DiskFileSystem>(
         getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"));
 
-    const auto shaders =
-      loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+    const auto assetSources = GameAssetSources{
+      fs,
+      materialConfig,
+      std::nullopt,
+      loadShaders(fs, materialConfig, taskManager, logger) | kdl::value()};
 
     const auto createResource = [](auto resourceLoader) {
       return gl::createResourceSync(std::move(resourceLoader));
     };
 
     const auto loadMaterial = [&](const auto& materialPath) {
-      return mdl::loadMaterial(
-               fs,
-               materialConfig,
-               materialPath,
-               createResource,
-               shaders,
-               std::nullopt,
-               logger)
+      return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
              | kdl::or_else(makeReadMaterialErrorHandler(fs, logger)) | kdl::value();
     };
 
@@ -129,22 +126,18 @@ TEST_CASE("loadMd3Model")
         std::make_unique<fs::DiskFileSystem>(
           getFixtureRoot() / "test/mdl/LoadMd3Model/armor"));
 
-      const auto shaders =
-        loadShaders(fs, materialConfig, taskManager, logger) | kdl::value();
+      const auto assetSources = GameAssetSources{
+        fs,
+        materialConfig,
+        std::nullopt,
+        loadShaders(fs, materialConfig, taskManager, logger) | kdl::value()};
 
       const auto createResource = [](auto resourceLoader) {
         return gl::createResourceSync(std::move(resourceLoader));
       };
 
       const auto loadMaterial = [&](const auto& materialPath) {
-        return mdl::loadMaterial(
-                 fs,
-                 materialConfig,
-                 materialPath,
-                 createResource,
-                 shaders,
-                 std::nullopt,
-                 logger)
+        return mdl::loadMaterial(assetSources, materialPath, createResource, logger)
                | kdl::or_else(makeReadMaterialErrorHandler(fs, logger)) | kdl::value();
       };
 

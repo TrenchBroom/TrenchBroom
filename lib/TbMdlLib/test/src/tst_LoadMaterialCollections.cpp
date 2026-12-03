@@ -27,6 +27,7 @@
 #include "gl/MaterialCollection.h"
 #include "gl/Resource.h"
 #include "gl/Texture.h"
+#include "mdl/AssetSources.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadMaterialCollections.h"
@@ -155,12 +156,12 @@ TEST_CASE("LoadMaterialCollections")
     };
 
     CHECK(loadMaterial(
-      fs, materialConfig, "material.jpg", createResource, {}, std::nullopt, logger));
+      GameAssetSources{fs, materialConfig}, "material.jpg", createResource, logger));
 
     SECTION("find alternative file extensions")
     {
       CHECK(loadMaterial(
-        fs, materialConfig, "material.png", createResource, {}, std::nullopt, logger));
+        GameAssetSources{fs, materialConfig}, "material.png", createResource, logger));
     }
 
     SECTION(
@@ -181,12 +182,9 @@ TEST_CASE("LoadMaterialCollections")
       };
 
       const auto material = loadMaterial(
-                              fs,
-                              mipMaterialConfig,
+                              GameAssetSources{fs, mipMaterialConfig},
                               "textures/{fence.D",
                               lazyCreateResource,
-                              {},
-                              std::nullopt,
                               logger)
                             | kdl::value();
 
@@ -205,12 +203,9 @@ TEST_CASE("LoadMaterialCollections")
       };
 
       const auto material = loadMaterial(
-                              fs,
-                              materialConfig,
+                              GameAssetSources{fs, materialConfig},
                               "textures/{material.jpg",
                               lazyCreateResource,
-                              {},
-                              std::nullopt,
                               logger)
                             | kdl::value();
 
@@ -227,7 +222,10 @@ TEST_CASE("LoadMaterialCollections")
 
       const auto material =
         loadMaterial(
-          fs, materialConfig, "material", createResource, {shader}, std::nullopt, logger)
+          GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
+          "material",
+          createResource,
+          logger)
         | kdl::value();
       CHECK(
         material.effectiveAlphaFunc()
@@ -244,7 +242,10 @@ TEST_CASE("LoadMaterialCollections")
 
       const auto material =
         loadMaterial(
-          fs, materialConfig, "material", createResource, {shader}, std::nullopt, logger)
+          GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
+          "material",
+          createResource,
+          logger)
         | kdl::value();
       CHECK(
         material.effectiveAlphaFunc()
@@ -263,7 +264,10 @@ TEST_CASE("LoadMaterialCollections")
 
       const auto material =
         loadMaterial(
-          fs, materialConfig, "material", createResource, {shader}, std::nullopt, logger)
+          GameAssetSources{fs, materialConfig, std::nullopt, {shader}},
+          "material",
+          createResource,
+          logger)
         | kdl::value();
       CHECK(
         material.effectiveAlphaFunc()
@@ -299,7 +303,8 @@ TEST_CASE("LoadMaterialCollections")
       const auto palette = loadPalette(fs, materialConfig.palette) | kdl::value();
 
       CHECK_THAT(
-        loadMaterialCollections(fs, materialConfig, createResource, {}, palette, logger),
+        loadMaterialCollections(
+          GameAssetSources{fs, materialConfig, palette}, createResource, logger),
         MatchesMaterialCollections({
           {
             "cr8_czg.wad",
@@ -340,7 +345,7 @@ TEST_CASE("LoadMaterialCollections")
         // are sorted by name and not by load order!
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, {}, palette, logger),
+            GameAssetSources{fs, materialConfig, palette}, createResource, logger),
           MatchesMaterialCollections({
             {
               "cr8_a_excerpt.wad", // sorting does not depend on load order
@@ -407,7 +412,7 @@ TEST_CASE("LoadMaterialCollections")
 
       CHECK_THAT(
         loadMaterialCollections(
-          fs, materialConfig, createResource, {}, std::nullopt, testLogger),
+          GameAssetSources{fs, materialConfig}, createResource, testLogger),
         MatchesMaterialCollections({
           {
             "cr8_a_excerpt.wad",
@@ -446,7 +451,9 @@ TEST_CASE("LoadMaterialCollections")
 
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, shaders, std::nullopt, logger),
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
+              createResource,
+              logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -480,7 +487,9 @@ TEST_CASE("LoadMaterialCollections")
 
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, shaders, std::nullopt, logger),
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
+              createResource,
+              logger),
             MatchesMaterialCollections({
               {
                 "textures/test",
@@ -519,7 +528,9 @@ TEST_CASE("LoadMaterialCollections")
 
           CHECK_THAT(
             loadMaterialCollections(
-              fs, materialConfig, createResource, shaders, std::nullopt, logger),
+              GameAssetSources{fs, materialConfig, std::nullopt, shaders},
+              createResource,
+              logger),
             MatchesMaterialCollections({
               {
                 "textures",
@@ -557,7 +568,9 @@ TEST_CASE("LoadMaterialCollections")
 
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, shaders, std::nullopt, logger),
+            GameAssetSources{fs, materialConfig, std::nullopt, shaders},
+            createResource,
+            logger),
           MatchesMaterialCollections({
             {
               "textures/test",
@@ -594,7 +607,9 @@ TEST_CASE("LoadMaterialCollections")
 
         CHECK_THAT(
           loadMaterialCollections(
-            fs, materialConfig, createResource, shaders, std::nullopt, logger),
+            GameAssetSources{fs, materialConfig, std::nullopt, shaders},
+            createResource,
+            logger),
           MatchesMaterialCollections({
             {
               "textures",

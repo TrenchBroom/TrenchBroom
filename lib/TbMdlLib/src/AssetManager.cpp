@@ -24,6 +24,7 @@
 #include "fs/DiskIO.h"
 #include "gl/ResourceManager.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetSources.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
 #include "mdl/EntityModelDataResource.h"
@@ -31,9 +32,7 @@
 #include "mdl/GameFileSystem.h"
 #include "mdl/GameInfo.h"
 #include "mdl/LoadEntityDefinitions.h"
-#include "mdl/LoadShaders.h"
 #include "mdl/MaterialManager.h"
-#include "mdl/Quake3Shader.h"
 
 #include "kd/result.h"
 
@@ -44,31 +43,6 @@ namespace tb::mdl
 {
 namespace
 {
-
-std::optional<Palette> loadPaletteAndLogErrors(
-  const GameFileSystem& fs, const GameInfo& gameInfo, Logger& logger)
-{
-  return loadPalette(fs, gameInfo.gameConfig.materialConfig.palette)
-         | kdl::transform_error([&](auto e) {
-             logger.error() << e.msg;
-             return std::optional<Palette>{};
-           })
-         | kdl::value();
-}
-
-std::vector<Quake3Shader> loadShadersAndLogErrors(
-  const GameFileSystem& fs,
-  const GameInfo& gameInfo,
-  kdl::task_manager& taskManager,
-  Logger& logger)
-{
-  return loadShaders(fs, gameInfo.gameConfig.materialConfig, taskManager, logger)
-         | kdl::transform_error([&](auto e) {
-             logger.error() << "Could not load shaders: " << e.msg;
-             return std::vector<Quake3Shader>{};
-           })
-         | kdl::value();
-}
 
 template <typename Resource>
 auto makeCreateResource(gl::ResourceManager& resourceManager)
@@ -114,12 +88,7 @@ AssetManager::AssetManager(
   , m_gameFileSystem{std::make_unique<GameFileSystem>()}
   , m_entityDefinitionManager{std::make_unique<EntityDefinitionManager>()}
   , m_entityModelManager{std::make_unique<EntityModelManager>(
-      m_gameInfo,
-      *m_gameFileSystem,
-      m_shaders,
-      m_palette,
-      makeCreateResource<EntityModelDataResource>(m_resourceManager),
-      logger)}
+      makeCreateResource<EntityModelDataResource>(m_resourceManager), logger)}
   , m_materialManager{std::make_unique<MaterialManager>(
       makeCreateResource<gl::TextureResource>(m_resourceManager), logger)}
 {
@@ -129,7 +98,7 @@ AssetManager::~AssetManager() = default;
 
 void AssetManager::reload(const AssetConfig& config)
 {
-  if (m_assetsLoaded)
+  if (m_assetSources)
   {
     m_resourceManager.waitForLoading();
   }
@@ -144,16 +113,12 @@ void AssetManager::reload(const AssetConfig& config)
     config.wadPaths,
     m_logger);
 
-  m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, m_gameInfo, m_logger);
-  m_shaders =
-    loadShadersAndLogErrors(*m_gameFileSystem, m_gameInfo, m_taskManager, m_logger);
+  m_assetSources = std::make_shared<const GameAssetSources>(loadAssetSources(
+    *m_gameFileSystem, gameConfig.materialConfig, m_taskManager, m_logger));
 
   loadEntityDefinitions(config);
-  m_entityModelManager->clear();
-  m_materialManager->reload(
-    *m_gameFileSystem, gameConfig.materialConfig, m_shaders, m_palette);
-
-  m_assetsLoaded = true;
+  m_entityModelManager->reload(m_assetSources);
+  m_materialManager->reload(m_assetSources);
 }
 
 EntityDefinitionManager& AssetManager::entityDefinitionManager()

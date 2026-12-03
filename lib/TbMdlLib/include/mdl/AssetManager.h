@@ -20,7 +20,6 @@
 #pragma once
 
 #include "mdl/EntityDefinitionFileSpec.h"
-#include "mdl/Palette.h"
 
 #include <filesystem>
 #include <memory>
@@ -45,9 +44,9 @@ namespace mdl
 {
 class EntityDefinitionManager;
 class EntityModelManager;
+class GameAssetSources;
 class GameFileSystem;
 class MaterialManager;
-class Quake3Shader;
 
 struct EnvironmentConfig;
 struct GameInfo;
@@ -82,13 +81,8 @@ private:
   gl::ResourceManager& m_resourceManager;
   Logger& m_logger;
 
-  bool m_assetsLoaded = false;
-
   std::unique_ptr<GameFileSystem> m_gameFileSystem;
-
-  // the palette and the shaders are shared by the materials and the entity models
-  std::optional<Palette> m_palette;
-  std::vector<Quake3Shader> m_shaders;
+  std::shared_ptr<const GameAssetSources> m_assetSources;
 
   std::unique_ptr<EntityDefinitionManager> m_entityDefinitionManager;
   std::unique_ptr<EntityModelManager> m_entityModelManager;
@@ -108,7 +102,7 @@ public:
    * pointers to assets that were loaded before.
    *
    * Waits for resources that are still being loaded, since they may read from the game
-   * file system, the shaders and the palette.
+   * file system.
    */
   void reload(const AssetConfig& config);
 

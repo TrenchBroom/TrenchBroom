@@ -25,13 +25,13 @@
 #include "gl/MaterialCollection.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetSources.h"
 #include "mdl/GameConfig.h"
 #include "mdl/MaterialManager.h"
-#include "mdl/Quake3Shader.h"
 
 #include "kd/ranges/contains.h"
 
-#include <optional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -126,9 +126,9 @@ TEST_CASE("MaterialManager")
     collections.emplace_back(makeMaterials({"a"}));
     manager.setMaterialCollections(std::move(collections));
 
-    SECTION("replaces the materials by those loaded from the file system")
+    SECTION("replaces the materials by those loaded from the sources")
     {
-      manager.reload(fs, materialConfig, {}, std::nullopt);
+      manager.reload(std::make_shared<const GameAssetSources>(fs, materialConfig));
 
       CHECK(manager.collections().size() == 1u);
       CHECK(manager.material("a") == nullptr);
@@ -140,7 +140,7 @@ TEST_CASE("MaterialManager")
     {
       const auto otherMaterialConfig =
         MaterialConfig{"does_not_exist", {".png"}, "", {}, "", {}};
-      manager.reload(fs, otherMaterialConfig, {}, std::nullopt);
+      manager.reload(std::make_shared<const GameAssetSources>(fs, otherMaterialConfig));
 
       CHECK(manager.collections().empty());
       CHECK(manager.materials().empty());

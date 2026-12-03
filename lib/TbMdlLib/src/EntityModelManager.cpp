@@ -22,13 +22,11 @@
 #include "base/Logger.h"
 #include "gl/CreateResource.h"
 #include "gl/MaterialIndexRangeRenderer.h"
+#include "mdl/AssetSources.h"
 #include "mdl/EntityModel.h"
-#include "mdl/GameConfig.h"
-#include "mdl/GameInfo.h"
 #include "mdl/LoadEntityModel.h"
 #include "mdl/LoadMaterialCollections.h"
 #include "mdl/MaterialUtils.h"
-#include "mdl/Quake3Shader.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/to.h"
@@ -40,47 +38,36 @@ namespace
 {
 
 auto makeModelLoader(
-  const fs::FileSystem& fs,
-  const MaterialConfig& materialConfig,
+  std::shared_ptr<const AssetSources> assetSources_,
   const std::filesystem::path& modelPath,
-  const std::vector<Quake3Shader>& shaders,
-  const std::optional<Palette>& palette,
   Logger& logger)
 {
   // The loader may be called after this function has returned, so it must not capture any
   // locals by reference.
-  return [&fs, &materialConfig, modelPath, &shaders, &palette, &logger]() {
+  return [assetSources = std::move(assetSources_), modelPath, &logger]() {
     const auto loadMaterial = [&](const auto& materialPath) {
       return mdl::loadMaterial(
-               fs,
-               materialConfig,
-               materialPath,
-               gl::createResourceSync<gl::Texture>,
-               shaders,
-               palette,
-               logger)
-             | kdl::or_else(makeReadMaterialErrorHandler(fs, logger)) | kdl::value();
+               *assetSources, materialPath, gl::createResourceSync<gl::Texture>, logger)
+             | kdl::or_else(
+               makeReadMaterialErrorHandler(assetSources->fileSystem(), logger))
+             | kdl::value();
     };
 
-    return loadEntityModelData(fs, palette, modelPath, loadMaterial, logger);
+    return loadEntityModelData(
+      assetSources->fileSystem(),
+      assetSources->palette(),
+      modelPath,
+      loadMaterial,
+      logger);
   };
 }
 
 } // namespace
 
 EntityModelManager::EntityModelManager(
-  const GameInfo& gameInfo,
-  const fs::FileSystem& gameFileSystem,
-  const std::vector<Quake3Shader>& shaders,
-  const std::optional<Palette>& palette,
-  CreateEntityModelDataResource createResource,
-  Logger& logger)
-  : m_gameInfo{gameInfo}
-  , m_gameFileSystem{gameFileSystem}
-  , m_createResource{std::move(createResource)}
+  CreateEntityModelDataResource createResource, Logger& logger)
+  : m_createResource{std::move(createResource)}
   , m_logger{logger}
-  , m_shaders{shaders}
-  , m_palette{palette}
 {
 }
 
@@ -98,6 +85,14 @@ void EntityModelManager::clear()
   m_unpreparedRenderers.clear();
 
   // Remove logging because it might fail when the document is already destroyed.
+}
+
+void EntityModelManager::reload(std::shared_ptr<const AssetSources> assetSources)
+{
+  contract_pre(assetSources != nullptr);
+
+  clear();
+  m_assetSources = std::move(assetSources);
 }
 
 gl::MaterialRenderer* EntityModelManager::renderer(const ModelSpecification& spec) const
@@ -189,14 +184,9 @@ const std::vector<const EntityModel*> EntityModelManager::
 
 EntityModel EntityModelManager::loadModel(const std::filesystem::path& modelPath) const
 {
-  auto resource = m_createResource(makeModelLoader(
-    m_gameFileSystem,
-    m_gameInfo.gameConfig.materialConfig,
-    modelPath,
-    m_shaders,
-    m_palette,
-    m_logger));
+  contract_pre(m_assetSources != nullptr);
 
+  auto resource = m_createResource(makeModelLoader(m_assetSources, modelPath, m_logger));
   return EntityModel{modelPath.filename().string(), std::move(resource)};
 }
 
