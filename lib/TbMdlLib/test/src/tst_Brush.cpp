@@ -1631,6 +1631,60 @@ TEST_CASE("Brush")
                                                        // quad, without moving through it
     }
 
+    SECTION("Faces that don't contain a moved vertex keep their UVs with UV lock")
+    {
+      const auto format = GENERATE(MapFormat::Valve, MapFormat::Standard);
+
+      // These faces don't contain the vertex at (32, 32, 32)
+      const auto normal =
+        GENERATE(vm::vec3d{-1, 0, 0}, vm::vec3d{0, -1, 0}, vm::vec3d{0, 0, -1});
+
+      CAPTURE(format, normal);
+
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto textureResource = gl::createTextureResource(gl::Texture{64, 64});
+      auto testMaterial = gl::Material{"testMaterial", std::move(textureResource)};
+
+      auto builder = BrushBuilder{format, worldBounds};
+      auto brush = builder.createCube(64.0, "") | kdl::value();
+      for (auto& face : brush.faces())
+      {
+        face.setMaterial(&testMaterial);
+        REQUIRE(face.setUvAttributes(UvAttributes{
+          .offset = vm::vec2f{8, 4},
+          .scale = vm::vec2f{0.5f, 2.0f},
+          .rotation = 30.0f,
+        }));
+      }
+
+      const auto oldFaceIndex = brush.findFace(normal);
+      REQUIRE(oldFaceIndex);
+
+      const auto& oldFace = brush.face(*oldFaceIndex);
+      const auto vertexPositions = oldFace.vertexPositions();
+      const auto oldUvAttributes = oldFace.uvAttributes();
+      const auto oldUvCoords =
+        vertexPositions
+        | std::views::transform([&](const auto& x) { return oldFace.uvCoords(x); })
+        | kdl::ranges::to<std::vector>();
+
+      REQUIRE(brush.transformVertices(
+        worldBounds, {{32, 32, 32}}, vm::translation_matrix(vm::vec3d{0, 0, 16}), true));
+
+      const auto newFaceIndex = brush.findFace(normal);
+      REQUIRE(newFaceIndex);
+
+      const auto& newFace = brush.face(*newFaceIndex);
+      const auto newUvCoords =
+        vertexPositions
+        | std::views::transform([&](const auto& x) { return newFace.uvCoords(x); })
+        | kdl::ranges::to<std::vector>();
+
+      CHECK(newFace.uvAttributes() == oldUvAttributes);
+      CHECK(newUvCoords == oldUvCoords);
+    }
+
     SECTION("Rotate vertices")
     {
       const auto angle = GENERATE(35.0, 45.0, 72.0, 90.0, 180.0, 270.0);
