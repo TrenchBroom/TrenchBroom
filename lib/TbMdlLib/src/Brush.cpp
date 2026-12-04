@@ -631,7 +631,14 @@ Result<void> Brush::addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& po
     | kdl::ranges::to<std::vector>()};
 
   const auto matcher = PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
-  return updateFacesFromGeometry(worldBounds, matcher, newGeometry);
+  return updateFacesFromGeometry(worldBounds, matcher, newGeometry)
+         | kdl::and_then([&]() -> Result<void> {
+             if (!hasVertex(position, CloseVertexEpsilon))
+             {
+               return Error{"Brush does not contain the added vertex"};
+             }
+             return kdl::void_success;
+           });
 }
 
 bool Brush::canRemoveVertices(

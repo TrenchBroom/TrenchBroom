@@ -3962,6 +3962,28 @@ TEST_CASE("Brush")
       REQUIRE(nodes);
       CHECK(nodes.value().size() == 1u);
     }
+
+    SECTION("addVertexCrash_5607")
+    {
+      // see https://github.com/TrenchBroom/TrenchBroom/issues/5607
+      const auto path = getFixtureRoot() / "test/mdl/Brush/vertex-edit-crash.map";
+      const auto data = fs::readTextFile(path);
+      REQUIRE(!data.empty());
+
+      auto status = TestParserStatus{};
+      const auto nodes =
+        NodeReader::read(data, MapFormat::Valve, worldBounds, {}, status, taskManager);
+      REQUIRE(nodes);
+      REQUIRE(nodes.value().size() == 1u);
+
+      auto brush = static_cast<BrushNode*>(nodes.value().front().get())->brush();
+
+      // The convex hull of the brush vertices and the new vertex contains the new
+      // vertex, but the brush rebuilt from the hull's faces does not.
+      const auto position = vm::vec3d{128, 242, 133};
+      REQUIRE(brush.canAddVertex(worldBounds, position));
+      CHECK(!brush.addVertex(worldBounds, position));
+    }
   }
 }
 
