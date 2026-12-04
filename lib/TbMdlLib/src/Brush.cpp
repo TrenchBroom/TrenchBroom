@@ -1129,6 +1129,15 @@ Result<void> Brush::updateFacesFromGeometry(
       auto& rightFace = newFaces.emplace_back(leftFace);
 
       rightFace.setGeometry(right);
+
+      // The face's vertices are unchanged, so keep its plane points. Recomputing them
+      // from the vertices would rewrite them and could shift the plane by floating point
+      // error. UV lock has nothing to do for an unchanged face either.
+      if (left->hasVertexPositions(right->vertexPositions()))
+      {
+        return;
+      }
+
       rightFace.updatePointsFromVertices() | kdl::transform([&]() {
         if (uvLock)
         {
