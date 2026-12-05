@@ -35,18 +35,12 @@ struct GameConfig;
 
 class GameFileSystem : public fs::VirtualFileSystem
 {
-private:
-  std::vector<fs::VirtualMountPointId> m_wadMountPoints;
-
 public:
   void initialize(
     const EnvironmentConfig& environmentConfig,
     const GameConfig& config,
     const std::filesystem::path& gamePath,
     const std::vector<std::filesystem::path>& additionalSearchPaths,
-    Logger& logger);
-  void reloadWads(
-    const std::filesystem::path& rootPath,
     const std::vector<std::filesystem::path>& wadSearchPaths,
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
@@ -73,7 +67,6 @@ private:
     const std::vector<std::filesystem::path>& wadSearchPaths,
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
-  void unmountWads();
 };
 
 } // namespace mdl

@@ -202,6 +202,8 @@ TEST_CASE("EntityNode")
       gameInfo.gameConfig,
       gameInfo.gamePathPreference.defaultValue,
       {},
+      {},
+      {},
       logger);
 
     const auto path = std::filesystem::path{"cube.bsp"};
