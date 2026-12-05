@@ -940,18 +940,21 @@ typename Polyhedron<T, FP, VP>::Edge* Polyhedron<T, FP, VP>::removeEdge(Edge* ed
 
     Let e be the edge to remove. If f1 is a triangle, we merge f1 into n1. Then, if
     f2 is a triangle, we merge that into n2.
-    This can have three outcomes:
+    This can have four outcomes:
 
     - v2 becomes redundant and is removed to repair the topological error. In that case,
       e is also removed and we are done.
     - e is removed while v2 remains, because repairing a topological error at another
       vertex merged the faces adjacent to e. We are done in that case, too.
+    - v1 becomes redundant and is removed to repair a topological error, while e remains
+      and now connects v2 to another vertex. Then e is no longer the edge that we wanted
+      to remove, and we are done, too.
     - v2 remains, and we need to remove e manually. To do that, we transfer all edges
       from v2 to v1, so e becomes a loop, and we can safely remove it after.
 
     Note that n1 and n2 can be identical. If that is the case, then v2 is immediately
-    removed. We also need to be aware that merging faces may remove e or v2, so we must
-    check whether they still exist before accessing them again.
+    removed. We also need to be aware that merging faces may remove e, v1 or v2, so we
+    must check whether they still exist before accessing them again.
   */
 
   auto* validEdge = edge->next();
@@ -962,6 +965,8 @@ typename Polyhedron<T, FP, VP>::Edge* Polyhedron<T, FP, VP>::removeEdge(Edge* ed
     // This should happen, but rarely it does. For now, we signal an error and abort.
     return nullptr;
   }
+
+  const auto v1WasRemoved = [&]() { return !kdl::ranges::contains(m_vertices, v1); };
 
   const auto v2WasRemoved = [&]() { return !kdl::ranges::contains(m_vertices, v2); };
 
@@ -976,7 +981,7 @@ typename Polyhedron<T, FP, VP>::Edge* Polyhedron<T, FP, VP>::removeEdge(Edge* ed
   }
 
   // merge f2 into n2 if necessary:
-  if (!edgeWasRemoved() && !v2WasRemoved())
+  if (!edgeWasRemoved() && !v1WasRemoved() && !v2WasRemoved())
   {
     if (
       edge->secondFace()->vertexCount() == 3u
@@ -985,7 +990,7 @@ typename Polyhedron<T, FP, VP>::Edge* Polyhedron<T, FP, VP>::removeEdge(Edge* ed
       return nullptr;
     }
 
-    if (!edgeWasRemoved() && !v2WasRemoved())
+    if (!edgeWasRemoved() && !v1WasRemoved() && !v2WasRemoved())
     {
       // Transfer all edges from v2 to v1.
       // This results in e being a loop and v2 to be orphaned.
@@ -1100,47 +1105,8 @@ bool Polyhedron<T, FP, VP>::mergeNeighbours(HalfEdge* borderFirst, Edge*& validE
   eraseFace(neighbour);
 
   // Fix topological errors
-  const auto fixTopologicalErrors = [&](auto* vertex) {
-    if (!polyhedron())
-    {
-      return false;
-    }
-
-    if (vertex->hasTwoIncidentEdges())
-    {
-      // vertex has become redundant, so we need to remove it.
-      auto* face1 = vertex->leaving()->face();
-      auto* face2 = vertex->leaving()->twin()->face();
-
-      if (face1->vertexCount() == 3u || face2->vertexCount() == 3u)
-      {
-        // If either face is a triangle, then the other face has become convex. We merge
-        // the two faces.
-        auto* borderEdge = vertex->leaving();
-        if (borderEdge->face() != face)
-        {
-          // We want to retain the original face, so we make sure that we pass the correct
-          // half edge to mergeNeighbours.
-          borderEdge = borderEdge->twin();
-        }
-        return mergeNeighbours(borderEdge, validEdge);
-      }
-      else
-      {
-        contract_assert(face1->vertexCount() > 3u && face2->vertexCount() > 3u);
-
-        if (validEdge == vertex->leaving()->edge())
-        {
-          validEdge = validEdge->next();
-        }
-        mergeIncidentEdges(vertex);
-      }
-    }
-
-    return polyhedron();
-  };
-
-  return fixTopologicalErrors(borderFirstOrigin) && fixTopologicalErrors(twinFirstOrigin);
+  return removeVertexIfRedundant(borderFirstOrigin, face, validEdge)
+         && removeVertexIfRedundant(twinFirstOrigin, face, validEdge);
 }
 
 template <typename T, typename FP, typename VP>
@@ -1148,6 +1114,49 @@ bool Polyhedron<T, FP, VP>::mergeNeighbours(HalfEdge* borderFirst)
 {
   Edge* e = nullptr;
   return mergeNeighbours(borderFirst, e);
+}
+
+template <typename T, typename FP, typename VP>
+bool Polyhedron<T, FP, VP>::removeVertexIfRedundant(
+  Vertex* vertex, Face* face, Edge*& validEdge)
+{
+  if (!polyhedron())
+  {
+    return false;
+  }
+
+  if (vertex->hasTwoIncidentEdges())
+  {
+    // vertex has become redundant, so we need to remove it.
+    auto* face1 = vertex->leaving()->face();
+    auto* face2 = vertex->leaving()->twin()->face();
+
+    if (face1->vertexCount() == 3u || face2->vertexCount() == 3u)
+    {
+      // If either face is a triangle, then the other face has become convex. We merge
+      // the two faces.
+      auto* borderEdge = vertex->leaving();
+      if (borderEdge->face() != face)
+      {
+        // We want to retain the original face, so we make sure that we pass the correct
+        // half edge to mergeNeighbours.
+        borderEdge = borderEdge->twin();
+      }
+      return mergeNeighbours(borderEdge, validEdge);
+    }
+    else
+    {
+      contract_assert(face1->vertexCount() > 3u && face2->vertexCount() > 3u);
+
+      if (validEdge == vertex->leaving()->edge())
+      {
+        validEdge = validEdge->next();
+      }
+      mergeIncidentEdges(vertex);
+    }
+  }
+
+  return polyhedron();
 }
 
 template <typename T, typename FP, typename VP>
