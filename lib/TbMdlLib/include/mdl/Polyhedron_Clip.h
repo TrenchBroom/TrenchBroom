@@ -259,7 +259,7 @@ typename Polyhedron<T, FP, VP>::Seam Polyhedron<T, FP, VP>::intersectWithPlane(
     auto* seamEdge = currentEdge->edge();
     seamEdge->makeSecondEdge(currentEdge);
 
-    if (faceWasSplit && currentEdge->destination() != stopVertex)
+    if (faceWasSplit)
     {
       splitFaces.push_back(seamEdge);
     }
@@ -272,6 +272,13 @@ typename Polyhedron<T, FP, VP>::Seam Polyhedron<T, FP, VP>::intersectWithPlane(
 
     seam.push_back(seamEdge);
   } while (currentEdge->destination() != stopVertex);
+
+  auto* firstFace = seam.first()->firstFace();
+  if (std::ranges::all_of(
+        seam, [&](const auto* edge) { return edge->firstFace() == firstFace; }))
+  {
+    throw NoSeamException{std::move(splitFaces)};
+  }
 
   return seam;
 }

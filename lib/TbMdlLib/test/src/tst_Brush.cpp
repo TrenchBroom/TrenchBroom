@@ -4063,7 +4063,10 @@ TEST_CASE("Brush")
         vm::vec3d{128, 242, 133},
         // Rebuilding the brush clips it with a plane along a seam that visits an edge
         // twice.
-        vm::vec3d{-206, -50, 337});
+        vm::vec3d{-206, -50, 337},
+        // Rebuilding the brush clips it with a plane along a seam that encloses a
+        // single face.
+        vm::vec3d{-275, -580, -37});
 
       REQUIRE(brush.canAddVertex(worldBounds, position));
       CHECK(!brush.addVertex(worldBounds, position));
