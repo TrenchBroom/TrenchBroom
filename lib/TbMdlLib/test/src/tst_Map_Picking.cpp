@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/AssetManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
@@ -350,12 +351,12 @@ TEST_CASE("Map_Picking")
 
     SECTION("Brush entity")
     {
-      map.entityDefinitionManager().setDefinitions({
+      map.assetManager().entityDefinitionManager().setDefinitions({
         {"brush_entity", Color{}, "this is a brush entity", {}},
       });
 
       const auto& brushEntityDefinition =
-        map.entityDefinitionManager().definitions().front();
+        map.assetManager().entityDefinitionManager().definitions().front();
 
       auto* brushNode1 = addNode(
         map,

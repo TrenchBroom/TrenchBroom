@@ -20,6 +20,7 @@
 #include "base/Logger.h"
 #include "fs/TestEnvironment.h"
 #include "gl/ResourceManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
@@ -223,9 +224,11 @@ TEST_CASE("Map_Initialization")
         resourceManager,
         logger)
         | kdl::transform([](auto map) {
-            REQUIRE(map->entityDefinitionManager().definitions().size() == 1);
+            REQUIRE(
+              map->assetManager().entityDefinitionManager().definitions().size() == 1);
             CHECK(
-              map->entityDefinitionManager().definitions().front().name == "some_entity");
+              map->assetManager().entityDefinitionManager().definitions().front().name
+              == "some_entity");
           })
         | kdl::transform_error([](const auto& e) { FAIL(e.msg); });
     }
@@ -252,7 +255,7 @@ TEST_CASE("Map_Initialization")
         logger)
         | kdl::transform([](auto map) {
             CHECK(
-              map->entityDefinitionManager().definitions()
+              map->assetManager().entityDefinitionManager().definitions()
               == std::vector{EntityDefinition{
                 "some_entity",
                 RgbaF{0.6f, 0.6f, 0.6f, 1.0f},
@@ -425,9 +428,11 @@ TEST_CASE("Map_Initialization")
         resourceManager,
         logger)
         | kdl::transform([&](auto map) {
-            REQUIRE(map->entityDefinitionManager().definitions().size() == 1);
+            REQUIRE(
+              map->assetManager().entityDefinitionManager().definitions().size() == 1);
             CHECK(
-              map->entityDefinitionManager().definitions().front().name == "some_entity");
+              map->assetManager().entityDefinitionManager().definitions().front().name
+              == "some_entity");
           })
         | kdl::transform_error([](auto e) { FAIL(e.msg); });
     }

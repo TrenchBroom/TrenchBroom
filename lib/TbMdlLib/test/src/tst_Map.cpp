@@ -27,6 +27,7 @@
 #include "gl/ResourceManager.h"
 #include "gl/TestGl.h"
 #include "gl/TestUtils.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -194,12 +195,13 @@ TEST_CASE("Map")
     auto fixture = MapFixture{};
     auto& map = fixture.create(QuakeFixtureConfig);
     REQUIRE(setEntityProperty(map, EntityPropertyKeys::Wad, "cr8_a_excerpt.wad"));
-    REQUIRE(map.materialManager().collections().empty());
+    REQUIRE(map.assetManager().materialManager().collections().empty());
 
     setEntityDefinitionFile(
       map, EntityDefinitionFileSpec::makeExternal(env.dir() / "Test.fgd"));
 
-    const auto* definition = map.entityDefinitionManager().definition("item_armor1");
+    const auto* definition =
+      map.assetManager().entityDefinitionManager().definition("item_armor1");
     REQUIRE(definition != nullptr);
 
     auto* entityNode = createPointEntity(map, *definition, vm::vec3d{0, 0, 0});
@@ -210,7 +212,7 @@ TEST_CASE("Map")
     // the first save moves the new map into folder1
     REQUIRE(map.saveAs(env.dir() / "folder1/test.map"));
     REQUIRE(assetsDidChange.notifications == std::vector<std::tuple<>>{{}});
-    REQUIRE(map.materialManager().collections().empty());
+    REQUIRE(map.assetManager().materialManager().collections().empty());
 
     assetsDidChange.reset();
 
@@ -231,14 +233,16 @@ TEST_CASE("Map")
       REQUIRE(map.saveAs(env.dir() / "folder2/test.map"));
       CHECK(assetsDidChange.notifications == std::vector<std::tuple<>>{{}});
 
-      REQUIRE(map.materialManager().collections().size() == 1);
-      CHECK(map.materialManager().collections().front().path() == "cr8_a_excerpt.wad");
+      REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+      CHECK(
+        map.assetManager().materialManager().collections().front().path()
+        == "cr8_a_excerpt.wad");
 
       // the entity uses the reloaded model
       REQUIRE(entityNode->entity().model() != nullptr);
       CHECK(
         entityNode->entity().model()
-        == map.entityModelManager().model("progs/armor.mdl"));
+        == map.assetManager().entityModelManager().model("progs/armor.mdl"));
     }
   }
 
@@ -547,7 +551,8 @@ TEST_CASE("Map")
     setEntityDefinitionFile(
       map, EntityDefinitionFileSpec::makeExternal(env.dir() / "Test.fgd"));
 
-    const auto* definition = map.entityDefinitionManager().definition("item_armor1");
+    const auto* definition =
+      map.assetManager().entityDefinitionManager().definition("item_armor1");
     REQUIRE(definition != nullptr);
 
     auto* entityNode = createPointEntity(map, *definition, vm::vec3d{0, 0, 0});
@@ -567,7 +572,7 @@ TEST_CASE("Map")
     // the entity uses the model loaded from the second game path
     const auto* model = entityNode->entity().model();
     REQUIRE(model != nullptr);
-    CHECK(model == map.entityModelManager().model("progs/armor.mdl"));
+    CHECK(model == map.assetManager().entityModelManager().model("progs/armor.mdl"));
     CHECK(model->data() != nullptr);
   }
 

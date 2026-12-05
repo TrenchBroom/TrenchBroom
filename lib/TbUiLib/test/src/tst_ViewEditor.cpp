@@ -22,6 +22,7 @@
 #include <QPushButton>
 #include <QtTest/QTest>
 
+#include "mdl/AssetManager.h"
 #include "mdl/EditorContext.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionManager.h"
@@ -89,23 +90,24 @@ TEST_CASE("EntityDefinitionCheckBoxList")
   auto& document = fixture.create();
   auto& map = document.map();
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"func_zeta", {}, "", {}, tb::mdl::PointEntityDefinition{}},
     {"func_alpha", {}, "", {}, tb::mdl::PointEntityDefinition{}},
     {"trigger_once", {}, "", {}, tb::mdl::PointEntityDefinition{}},
   });
 
-  auto list =
-    EntityDefinitionCheckBoxList{map.entityDefinitionManager(), map.editorContext()};
+  auto list = EntityDefinitionCheckBoxList{
+    map.assetManager().entityDefinitionManager(), map.editorContext()};
   list.resize(400, 400);
   list.show();
   QApplication::processEvents();
 
-  const auto* funcZetaDefinition = map.entityDefinitionManager().definition("func_zeta");
+  const auto* funcZetaDefinition =
+    map.assetManager().entityDefinitionManager().definition("func_zeta");
   const auto* funcAlphaDefinition =
-    map.entityDefinitionManager().definition("func_alpha");
+    map.assetManager().entityDefinitionManager().definition("func_alpha");
   const auto* triggerOnceDefinition =
-    map.entityDefinitionManager().definition("trigger_once");
+    map.assetManager().entityDefinitionManager().definition("trigger_once");
 
   REQUIRE(funcZetaDefinition != nullptr);
   REQUIRE(funcAlphaDefinition != nullptr);

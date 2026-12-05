@@ -20,6 +20,7 @@
 #include "TestPreferenceStore.h"
 #include "base/PreferenceManager.h"
 #include "gl/Vertex.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Entity.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityLinkManager.h"
@@ -75,7 +76,7 @@ TEST_CASE("EntityLinkRenderer")
   constexpr auto sourceClassname = "source_definition";
   constexpr auto targetClassname = "target_definition";
 
-  map.entityDefinitionManager().setDefinitions(
+  map.assetManager().entityDefinitionManager().setDefinitions(
     {{sourceClassname,
       {},
       {},

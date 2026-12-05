@@ -18,6 +18,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/AssetManager.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/EmptyPropertyKeyValidator.h"
@@ -95,7 +96,7 @@ TEST_CASE("Validation")
   auto fixture = MapFixture{};
   auto& map = fixture.create({.mapFormat = MapFormat::Valve});
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"point_entity",
      Color{},
      "this is a point entity",
@@ -103,7 +104,8 @@ TEST_CASE("Validation")
      PointEntityDefinition{vm::bbox3d{16.0}, {}, {}}},
   });
 
-  const auto& pointEntityDefinition = map.entityDefinitionManager().definitions().front();
+  const auto& pointEntityDefinition =
+    map.assetManager().entityDefinitionManager().definitions().front();
 
   SECTION("EmptyPropertyKeyValidator")
   {

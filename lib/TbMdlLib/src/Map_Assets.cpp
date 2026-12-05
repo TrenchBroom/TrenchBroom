@@ -20,6 +20,7 @@
 #include "mdl/Map_Assets.h"
 
 #include "base/Logger.h"
+#include "mdl/AssetManager.h"
 #include "mdl/EntityModelManager.h"
 #include "mdl/GameConfig.h"
 #include "mdl/GameInfo.h"
@@ -114,7 +115,7 @@ std::vector<std::filesystem::path> enabledMaterialCollections(const Map& map)
 
   // Otherwise, enable all material collections
   return kdl::vec_sort_and_remove_duplicates(
-    map.materialManager().collections()
+    map.assetManager().materialManager().collections()
       | std::views::transform([](const auto& collection) { return collection.path(); })
       | kdl::ranges::to<std::vector>(),
     PathLessNatural{});
@@ -123,7 +124,7 @@ std::vector<std::filesystem::path> enabledMaterialCollections(const Map& map)
 std::vector<std::filesystem::path> disabledMaterialCollections(const Map& map)
 {
   auto materialCollections = kdl::vec_sort_and_remove_duplicates(
-    map.materialManager().collections()
+    map.assetManager().materialManager().collections()
       | std::views::transform([](const auto& collection) { return collection.path(); })
       | kdl::ranges::to<std::vector>(),
     PathLessNatural{});

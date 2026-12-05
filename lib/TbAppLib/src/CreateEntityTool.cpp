@@ -20,6 +20,7 @@
 #include "ui/CreateEntityTool.h"
 
 #include "gl/Camera.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
 #include "mdl/Entity.h"
@@ -54,7 +55,7 @@ CreateEntityTool::CreateEntityTool(MapDocument& document)
 bool CreateEntityTool::createEntity(const std::string& classname)
 {
   auto& map = m_document.map();
-  const auto& definitionManager = map.entityDefinitionManager();
+  const auto& definitionManager = map.assetManager().entityDefinitionManager();
   const auto* definition = definitionManager.definition(classname);
   if (!definition || getType(*definition) != mdl::EntityDefinitionType::Point)
   {

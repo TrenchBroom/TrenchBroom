@@ -21,6 +21,7 @@
 #include "ui/SweepToolUtils.h"
 
 #include "base/Logger.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h" // IWYU pragma: keep
 #include "mdl/BrushNode.h"
@@ -338,7 +339,7 @@ generateSweepBrushes(
     map.gameInfo().gameConfig.faceAttribsConfig.defaultSurfaceAttributes};
 
   const auto materialName = map.currentMaterialName();
-  auto* material = map.materialManager().material(materialName);
+  auto* material = map.assetManager().materialManager().material(materialName);
 
   const auto snapToInteger = parameters.alignment == SweepAlignment::Integer;
   const auto N = parameters.segments;

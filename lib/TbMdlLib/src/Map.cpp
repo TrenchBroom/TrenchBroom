@@ -593,7 +593,7 @@ Map::Map(
 {
   setWorldDefaultProperties(
     *m_worldNode,
-    entityDefinitionManager(),
+    m_assetManager->entityDefinitionManager(),
     nodesWillChangeNotifier,
     nodesDidChangeNotifier);
 }
@@ -729,34 +729,14 @@ const gl::ResourceManager& Map::resourceManager() const
   return m_resourceManager;
 }
 
-EntityDefinitionManager& Map::entityDefinitionManager()
+AssetManager& Map::assetManager()
 {
-  return m_assetManager->entityDefinitionManager();
+  return *m_assetManager;
 }
 
-const EntityDefinitionManager& Map::entityDefinitionManager() const
+const AssetManager& Map::assetManager() const
 {
-  return m_assetManager->entityDefinitionManager();
-}
-
-EntityModelManager& Map::entityModelManager()
-{
-  return m_assetManager->entityModelManager();
-}
-
-const EntityModelManager& Map::entityModelManager() const
-{
-  return m_assetManager->entityModelManager();
-}
-
-MaterialManager& Map::materialManager()
-{
-  return m_assetManager->materialManager();
-}
-
-const MaterialManager& Map::materialManager() const
-{
-  return m_assetManager->materialManager();
+  return *m_assetManager;
 }
 
 TagManager& Map::tagManager()
@@ -1114,7 +1094,8 @@ void Map::updateFaceTagsAfterResourcesWhereProcessed(
   // Some textures contain embedded default values for surface flags and such, so we
   // must update the face tags after the resources have been processed.
 
-  const auto materials = materialManager().findMaterialsByTextureResourceId(resourceIds);
+  const auto materials =
+    m_assetManager->materialManager().findMaterialsByTextureResourceId(resourceIds);
   const auto materialSet =
     std::unordered_set<const gl::Material*>{materials.begin(), materials.end()};
 
@@ -1198,13 +1179,13 @@ void Map::unsetAssets()
 
 void Map::setMaterials()
 {
-  m_worldNode->accept(makeSetMaterialsVisitor(materialManager()));
+  m_worldNode->accept(makeSetMaterialsVisitor(m_assetManager->materialManager()));
   materialUsageCountsDidChangeNotifier();
 }
 
 void Map::setMaterials(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetMaterialsVisitor(materialManager()));
+  Node::visitAll(nodes, makeSetMaterialsVisitor(m_assetManager->materialManager()));
   materialUsageCountsDidChangeNotifier();
 }
 
@@ -1214,7 +1195,7 @@ void Map::setMaterials(const std::vector<BrushFaceHandle>& faceHandles)
   {
     auto& node = faceHandle.node();
     const BrushFace& face = faceHandle.face();
-    auto* material = materialManager().material(face.materialName());
+    auto* material = m_assetManager->materialManager().material(face.materialName());
     node.setFaceMaterial(faceHandle.faceIndex(), material);
   }
   materialUsageCountsDidChangeNotifier();
@@ -1234,12 +1215,14 @@ void Map::unsetMaterials(const std::vector<Node*>& nodes)
 
 void Map::setEntityDefinitions()
 {
-  m_worldNode->accept(makeSetEntityDefinitionsVisitor(entityDefinitionManager()));
+  m_worldNode->accept(
+    makeSetEntityDefinitionsVisitor(m_assetManager->entityDefinitionManager()));
 }
 
 void Map::setEntityDefinitions(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetEntityDefinitionsVisitor(entityDefinitionManager()));
+  Node::visitAll(
+    nodes, makeSetEntityDefinitionsVisitor(m_assetManager->entityDefinitionManager()));
 }
 
 void Map::unsetEntityDefinitions()
@@ -1254,12 +1237,14 @@ void Map::unsetEntityDefinitions(const std::vector<Node*>& nodes)
 
 void Map::setEntityModels()
 {
-  m_worldNode->accept(makeSetEntityModelsVisitor(entityModelManager(), logger()));
+  m_worldNode->accept(
+    makeSetEntityModelsVisitor(m_assetManager->entityModelManager(), logger()));
 }
 
 void Map::setEntityModels(const std::vector<Node*>& nodes)
 {
-  Node::visitAll(nodes, makeSetEntityModelsVisitor(entityModelManager(), logger()));
+  Node::visitAll(
+    nodes, makeSetEntityModelsVisitor(m_assetManager->entityModelManager(), logger()));
 }
 
 void Map::unsetEntityModels()

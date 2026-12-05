@@ -18,6 +18,7 @@
  */
 
 #include "Observer.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
@@ -98,7 +99,7 @@ TEST_CASE("Map_Nodes")
 
   auto fixture = MapFixture{};
   auto& map = fixture.create(fixtureConfig);
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"point_entity",
      Color{},
      "this is a point entity",
@@ -107,7 +108,8 @@ TEST_CASE("Map_Nodes")
     {"brush_entity", Color{}, "this is a brush entity", {}},
   });
 
-  const auto& pointEntityDefinition = map.entityDefinitionManager().definitions().front();
+  const auto& pointEntityDefinition =
+    map.assetManager().entityDefinitionManager().definitions().front();
 
   SECTION("parentForNodes")
   {
@@ -1386,7 +1388,7 @@ TEST_CASE("Map_Nodes")
       setEntityProperty(map, EntityPropertyKeys::Wad, "test/mdl/Map/cr8_czg.wad");
 
       constexpr auto MaterialName = "bongs2";
-      const auto* material = map.materialManager().material(MaterialName);
+      const auto* material = map.assetManager().materialManager().material(MaterialName);
       REQUIRE(material != nullptr);
 
       auto* brushNode =
@@ -1415,7 +1417,7 @@ TEST_CASE("Map_Nodes")
       setEntityProperty(map, EntityPropertyKeys::Wad, "test/mdl/Map/cr8_czg.wad");
 
       constexpr auto MaterialName = "bongs2";
-      const auto* material = map.materialManager().material(MaterialName);
+      const auto* material = map.assetManager().materialManager().material(MaterialName);
       REQUIRE(material != nullptr);
 
       auto* patchNode = addNode(map, parentForNodes(map), createPatchNode(MaterialName));

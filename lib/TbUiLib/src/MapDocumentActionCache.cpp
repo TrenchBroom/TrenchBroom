@@ -19,6 +19,7 @@
 
 #include "ui/MapDocumentActionCache.h"
 
+#include "mdl/AssetManager.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/Map.h"
 #include "mdl/TagManager.h"
@@ -64,7 +65,7 @@ std::vector<Action>& MapDocumentActionCache::cacheEntityDefinitionActions(
   if (!m_cachedEntityDefinitionActions)
   {
     m_cachedEntityDefinitionActions = actionManager.createEntityDefinitionActions(
-      m_document.map().entityDefinitionManager().definitions());
+      m_document.map().assetManager().entityDefinitionManager().definitions());
   }
   return *m_cachedEntityDefinitionActions;
 }

@@ -66,14 +66,11 @@ class AssetManager;
 class Command;
 class CommandProcessor;
 class EditorContext;
-class EntityDefinitionManager;
 class EntityLinkManager;
-class EntityModelManager;
 class Grid;
 class GroupNode;
 class Issue;
 class LayerNode;
-class MaterialManager;
 class Node;
 class NodeIndex;
 class PickResult;
@@ -226,14 +223,8 @@ public: // misc
   gl::ResourceManager& resourceManager();
   const gl::ResourceManager& resourceManager() const;
 
-  EntityDefinitionManager& entityDefinitionManager();
-  const EntityDefinitionManager& entityDefinitionManager() const;
-
-  EntityModelManager& entityModelManager();
-  const EntityModelManager& entityModelManager() const;
-
-  MaterialManager& materialManager();
-  const MaterialManager& materialManager() const;
+  AssetManager& assetManager();
+  const AssetManager& assetManager() const;
 
   TagManager& tagManager();
   const TagManager& tagManager() const;

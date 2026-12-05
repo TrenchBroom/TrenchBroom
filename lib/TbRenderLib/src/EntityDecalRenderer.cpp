@@ -21,6 +21,7 @@
 
 #include "gl/Material.h"
 #include "gl/Texture.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
 #include "mdl/DecalDefinition.h"
@@ -357,7 +358,7 @@ void EntityDecalRenderer::validateDecalData(
     }
   }
 
-  data.material = m_map.materialManager().material(spec->materialName);
+  data.material = m_map.assetManager().materialManager().material(spec->materialName);
   if (!data.material)
   {
     // no decal material was found, don't generate any geometry

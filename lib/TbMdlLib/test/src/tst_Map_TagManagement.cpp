@@ -19,6 +19,7 @@
 
 #include "gl/Material.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
@@ -115,14 +116,14 @@ TEST_CASE("Map_TagManagement")
   auto fixture = MapFixture{};
   auto& map = fixture.create(fixtureConfig);
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"brush_entity", Color{}, "this is a brush entity", {}},
   });
 
   const auto* brushEntityDefinition =
-    map.entityDefinitionManager().definition("brush_entity");
+    map.assetManager().entityDefinitionManager().definition("brush_entity");
 
-  auto& materialManager = map.materialManager();
+  auto& materialManager = map.assetManager().materialManager();
   {
     auto materialA =
       gl::Material{"some_material", gl::createTextureResource(gl::Texture{16, 16})};

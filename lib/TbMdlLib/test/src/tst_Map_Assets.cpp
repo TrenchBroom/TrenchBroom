@@ -28,6 +28,7 @@
 #include "gl/TestGl.h"
 #include "gl/TestUtils.h"
 #include "gl/Texture.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushFace.h" // IWYU pragma: keep
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
@@ -172,7 +173,7 @@ TEST_CASE("Map_Assets")
   {
     auto& map = fixture.create(Quake2FixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 3);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 3);
 
     const auto& worldNode = map.worldNode();
 
@@ -241,7 +242,7 @@ TEST_CASE("Map_Assets")
   {
     auto& map = fixture.create(Quake2FixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 3);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 3);
 
     const auto& worldNode = map.worldNode();
 
@@ -284,7 +285,7 @@ TEST_CASE("Map_Assets")
 
     auto& map = fixture.create(fixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 3);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 3);
 
     // A plain lexicographic sort would order these as tex10, tex2, tex9.
     CHECK(
@@ -332,7 +333,7 @@ TEST_CASE("Map_Assets")
 
     auto& map = fixture.create(fixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 5);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 5);
 
     CHECK(
       enabledMaterialCollections(map)
@@ -350,7 +351,7 @@ TEST_CASE("Map_Assets")
     auto& map = fixture.create(Quake2FixtureConfig);
 
     const auto collectionPaths =
-      map.materialManager().collections()
+      map.assetManager().materialManager().collections()
       | std::views::transform([](const auto& collection) { return collection.path(); })
       | kdl::ranges::to<std::vector>();
 
@@ -413,7 +414,7 @@ TEST_CASE("Map_Assets")
     CHECK(setEntityProperty(map, EntityPropertyKeys::Wad, wadPropertyValue));
 
     CHECK_THAT(
-      map.materialManager().collections()
+      map.assetManager().materialManager().collections()
         | std::views::transform([](const auto& collection) { return collection.path(); }),
       RangeEquals(expectedMaterialCollections));
   }
@@ -468,14 +469,16 @@ TEST_CASE("Map_Assets")
 
     auto& map = fixture.create(fixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 1);
-    REQUIRE(map.materialManager().collections().front().materials().size() == 1);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+    REQUIRE(
+      map.assetManager().materialManager().collections().front().materials().size() == 1);
 
     env.createFile("textures/tex2.png", "tex2");
     reloadAssets(map);
 
-    REQUIRE(map.materialManager().collections().size() == 1);
-    CHECK(map.materialManager().collections().front().materials().size() == 2);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+    CHECK(
+      map.assetManager().materialManager().collections().front().materials().size() == 2);
   }
 
   SECTION("loads materials that don't require the palette if it is missing")
@@ -493,8 +496,9 @@ TEST_CASE("Map_Assets")
 
     auto& map = fixture.create(fixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 1);
-    CHECK(map.materialManager().collections().front().materials().size() == 1);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+    CHECK(
+      map.assetManager().materialManager().collections().front().materials().size() == 1);
   }
 
   SECTION("reloadAssets picks up a palette added to disk")
@@ -521,7 +525,7 @@ TEST_CASE("Map_Assets")
     REQUIRE(setEntityProperty(map, EntityPropertyKeys::Wad, "cr8_a_excerpt.wad"));
 
     const auto textureWidths = [&]() {
-      return map.materialManager().collections().front().materials()
+      return map.assetManager().materialManager().collections().front().materials()
              | std::views::transform([](const auto& material) {
                  const auto* texture = material.texture();
                  return texture ? texture->width() : size_t(0);
@@ -534,7 +538,7 @@ TEST_CASE("Map_Assets")
     gl::processResourcesSync(map.resourceManager(), processContext);
 
     // the materials are loaded, but they show the default texture without the palette
-    REQUIRE(map.materialManager().collections().size() == 1);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
     REQUIRE(textureWidths() == std::vector<size_t>{32, 32});
 
     std::filesystem::copy_file(
@@ -542,7 +546,7 @@ TEST_CASE("Map_Assets")
     reloadAssets(map);
     gl::processResourcesSync(map.resourceManager(), processContext);
 
-    REQUIRE(map.materialManager().collections().size() == 1);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
     CHECK(textureWidths() == std::vector<size_t>{128, 64});
   }
 
@@ -567,7 +571,8 @@ TEST_CASE("Map_Assets")
     setEntityDefinitionFile(
       map, EntityDefinitionFileSpec::makeExternal(env.dir() / "Test.fgd"));
 
-    const auto* definition = map.entityDefinitionManager().definition("item_armor1");
+    const auto* definition =
+      map.assetManager().entityDefinitionManager().definition("item_armor1");
     REQUIRE(definition != nullptr);
 
     auto* entityNode = createPointEntity(map, *definition, vm::vec3d{0, 0, 0});
@@ -588,7 +593,7 @@ TEST_CASE("Map_Assets")
     // the entity uses the model that was loaded with the palette
     const auto* model = entityNode->entity().model();
     REQUIRE(model != nullptr);
-    CHECK(model == map.entityModelManager().model("progs/armor.mdl"));
+    CHECK(model == map.assetManager().entityModelManager().model("progs/armor.mdl"));
 
     REQUIRE(model->data() != nullptr);
     CHECK(model->data()->surfaces().front().skin(0)->texture()->width() == 128);
@@ -614,8 +619,11 @@ TEST_CASE("Map_Assets")
     REQUIRE(
       entityDefinitionFile(map)
       == EntityDefinitionFileSpec::makeExternal(env.dir() / fgdFilename));
-    REQUIRE(map.entityDefinitionManager().definition("worldspawn") != nullptr);
-    REQUIRE(map.entityDefinitionManager().definition("info_player_start") == nullptr);
+    REQUIRE(
+      map.assetManager().entityDefinitionManager().definition("worldspawn") != nullptr);
+    REQUIRE(
+      map.assetManager().entityDefinitionManager().definition("info_player_start")
+      == nullptr);
 
     env.createFile(fgdFilename, R"x(
 @SolidClass = worldspawn : "World entity"
@@ -627,8 +635,11 @@ TEST_CASE("Map_Assets")
 
     reloadAssets(map);
 
-    CHECK(map.entityDefinitionManager().definition("worldspawn") != nullptr);
-    CHECK(map.entityDefinitionManager().definition("info_player_start") != nullptr);
+    CHECK(
+      map.assetManager().entityDefinitionManager().definition("worldspawn") != nullptr);
+    CHECK(
+      map.assetManager().entityDefinitionManager().definition("info_player_start")
+      != nullptr);
   }
 
   SECTION("reloading assets waits for resources that are still loading")
