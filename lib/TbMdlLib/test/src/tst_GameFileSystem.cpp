@@ -20,6 +20,7 @@
 #include "TestEnvironment.h"
 #include "base/Logger.h"
 #include "fs/DiskFileSystem.h"
+#include "fs/FileSystemMetadata.h"
 #include "fs/PathInfo.h"
 #include "fs/TestEnvironment.h"
 #include "fs/TestUtils.h"
@@ -181,6 +182,36 @@ TEST_CASE("GameFileSystem")
     CHECK(fs.pathInfo("id1_pak0_2.txt") == fs::PathInfo::File);
     CHECK(fs.pathInfo("id1_pak0_loose_file.txt") == fs::PathInfo::File);
     CHECK(fs.pathInfo("mod1_pak0_1.txt") == fs::PathInfo::Unknown);
+  }
+
+  SECTION("Sets the image file path of packages")
+  {
+    fs.initialize(environmentConfig, gameConfig, fixturePath, {}, {}, {}, logger);
+
+    const auto* metadata =
+      fs.metadata("id1_pak0_1.txt", fs::FileSystemMetadataKeys::ImageFilePath);
+    REQUIRE(metadata != nullptr);
+    CHECK(*metadata == fs::FileSystemMetadata{fixturePath / "id1" / "pak0.pak"});
+  }
+
+  SECTION("Sets the image file path of wads")
+  {
+    const auto wadPath =
+      getFixtureRoot() / "test/mdl/LoadMaterialCollections/wads/cr8_a_excerpt.wad";
+
+    fs.initialize(
+      environmentConfig,
+      gameConfig,
+      fixturePath,
+      {},
+      {wadPath.parent_path()},
+      {wadPath.filename()},
+      logger);
+
+    const auto* metadata =
+      fs.metadata("added.D", fs::FileSystemMetadataKeys::ImageFilePath);
+    REQUIRE(metadata != nullptr);
+    CHECK(*metadata == fs::FileSystemMetadata{wadPath});
   }
 
   SECTION("concurrent reload/mount/unmount vs. reads")
