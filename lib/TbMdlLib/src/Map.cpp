@@ -86,6 +86,7 @@
 #include "mdl/PropertyKeyWithDoubleQuotationMarksValidator.h"
 #include "mdl/PropertyValueWithDoubleQuotationMarksValidator.h"
 #include "mdl/PushSelection.h"
+#include "mdl/Quake3Shader.h"
 #include "mdl/RepeatStack.h"
 #include "mdl/SelectionChange.h"
 #include "mdl/SoftMapBoundsValidator.h"
@@ -150,6 +151,20 @@ std::optional<Palette> loadPaletteAndLogErrors(
          | kdl::transform_error([&](auto e) {
              logger.error() << e.msg;
              return std::optional<Palette>{};
+           })
+         | kdl::value();
+}
+
+std::vector<Quake3Shader> loadShadersAndLogErrors(
+  const GameFileSystem& fs,
+  const GameInfo& gameInfo,
+  kdl::task_manager& taskManager,
+  Logger& logger)
+{
+  return loadShaders(fs, gameInfo.gameConfig.materialConfig, taskManager, logger)
+         | kdl::transform_error([&](auto e) {
+             logger.error() << "Could not load shaders: " << e.msg;
+             return std::vector<Quake3Shader>{};
            })
          | kdl::value();
 }
@@ -645,6 +660,7 @@ Map::Map(
   , m_entityModelManager{std::make_unique<EntityModelManager>(
       m_gameInfo,
       *m_gameFileSystem,
+      m_shaders,
       m_palette,
       makeCreateResource<EntityModelDataResource>(m_resourceManager),
       logger)}
@@ -1281,17 +1297,13 @@ void Map::loadMaterials()
 {
   m_materialManager->clear();
 
-  const auto& materialConfig = gameInfo().gameConfig.materialConfig;
-  loadShaders(*m_gameFileSystem, materialConfig, taskManager(), m_logger)
-    | kdl::and_then([&](const auto& shaders) {
-        return loadMaterialCollections(
-          *m_gameFileSystem,
-          materialConfig,
-          makeCreateResource<gl::TextureResource>(m_resourceManager),
-          shaders,
-          m_palette,
-          m_logger);
-      })
+  loadMaterialCollections(
+    *m_gameFileSystem,
+    gameInfo().gameConfig.materialConfig,
+    makeCreateResource<gl::TextureResource>(m_resourceManager),
+    m_shaders,
+    m_palette,
+    m_logger)
     | kdl::transform([&](auto materialCollections) {
         m_materialManager->setMaterialCollections(std::move(materialCollections));
       })
@@ -1406,13 +1418,18 @@ void Map::updateGameFileSystem()
     logger());
 
   reloadPalette();
-
-  entityModelManager().reloadShaders(m_taskManager);
+  reloadShaders();
 }
 
 void Map::reloadPalette()
 {
   m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, gameInfo(), m_logger);
+}
+
+void Map::reloadShaders()
+{
+  m_shaders =
+    loadShadersAndLogErrors(*m_gameFileSystem, gameInfo(), m_taskManager, m_logger);
 }
 
 bool Map::canUndoCommand() const

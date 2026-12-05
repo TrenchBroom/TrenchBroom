@@ -571,7 +571,7 @@ TEST_CASE("Map")
     CHECK(model->data() != nullptr);
   }
 
-  SECTION("setGamePath reloads model shaders")
+  SECTION("setGamePath reloads the shaders once")
   {
     auto taskManager = createTestTaskManager();
     auto resourceManager = gl::ResourceManager{};
@@ -598,7 +598,9 @@ TEST_CASE("Map")
             getFixtureRoot()
             / "test/mdl/LoadMaterialCollections/shaders/malformed_shader");
 
-          CHECK(logger.countMessages(LogLevel::Warn) > warnCountBefore);
+          // the materials and the models share the shaders, so the malformed shader file
+          // is reported only once
+          CHECK(logger.countMessages(LogLevel::Warn) == warnCountBefore + 1);
         })
       | kdl::transform_error([](const auto& e) { FAIL(e.msg); });
   }
