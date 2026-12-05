@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http:www.gnu.org/licenses/>.
  */
 
+#include "mdl/AssetManager.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/EditorContext.h"
 #include "mdl/Entity.h"
@@ -58,7 +59,7 @@ TEST_CASE("Map_EntityLinks")
   constexpr auto sourceClassname = "source_definition";
   constexpr auto targetClassname = "target_definition";
 
-  map.entityDefinitionManager().setDefinitions(
+  map.assetManager().entityDefinitionManager().setDefinitions(
     {{sourceClassname,
       {},
       {},

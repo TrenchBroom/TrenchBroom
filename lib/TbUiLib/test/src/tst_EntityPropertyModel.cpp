@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/AssetManager.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityNode.h"
 #include "mdl/GroupNode.h"
@@ -59,7 +60,7 @@ TEST_CASE("EntityPropertyModel")
       {"some_key", "some_value"},
     }}));
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"source_entity",
      {},
      {},

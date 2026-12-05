@@ -35,6 +35,7 @@
 #include "gl/FontManager.h"
 #include "gl/GlInterface.h"
 #include "gl/GlManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
 #include "mdl/EditorContext.h"
@@ -665,7 +666,9 @@ void MapViewBase::createPointEntity()
   auto& map = m_document.map();
 
   const auto classname = action->data().toString().toStdString();
-  if (const auto* definition = map.entityDefinitionManager().definition(classname))
+  if (
+    const auto* definition =
+      map.assetManager().entityDefinitionManager().definition(classname))
   {
     contract_assert(getType(*definition) == mdl::EntityDefinitionType::Point);
     createPointEntity(*definition);
@@ -682,7 +685,9 @@ void MapViewBase::createBrushEntity()
   auto& map = m_document.map();
 
   const auto classname = action->data().toString().toStdString();
-  if (const auto* definition = map.entityDefinitionManager().definition(classname))
+  if (
+    const auto* definition =
+      map.assetManager().entityDefinitionManager().definition(classname))
   {
     createBrushEntity(*definition);
   }
@@ -1447,7 +1452,7 @@ QMenu* MapViewBase::makeEntityGroupsMenu(const mdl::EntityDefinitionType type)
   const auto enableMakeBrushEntity = canCreateBrushEntity();
 
   const auto& map = m_document.map();
-  for (const auto& group : map.entityDefinitionManager().groups())
+  for (const auto& group : map.assetManager().entityDefinitionManager().groups())
   {
     auto creatableDefinitions =
       filterAndSort(group.definitions, type, mdl::EntityDefinitionSortOrder::Name)

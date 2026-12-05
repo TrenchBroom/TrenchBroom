@@ -28,6 +28,7 @@
 #include <QTimer>
 
 #include "base/Macros.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Entity.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionManager.h"
@@ -382,7 +383,8 @@ std::vector<std::string> getAllPropertyKeys(const mdl::Map& map)
   auto result = kdl::flat_set{kdl::sorted_unique, mdl::allEntityPropertyKeys(map)};
 
   // also add keys from all loaded entity definitions
-  for (const auto& entityDefinition : map.entityDefinitionManager().definitions())
+  for (const auto& entityDefinition :
+       map.assetManager().entityDefinitionManager().definitions())
   {
     for (const auto& propertyDefinition : entityDefinition.propertyDefinitions)
     {
@@ -425,7 +427,8 @@ std::vector<std::string> getAllClassnames(const mdl::Map& map)
     getAllValuesForPropertyKeys(map, {mdl::EntityPropertyKeys::Classname})};
 
   // add keys from all loaded entity definitions
-  for (const auto& entityDefinition : map.entityDefinitionManager().definitions())
+  for (const auto& entityDefinition :
+       map.assetManager().entityDefinitionManager().definitions())
   {
     result.insert(entityDefinition.name);
   }

@@ -20,7 +20,7 @@
 #include "mdl/TagMatcher.h"
 
 #include "gl/Material.h"
-#include "gl/MaterialManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
 #include "mdl/Entity.h"
@@ -34,6 +34,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PatchNode.h"
 #include "mdl/Selection.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
@@ -125,7 +126,7 @@ public:
 
 void MaterialTagMatcher::enable(TagMatcherCallback& callback, Map& map) const
 {
-  const auto& materialManager = map.materialManager();
+  const auto& materialManager = map.assetManager().materialManager();
   const auto& allMaterials = materialManager.materials();
   auto matchingMaterials = std::vector<const gl::Material*>{};
 
@@ -445,7 +446,7 @@ void EntityClassNameTagMatcher::enable(TagMatcherCallback& callback, Map& map) c
     return;
   }
 
-  auto matchingDefinitions = map.entityDefinitionManager().definitions()
+  auto matchingDefinitions = map.assetManager().entityDefinitionManager().definitions()
                              | std::views::filter([&](const auto& definition) {
                                  return getType(definition) == EntityDefinitionType::Brush
                                         && matchesClassname(definition.name);

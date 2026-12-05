@@ -21,7 +21,6 @@
 
 #include "base/LoggingHub.h"
 #include "base/PreferenceManager.h"
-#include "gl/MaterialManager.h"
 #include "gl/ResourceManager.h"
 #include "mdl/Autosaver.h"
 #include "mdl/CommandProcessor.h"
@@ -32,6 +31,7 @@
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/LoadMaterialCollections.h"
 #include "mdl/Map.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/NodeReader.h"
 #include "mdl/NodeWriter.h"
 #include "mdl/PortalFile.h"

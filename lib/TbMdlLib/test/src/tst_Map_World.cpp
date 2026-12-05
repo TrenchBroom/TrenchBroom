@@ -19,12 +19,13 @@
 
 #include "fs/TestEnvironment.h"
 #include "gl/MaterialCollection.h"
-#include "gl/MaterialManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/GameConfigFixture.h"
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
 #include "mdl/Map_World.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/WorldNode.h"
 
 #include <filesystem>
@@ -254,13 +255,15 @@ TEST_CASE("Map_World")
 
     auto& map = fixture.create(fixtureConfig);
 
-    REQUIRE(map.materialManager().collections().size() == 1);
-    REQUIRE(map.materialManager().collections().front().materials().size() == 1);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+    REQUIRE(
+      map.assetManager().materialManager().collections().front().materials().size() == 1);
 
     setEnabledMods(map, {"mod1"});
 
-    REQUIRE(map.materialManager().collections().size() == 1);
-    CHECK(map.materialManager().collections().front().materials().size() == 2);
+    REQUIRE(map.assetManager().materialManager().collections().size() == 1);
+    CHECK(
+      map.assetManager().materialManager().collections().front().materials().size() == 2);
   }
 
   SECTION("defaultMod")

@@ -27,6 +27,7 @@
 #include <QtTest/QSignalSpy>
 #include <QtTest/QTest>
 
+#include "mdl/AssetManager.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityNode.h"
 #include "mdl/GroupNode.h"
@@ -149,7 +150,7 @@ TEST_CASE("EntityPropertyGrid")
   auto& document = documentFixture.create();
   auto& map = document.map();
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"source_entity",
      {},
      {},

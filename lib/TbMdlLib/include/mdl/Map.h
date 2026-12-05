@@ -27,7 +27,6 @@
 #include "mdl/ExportOptions.h"
 #include "mdl/NodeHandleManager.h"
 #include "mdl/NodeIndex.h"
-#include "mdl/Palette.h"
 #include "mdl/Selection.h"
 
 #include "vm/bbox.h"
@@ -50,7 +49,6 @@ class Logger;
 
 namespace gl
 {
-class MaterialManager;
 class ResourceManager;
 
 struct ProcessContext;
@@ -64,13 +62,11 @@ enum class PasteType;
 enum class TransactionScope;
 enum class WrapStyle;
 
+class AssetManager;
 class Command;
 class CommandProcessor;
 class EditorContext;
-class EntityDefinitionManager;
 class EntityLinkManager;
-class EntityModelManager;
-class GameFileSystem;
 class Grid;
 class GroupNode;
 class Issue;
@@ -79,7 +75,6 @@ class Node;
 class NodeIndex;
 class PickResult;
 class PointTrace;
-class Quake3Shader;
 class RepeatStack;
 class SmartTag;
 class TagManager;
@@ -102,19 +97,12 @@ private:
   const EnvironmentConfig& m_environmentConfig;
   const GameInfo& m_gameInfo;
   std::filesystem::path m_gamePath;
-  std::unique_ptr<GameFileSystem> m_gameFileSystem;
-
-  // the palette and the shaders are shared by the materials and the entity models
-  std::optional<Palette> m_palette;
-  std::vector<Quake3Shader> m_shaders;
 
   kdl::task_manager& m_taskManager;
   gl::ResourceManager& m_resourceManager;
   Logger& m_logger;
 
-  std::unique_ptr<EntityDefinitionManager> m_entityDefinitionManager;
-  std::unique_ptr<EntityModelManager> m_entityModelManager;
-  std::unique_ptr<gl::MaterialManager> m_materialManager;
+  std::unique_ptr<AssetManager> m_assetManager;
   std::unique_ptr<TagManager> m_tagManager;
 
   std::unique_ptr<EditorContext> m_editorContext;
@@ -235,14 +223,8 @@ public: // misc
   gl::ResourceManager& resourceManager();
   const gl::ResourceManager& resourceManager() const;
 
-  EntityDefinitionManager& entityDefinitionManager();
-  const EntityDefinitionManager& entityDefinitionManager() const;
-
-  EntityModelManager& entityModelManager();
-  const EntityModelManager& entityModelManager() const;
-
-  gl::MaterialManager& materialManager();
-  const gl::MaterialManager& materialManager() const;
+  AssetManager& assetManager();
+  const AssetManager& assetManager() const;
 
   TagManager& tagManager();
   const TagManager& tagManager() const;
@@ -340,13 +322,7 @@ public:
 
 private: // Asset management
   void loadAssets();
-  void clearAssets();
-
-  void loadEntityDefinitions();
-  void clearEntityDefinitions();
-
-  void loadMaterials();
-  void clearMaterials();
+  void unsetAssets();
 
   void setMaterials();
   void setMaterials(const std::vector<Node*>& nodes);
@@ -359,17 +335,10 @@ private: // Asset management
   void unsetEntityDefinitions();
   void unsetEntityDefinitions(const std::vector<Node*>& nodes);
 
-  void clearEntityModels();
-
   void setEntityModels();
   void setEntityModels(const std::vector<Node*>& nodes);
   void unsetEntityModels();
   void unsetEntityModels(const std::vector<Node*>& nodes);
-
-private:
-  void updateGameFileSystem();
-  void reloadPalette();
-  void reloadShaders();
 
 public: // command processing
   bool canUndoCommand() const;

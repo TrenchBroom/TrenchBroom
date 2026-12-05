@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/AssetManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
@@ -57,7 +58,7 @@ TEST_CASE("Map_Entities")
   auto fixture = MapFixture{};
   auto& map = fixture.create();
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"point_entity",
      Color{},
      "this is a point entity",
@@ -96,11 +97,11 @@ TEST_CASE("Map_Entities")
   });
 
   const auto* pointEntityDefinition =
-    map.entityDefinitionManager().definition("point_entity");
+    map.assetManager().entityDefinitionManager().definition("point_entity");
   const auto* largeEntityDefinition =
-    map.entityDefinitionManager().definition("large_entity");
+    map.assetManager().entityDefinitionManager().definition("large_entity");
   const auto* brushEntityDefinition =
-    map.entityDefinitionManager().definition("brush_entity");
+    map.assetManager().entityDefinitionManager().definition("brush_entity");
 
   REQUIRE(pointEntityDefinition);
   REQUIRE(largeEntityDefinition);
@@ -157,7 +158,7 @@ TEST_CASE("Map_Entities")
       fixtureConfig.gameInfo.gameConfig.entityConfig.setDefaultProperties = true;
 
       auto& mapWithDefaultProperties = fixture.create(fixtureConfig);
-      mapWithDefaultProperties.entityDefinitionManager().setDefinitions({
+      mapWithDefaultProperties.assetManager().entityDefinitionManager().setDefinitions({
         EntityDefinition{
           "some_name",
           Color{},
@@ -173,8 +174,10 @@ TEST_CASE("Map_Entities")
         },
       });
 
-      const auto& definitionWithDefaults =
-        mapWithDefaultProperties.entityDefinitionManager().definitions().front();
+      const auto& definitionWithDefaults = mapWithDefaultProperties.assetManager()
+                                             .entityDefinitionManager()
+                                             .definitions()
+                                             .front();
 
       auto* entityNode =
         createPointEntity(mapWithDefaultProperties, definitionWithDefaults, {0, 0, 0});
@@ -350,7 +353,7 @@ TEST_CASE("Map_Entities")
       fixtureConfig.gameInfo.gameConfig.entityConfig.setDefaultProperties = true;
 
       auto& mapWithDefaultProperties = fixture.create(fixtureConfig);
-      mapWithDefaultProperties.entityDefinitionManager().setDefinitions({
+      mapWithDefaultProperties.assetManager().entityDefinitionManager().setDefinitions({
         EntityDefinition{
           "some_name",
           Color{},
@@ -361,8 +364,10 @@ TEST_CASE("Map_Entities")
         },
       });
 
-      const auto& definitionWithDefaults =
-        mapWithDefaultProperties.entityDefinitionManager().definitions().front();
+      const auto& definitionWithDefaults = mapWithDefaultProperties.assetManager()
+                                             .entityDefinitionManager()
+                                             .definitions()
+                                             .front();
 
       auto* brushNode = addNode(
         mapWithDefaultProperties,
@@ -1305,7 +1310,7 @@ TEST_CASE("Map_Entities")
 
   SECTION("setDefaultEntityProperties")
   {
-    map.entityDefinitionManager().setDefinitions({
+    map.assetManager().entityDefinitionManager().setDefinitions({
       EntityDefinition{
         "some_name",
         Color{},
@@ -1324,7 +1329,7 @@ TEST_CASE("Map_Entities")
     });
 
     const auto* definitionWithDefaults =
-      map.entityDefinitionManager().definition("some_name");
+      map.assetManager().entityDefinitionManager().definition("some_name");
     REQUIRE(definitionWithDefaults);
 
     auto* entityNodeWithoutDefinition = addNode(

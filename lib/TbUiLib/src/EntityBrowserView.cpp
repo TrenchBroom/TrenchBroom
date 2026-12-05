@@ -33,6 +33,7 @@
 #include "gl/Shaders.h"
 #include "gl/TextureFont.h"
 #include "gl/VertexArray.h"
+#include "mdl/AssetManager.h"
 #include "mdl/AssetUtils.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionGroup.h"
@@ -143,7 +144,8 @@ void EntityBrowserView::doReloadLayout(Layout& layout)
   const auto fontSize = pref(Preferences::BrowserFontSize);
   contract_assert(fontSize > 0);
 
-  const auto& entityDefinitionManager = m_document.map().entityDefinitionManager();
+  const auto& entityDefinitionManager =
+    m_document.map().assetManager().entityDefinitionManager();
   const auto font = gl::FontDescriptor{fontPath, static_cast<size_t>(fontSize)};
 
   if (m_group)
@@ -241,7 +243,7 @@ void EntityBrowserView::addEntityToLayout(
     auto transform = vm::mat4x4f{};
     auto modelOrientation = mdl::Orientation::Oriented;
 
-    const auto& entityModelManager = map.entityModelManager();
+    const auto& entityModelManager = map.assetManager().entityModelManager();
     const auto* model = entityModelManager.model(spec.path);
     const auto* modelData = model ? model->data() : nullptr;
     const auto* modelFrame = modelData ? modelData->frame(spec.frameIndex) : nullptr;
@@ -373,7 +375,7 @@ void EntityBrowserView::renderModels(
 {
   gl.frontFace(GL_CW);
 
-  auto& entityModelManager = m_document.map().entityModelManager();
+  auto& entityModelManager = m_document.map().assetManager().entityModelManager();
   entityModelManager.prepare(gl, vboManager());
 
   auto shader = gl::ActiveShader{gl, shaderManager(), gl::Shaders::EntityModelShader};

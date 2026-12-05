@@ -20,9 +20,9 @@
 #include "render/MapRenderer.h"
 
 #include "base/PreferenceManager.h"
-#include "gl/MaterialManager.h"
 #include "gl/ResourceId.h"
 #include "gl/ResourceManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushNode.h"
@@ -32,6 +32,7 @@
 #include "mdl/GroupNode.h"
 #include "mdl/LayerNode.h"
 #include "mdl/Map.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/Node.h"
 #include "mdl/NodeQueries.h"
 #include "mdl/PatchNode.h"
@@ -163,7 +164,7 @@ std::unique_ptr<ObjectRenderer> createDefaultRenderer(mdl::Map& map)
 {
   return std::make_unique<ObjectRenderer>(
     map.logger(),
-    map.entityModelManager(),
+    map.assetManager().entityModelManager(),
     map.editorContext(),
     UnselectedBrushRendererFilter{map.editorContext()});
 }
@@ -172,7 +173,7 @@ std::unique_ptr<ObjectRenderer> createSelectionRenderer(mdl::Map& map)
 {
   return std::make_unique<ObjectRenderer>(
     map.logger(),
-    map.entityModelManager(),
+    map.assetManager().entityModelManager(),
     map.editorContext(),
     SelectedBrushRendererFilter{map.editorContext()});
 }
@@ -181,7 +182,7 @@ std::unique_ptr<ObjectRenderer> createLockRenderer(mdl::Map& map)
 {
   return std::make_unique<ObjectRenderer>(
     map.logger(),
-    map.entityModelManager(),
+    map.assetManager().entityModelManager(),
     map.editorContext(),
     LockedBrushRendererFilter{map.editorContext()});
 }
@@ -772,7 +773,7 @@ void MapRenderer::selectionDidChange(const mdl::SelectionChange& selectionChange
 
 void MapRenderer::resourcesWereProcessed(const std::vector<gl::ResourceId>& resourceIds)
 {
-  const auto& materialManager = m_map.materialManager();
+  const auto& materialManager = m_map.assetManager().materialManager();
   const auto materials = materialManager.findMaterialsByTextureResourceId(resourceIds);
 
   m_defaultRenderer->invalidateMaterials(materials);
@@ -780,7 +781,7 @@ void MapRenderer::resourcesWereProcessed(const std::vector<gl::ResourceId>& reso
   m_lockedRenderer->invalidateMaterials(materials);
   m_entityDecalRenderer->invalidateMaterials(materials);
 
-  const auto& entityModelManager = m_map.entityModelManager();
+  const auto& entityModelManager = m_map.assetManager().entityModelManager();
   const auto entityModels =
     entityModelManager.findEntityModelsByTextureResourceId(resourceIds);
   m_defaultRenderer->invalidateEntityModels(entityModels);

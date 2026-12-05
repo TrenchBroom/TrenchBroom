@@ -29,7 +29,6 @@
 #include "gl/FontManager.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
-#include "gl/MaterialManager.h"
 #include "gl/MaterialRenderFunc.h"
 #include "gl/PrimType.h"
 #include "gl/ResourceId.h"
@@ -38,9 +37,11 @@
 #include "gl/TextureFont.h"
 #include "gl/VertexArray.h"
 #include "gl/VertexType.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Assets.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "prefs/Preferences.h"
 #include "render/Transformation.h"
 #include "ui/MapDocument.h"
@@ -223,7 +224,7 @@ std::vector<const gl::MaterialCollection*> MaterialBrowserView::getCollections()
   const auto enabledMaterialCollections = mdl::enabledMaterialCollections(map);
 
   auto result = std::vector<const gl::MaterialCollection*>{};
-  for (const auto& collection : map.materialManager().collections())
+  for (const auto& collection : map.assetManager().materialManager().collections())
   {
     if (kdl::ranges::contains(enabledMaterialCollections, collection.path()))
     {

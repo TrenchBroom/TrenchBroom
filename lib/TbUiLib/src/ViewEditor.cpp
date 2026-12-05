@@ -28,6 +28,7 @@
 #include <QScrollArea>
 
 #include "base/PreferenceManager.h"
+#include "mdl/AssetManager.h"
 #include "mdl/EditorContext.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionGroup.h"
@@ -324,7 +325,7 @@ QWidget* ViewEditor::createEntityDefinitionsPanel(QWidget* parent)
   auto* panel = new TitledPanel{"Entity Definitions", parent, false};
 
   auto& map = m_document.map();
-  auto& entityDefinitionManager = map.entityDefinitionManager();
+  auto& entityDefinitionManager = map.assetManager().entityDefinitionManager();
   auto& editorContext = map.editorContext();
 
   m_entityDefinitionCheckBoxList =

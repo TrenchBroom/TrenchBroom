@@ -18,6 +18,7 @@
  */
 
 #include "Observer.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
@@ -59,7 +60,7 @@ TEST_CASE("Map_Groups")
   auto fixture = MapFixture{};
   auto& map = fixture.create();
 
-  map.entityDefinitionManager().setDefinitions({
+  map.assetManager().entityDefinitionManager().setDefinitions({
     {"point_entity",
      Color{},
      "this is a point entity",
@@ -67,7 +68,8 @@ TEST_CASE("Map_Groups")
      PointEntityDefinition{vm::bbox3d{16.0}, {}, {}}},
   });
 
-  const auto& pointEntityDefinition = map.entityDefinitionManager().definitions().front();
+  const auto& pointEntityDefinition =
+    map.assetManager().entityDefinitionManager().definitions().front();
 
   SECTION("currentGroupOrWorld")
   {
