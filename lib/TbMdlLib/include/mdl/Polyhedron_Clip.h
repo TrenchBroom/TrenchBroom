@@ -101,12 +101,23 @@ typename Polyhedron<T, FP, VP>::ClipResult Polyhedron<T, FP, VP>::clip(
     contract_assert(newFace != nullptr);
 
     // Remove any redundant vertices from the seam
-    // TODO: check if we really need this
-    for (auto* vertex : seam.vertices())
-    {
-      if (vertex->hasTwoIncidentEdges())
+    const auto findRedundantVertex = [&]() -> Vertex* {
+      for (auto* boundaryEdge : newFace->boundary())
       {
-        mergeIncidentEdges(vertex);
+        if (boundaryEdge->origin()->hasTwoIncidentEdges())
+        {
+          return boundaryEdge->origin();
+        }
+      }
+      return nullptr;
+    };
+
+    Edge* validEdge = nullptr;
+    while (auto* vertex = findRedundantVertex())
+    {
+      if (!removeVertexIfRedundant(vertex, newFace, validEdge))
+      {
+        return ClipResult{ClipResult::FailureReason::Empty};
       }
     }
 
