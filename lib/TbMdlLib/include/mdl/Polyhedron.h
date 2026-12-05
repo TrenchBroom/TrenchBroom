@@ -1779,16 +1779,32 @@ private:
   bool mergeNeighbours(HalfEdge* borderFirst);
 
   /**
-   * Merges the two incident edges of the given vertex. If either of the two incident
-   * faces is a triangle, the faces will be merged.
+   * Removes the given vertex if it has only two incident edges. One of its two incident
+   * faces must be the given face.
+   *
+   * If either of the two incident faces is a triangle, the faces are merged and the given
+   * face is retained. Otherwise, the two incident edges of the given vertex are merged.
+   *
+   * If the given validEdge is deleted, then it is set to its first successor that is not
+   * deleted.
+   *
+   * @param vertex the vertex to remove
+   * @param face the incident face of the given vertex to retain
+   * @param validEdge an edge that is used for iteration of all edges, can be null
+   * @return true if this is still a polyhedron and false otherwise
+   */
+  bool removeVertexIfRedundant(Vertex* vertex, Face* face, Edge*& validEdge);
+
+  /**
+   * Merges the two incident edges of the given vertex.
    *
    * Preconditions:
    * - The given vertex has exactly two incident edges.
    * - The given vertex has exactly two incident faces.
+   * - Neither of the two incident faces is a triangle.
    *
-   * If neither of the given faces is a triangle, then the given vertex, its leaving half
-   * edge and its twin and the corresponding edge will be removed. Otherwise, the faces
-   * will be merged.
+   * The given vertex, its leaving half edge and its twin and the corresponding edge will
+   * be removed.
    *
    * @param vertex the vertex to remove
    */
