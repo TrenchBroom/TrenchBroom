@@ -27,6 +27,7 @@
 #include "vm/plane.h"
 #include "vm/util.h"
 
+#include <algorithm>
 #include <exception>
 
 namespace tb::mdl
@@ -264,7 +265,7 @@ typename Polyhedron<T, FP, VP>::Seam Polyhedron<T, FP, VP>::intersectWithPlane(
     }
 
     // Ensure that the seam remains valid.
-    if (!seam.empty() && seamEdge == seam.last())
+    if (std::ranges::find(seam, seamEdge) != seam.end())
     {
       throw NoSeamException{std::move(splitFaces)};
     }

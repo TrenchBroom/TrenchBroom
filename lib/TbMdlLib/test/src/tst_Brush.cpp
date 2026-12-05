@@ -4057,9 +4057,14 @@ TEST_CASE("Brush")
 
       auto brush = static_cast<BrushNode*>(nodes.value().front().get())->brush();
 
-      // The convex hull of the brush vertices and the new vertex contains the new
-      // vertex, but the brush rebuilt from the hull's faces does not.
-      const auto position = vm::vec3d{128, 242, 133};
+      const auto position = GENERATE(
+        // The convex hull of the brush vertices and the new vertex contains the new
+        // vertex, but the brush rebuilt from the hull's faces does not.
+        vm::vec3d{128, 242, 133},
+        // Rebuilding the brush clips it with a plane along a seam that visits an edge
+        // twice.
+        vm::vec3d{-206, -50, 337});
+
       REQUIRE(brush.canAddVertex(worldBounds, position));
       CHECK(!brush.addVertex(worldBounds, position));
     }
