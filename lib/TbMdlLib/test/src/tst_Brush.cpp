@@ -4069,7 +4069,9 @@ TEST_CASE("Brush")
         vm::vec3d{-275, -580, -37},
         // Rebuilding the brush clips it with a plane that leaves a triangle sharing two
         // edges with the new face.
-        vm::vec3d{121, -279, 243});
+        vm::vec3d{121, -279, 243},
+        // Healing a short edge of the rebuilt brush removes the edge's first vertex.
+        vm::vec3d{-85, 658, -1077});
 
       REQUIRE(brush.canAddVertex(worldBounds, position));
       CHECK(!brush.addVertex(worldBounds, position));
