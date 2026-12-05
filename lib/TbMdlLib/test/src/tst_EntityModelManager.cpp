@@ -32,12 +32,17 @@
 #include "mdl/GameInfo.h"
 #include "mdl/ModelSpecification.h"
 #include "mdl/Palette.h"
+#include "mdl/Quake3Shader.h"
 
 #include "kd/result.h"
 
+#include <memory>
 #include <optional>
+#include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
 
 namespace tb::mdl
@@ -69,11 +74,15 @@ TEST_CASE("EntityModelManager")
   auto logger = TestLogger{};
   auto fileSystem = fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMdlModel"};
   const auto gameInfo = makeTestGameInfo();
-  const auto palette = loadPalette(fileSystem, "palette.lmp") | kdl::value();
+  const auto palette =
+    std::optional{loadPalette(fileSystem, "palette.lmp") | kdl::value()};
+  const auto noPalette = std::optional<Palette>{};
+  const auto noShaders = std::vector<Quake3Shader>{};
 
   auto manager = EntityModelManager{
     gameInfo,
     fileSystem,
+    noShaders,
     palette,
     [](auto resourceLoader) { return gl::createResourceSync(std::move(resourceLoader)); },
     logger};
@@ -99,12 +108,26 @@ TEST_CASE("EntityModelManager")
       CHECK(model1 == model2);
     }
 
+    SECTION("loads a model that requires the palette with the palette")
+    {
+      const auto* model = manager.model("armor.mdl");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
+
+      // armor.mdl's skins are 128x128 and can only be decoded with the palette
+      const auto* skin = model->data()->surfaces().front().skin(0u);
+      REQUIRE(skin != nullptr);
+      REQUIRE(skin->texture() != nullptr);
+      CHECK(skin->texture()->width() == 128u);
+    }
+
     SECTION("loads a model that requires the palette if the palette is missing")
     {
       auto managerWithoutPalette = EntityModelManager{
         gameInfo,
         fileSystem,
-        std::nullopt,
+        noShaders,
+        noPalette,
         gl::createResourceSync<EntityModelData>,
         logger};
 
@@ -174,10 +197,11 @@ TEST_CASE("EntityModelManager")
       quake2FileSystem.mount("", std::make_unique<fs::DiskFileSystem>(env.dir()));
 
       const auto quake2Palette =
-        loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value();
+        std::optional{loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value()};
       auto quake2Manager = EntityModelManager{
         gameInfo,
         quake2FileSystem,
+        noShaders,
         quake2Palette,
         gl::createResourceSync<EntityModelData>,
         logger};
@@ -190,6 +214,47 @@ TEST_CASE("EntityModelManager")
       const auto* texture = model->data()->surfaces().front().skin(0)->texture();
       REQUIRE(texture != nullptr);
       CHECK(texture->width() == 64u);
+    }
+
+    SECTION("loads materials with the shaders")
+    {
+      const auto quake3FileSystem =
+        fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"};
+
+      auto quake3GameInfo = makeTestGameInfo();
+      quake3GameInfo.gameConfig.materialConfig.extensions = {".tga", ".jpg"};
+
+      auto shader = Quake3Shader{};
+      shader.shaderPath = "models/weapons2/bfg/LDAbfg";
+      shader.culling = Quake3Shader::Culling::None;
+
+      using T = std::tuple<std::vector<Quake3Shader>, gl::MaterialCulling>;
+
+      const auto [shaders, expectedCulling] = GENERATE_COPY(values<T>({
+        {std::vector<Quake3Shader>{}, gl::MaterialCulling::Default},
+        {std::vector{shader}, gl::MaterialCulling::None},
+      }));
+
+      CAPTURE(shaders);
+
+      auto quake3Manager = EntityModelManager{
+        quake3GameInfo,
+        quake3FileSystem,
+        shaders,
+        noPalette,
+        gl::createResourceSync<EntityModelData>,
+        logger};
+
+      const auto* model = quake3Manager.model("models/weapons2/bfg/bfg.md3");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
+
+      const auto* surface = model->data()->surface("x_bfg");
+      REQUIRE(surface != nullptr);
+
+      const auto* skin = surface->skin("models/weapons2/bfg/LDAbfg");
+      REQUIRE(skin != nullptr);
+      CHECK(skin->culling() == expectedCulling);
     }
 
     SECTION("loads a model whose data is null if the underlying file does not exist")
@@ -257,28 +322,6 @@ TEST_CASE("EntityModelManager")
       // second call takes the cached-mismatch path instead of trying to build again
       CHECK(manager.renderer(badSpec) == nullptr);
     }
-  }
-
-  SECTION("setPalette")
-  {
-    auto managerWithoutPalette = EntityModelManager{
-      gameInfo,
-      fileSystem,
-      std::nullopt,
-      gl::createResourceSync<EntityModelData>,
-      logger};
-
-    managerWithoutPalette.setPalette(palette);
-
-    const auto* model = managerWithoutPalette.model("armor.mdl");
-    REQUIRE(model != nullptr);
-    REQUIRE(model->data() != nullptr);
-
-    // armor.mdl's skins are 128x128 and can only be decoded with the palette
-    const auto* skin = model->data()->surfaces().front().skin(0u);
-    REQUIRE(skin != nullptr);
-    REQUIRE(skin->texture() != nullptr);
-    CHECK(skin->texture()->width() == 128u);
   }
 
   SECTION("clear allows a model to be reloaded")

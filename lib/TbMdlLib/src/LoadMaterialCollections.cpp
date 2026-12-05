@@ -382,14 +382,11 @@ Result<gl::Material> loadMaterial(
   const std::optional<Palette>& palette,
   Logger& logger)
 {
-  const auto materialPathStem = kdl::path_remove_extension(materialPath);
-  const auto iShader = std::ranges::find_if(
-    shaders, [&](const auto& shader) { return shader.shaderPath == materialPathStem; });
+  const auto* shader = findShader(shaders, materialPath);
 
-  return (iShader != shaders.end()
-            ? loadShaderMaterial(*iShader, fs, materialConfig, createResource)
-            : loadTextureMaterial(
-                materialPath, fs, materialConfig, createResource, palette, logger))
+  return (shader ? loadShaderMaterial(*shader, fs, materialConfig, createResource)
+                 : loadTextureMaterial(
+                     materialPath, fs, materialConfig, createResource, palette, logger))
          | kdl::transform([&](auto material) {
              fs.makeAbsolute(materialPath)
                | kdl::transform([&](auto absPath) { material.setAbsolutePath(absPath); })
@@ -405,33 +402,29 @@ Result<std::vector<gl::MaterialCollection>> loadMaterialCollections(
   const fs::FileSystem& fs,
   const MaterialConfig& materialConfig,
   const gl::CreateTextureResource& createResource,
+  const std::vector<Quake3Shader>& shaders,
   const std::optional<Palette>& palette,
-  kdl::task_manager& taskManager,
   Logger& logger)
 {
-  return loadShaders(fs, materialConfig, taskManager, logger)
-         | kdl::transform([&](auto shaders) {
-             return shaders | std::views::filter([&](const auto& shader) {
-                      return kdl::path_has_prefix(shader.shaderPath, materialConfig.root);
+  const auto materialShaders =
+    shaders | std::views::filter([&](const auto& shader) {
+      return kdl::path_has_prefix(shader.shaderPath, materialConfig.root);
+    })
+    | kdl::ranges::to<std::vector>();
+
+  return findAllMaterialPaths(fs, materialConfig, materialShaders)
+         | kdl::and_then([&](const auto& materialPaths) {
+             return materialPaths | std::views::transform([&](const auto& materialPath) {
+                      return loadMaterial(
+                        fs,
+                        materialConfig,
+                        materialPath,
+                        createResource,
+                        materialShaders,
+                        palette,
+                        logger);
                     })
-                    | kdl::views::as_rvalue | kdl::ranges::to<std::vector>();
-           })
-         | kdl::and_then([&](auto shaders) {
-             return findAllMaterialPaths(fs, materialConfig, shaders)
-                    | kdl::and_then([&](const auto& materialPaths) {
-                        return materialPaths
-                               | std::views::transform([&](const auto& materialPath) {
-                                   return loadMaterial(
-                                     fs,
-                                     materialConfig,
-                                     materialPath,
-                                     createResource,
-                                     shaders,
-                                     palette,
-                                     logger);
-                                 })
-                               | kdl::fold;
-                      });
+                    | kdl::fold;
            })
          | kdl::transform([&](auto materials) {
              return groupMaterialsIntoCollections(std::move(materials));

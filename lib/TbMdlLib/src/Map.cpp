@@ -54,6 +54,7 @@
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/LoadEntityDefinitions.h"
 #include "mdl/LoadMaterialCollections.h"
+#include "mdl/LoadShaders.h"
 #include "mdl/LongPropertyKeyValidator.h"
 #include "mdl/LongPropertyValueValidator.h"
 #include "mdl/Map.h"
@@ -85,6 +86,7 @@
 #include "mdl/PropertyKeyWithDoubleQuotationMarksValidator.h"
 #include "mdl/PropertyValueWithDoubleQuotationMarksValidator.h"
 #include "mdl/PushSelection.h"
+#include "mdl/Quake3Shader.h"
 #include "mdl/RepeatStack.h"
 #include "mdl/SelectionChange.h"
 #include "mdl/SoftMapBoundsValidator.h"
@@ -149,6 +151,20 @@ std::optional<Palette> loadPaletteAndLogErrors(
          | kdl::transform_error([&](auto e) {
              logger.error() << e.msg;
              return std::optional<Palette>{};
+           })
+         | kdl::value();
+}
+
+std::vector<Quake3Shader> loadShadersAndLogErrors(
+  const GameFileSystem& fs,
+  const GameInfo& gameInfo,
+  kdl::task_manager& taskManager,
+  Logger& logger)
+{
+  return loadShaders(fs, gameInfo.gameConfig.materialConfig, taskManager, logger)
+         | kdl::transform_error([&](auto e) {
+             logger.error() << "Could not load shaders: " << e.msg;
+             return std::vector<Quake3Shader>{};
            })
          | kdl::value();
 }
@@ -644,7 +660,8 @@ Map::Map(
   , m_entityModelManager{std::make_unique<EntityModelManager>(
       m_gameInfo,
       *m_gameFileSystem,
-      std::nullopt,
+      m_shaders,
+      m_palette,
       makeCreateResource<EntityModelDataResource>(m_resourceManager),
       logger)}
   , m_materialManager{std::make_unique<gl::MaterialManager>(logger)}
@@ -1284,8 +1301,8 @@ void Map::loadMaterials()
     *m_gameFileSystem,
     gameInfo().gameConfig.materialConfig,
     makeCreateResource<gl::TextureResource>(m_resourceManager),
+    m_shaders,
     m_palette,
-    taskManager(),
     m_logger)
     | kdl::transform([&](auto materialCollections) {
         m_materialManager->setMaterialCollections(std::move(materialCollections));
@@ -1401,14 +1418,18 @@ void Map::updateGameFileSystem()
     logger());
 
   reloadPalette();
-
-  entityModelManager().reloadShaders(m_taskManager);
+  reloadShaders();
 }
 
 void Map::reloadPalette()
 {
   m_palette = loadPaletteAndLogErrors(*m_gameFileSystem, gameInfo(), m_logger);
-  entityModelManager().setPalette(m_palette);
+}
+
+void Map::reloadShaders()
+{
+  m_shaders =
+    loadShadersAndLogErrors(*m_gameFileSystem, gameInfo(), m_taskManager, m_logger);
 }
 
 bool Map::canUndoCommand() const
