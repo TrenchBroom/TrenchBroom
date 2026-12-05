@@ -57,25 +57,20 @@ Result<std::unique_ptr<fs::ImageFileSystemBase>> openImage(
            });
 }
 
-Result<std::unique_ptr<fs::FileSystem>> createImageFileSystem(
+Result<std::unique_ptr<fs::ImageFileSystemBase>> openPackage(
   const std::string& packageFormat, const std::filesystem::path& path)
 {
-  const auto setMetadataAndCast = [&](auto fs) {
-    fs->setMetadata(fs::makeImageFileSystemMetadata(path));
-    return std::unique_ptr<fs::FileSystem>{std::move(fs)};
-  };
-
   if (kdl::ci::str_is_equal(packageFormat, "idpak"))
   {
-    return openImage<fs::IdPakFileSystem>(path) | kdl::transform(setMetadataAndCast);
+    return openImage<fs::IdPakFileSystem>(path);
   }
   else if (kdl::ci::str_is_equal(packageFormat, "dkpak"))
   {
-    return openImage<fs::DkPakFileSystem>(path) | kdl::transform(setMetadataAndCast);
+    return openImage<fs::DkPakFileSystem>(path);
   }
   else if (kdl::ci::str_is_equal(packageFormat, "zip"))
   {
-    return openImage<fs::ZipFileSystem>(path) | kdl::transform(setMetadataAndCast);
+    return openImage<fs::ZipFileSystem>(path);
   }
   return Error{"Unknown package format: " + packageFormat};
 }
@@ -180,11 +175,13 @@ void GameFileSystem::addFileSystemPackages(
             });
           return packagePaths | kdl::views::as_rvalue
                  | std::views::transform([&](auto absPackagePath) {
-                     return createImageFileSystem(packageFormat, absPackagePath)
+                     return openPackage(packageFormat, absPackagePath)
                             | kdl::transform([&](auto fs) {
                                 logger.info()
                                   << "Adding file system package "
                                   << absPackagePath.lexically_relative(searchPath);
+                                fs->setMetadata(
+                                  fs::makeImageFileSystemMetadata(absPackagePath));
                                 mount("", std::move(fs));
                               });
                    })
