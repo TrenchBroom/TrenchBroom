@@ -27,6 +27,7 @@
 #include "vm/plane.h"
 #include "vm/util.h"
 
+#include <algorithm>
 #include <exception>
 
 namespace tb::mdl
@@ -100,12 +101,23 @@ typename Polyhedron<T, FP, VP>::ClipResult Polyhedron<T, FP, VP>::clip(
     contract_assert(newFace != nullptr);
 
     // Remove any redundant vertices from the seam
-    // TODO: check if we really need this
-    for (auto* vertex : seam.vertices())
-    {
-      if (vertex->hasTwoIncidentEdges())
+    const auto findRedundantVertex = [&]() -> Vertex* {
+      for (auto* boundaryEdge : newFace->boundary())
       {
-        mergeIncidentEdges(vertex);
+        if (boundaryEdge->origin()->hasTwoIncidentEdges())
+        {
+          return boundaryEdge->origin();
+        }
+      }
+      return nullptr;
+    };
+
+    Edge* validEdge = nullptr;
+    while (auto* vertex = findRedundantVertex())
+    {
+      if (!removeVertexIfRedundant(vertex, newFace, validEdge))
+      {
+        return ClipResult{ClipResult::FailureReason::Empty};
       }
     }
 
@@ -258,19 +270,26 @@ typename Polyhedron<T, FP, VP>::Seam Polyhedron<T, FP, VP>::intersectWithPlane(
     auto* seamEdge = currentEdge->edge();
     seamEdge->makeSecondEdge(currentEdge);
 
-    if (faceWasSplit && currentEdge->destination() != stopVertex)
+    if (faceWasSplit)
     {
       splitFaces.push_back(seamEdge);
     }
 
     // Ensure that the seam remains valid.
-    if (!seam.empty() && seamEdge == seam.last())
+    if (std::ranges::find(seam, seamEdge) != seam.end())
     {
       throw NoSeamException{std::move(splitFaces)};
     }
 
     seam.push_back(seamEdge);
   } while (currentEdge->destination() != stopVertex);
+
+  auto* firstFace = seam.first()->firstFace();
+  if (std::ranges::all_of(
+        seam, [&](const auto* edge) { return edge->firstFace() == firstFace; }))
+  {
+    throw NoSeamException{std::move(splitFaces)};
+  }
 
   return seam;
 }

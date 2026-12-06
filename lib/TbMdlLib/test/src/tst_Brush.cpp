@@ -1631,6 +1631,60 @@ TEST_CASE("Brush")
                                                        // quad, without moving through it
     }
 
+    SECTION("Faces that don't contain a moved vertex keep their UVs with UV lock")
+    {
+      const auto format = GENERATE(MapFormat::Valve, MapFormat::Standard);
+
+      // These faces don't contain the vertex at (32, 32, 32)
+      const auto normal =
+        GENERATE(vm::vec3d{-1, 0, 0}, vm::vec3d{0, -1, 0}, vm::vec3d{0, 0, -1});
+
+      CAPTURE(format, normal);
+
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto textureResource = gl::createTextureResource(gl::Texture{64, 64});
+      auto testMaterial = gl::Material{"testMaterial", std::move(textureResource)};
+
+      auto builder = BrushBuilder{format, worldBounds};
+      auto brush = builder.createCube(64.0, "") | kdl::value();
+      for (auto& face : brush.faces())
+      {
+        face.setMaterial(&testMaterial);
+        REQUIRE(face.setUvAttributes(UvAttributes{
+          .offset = vm::vec2f{8, 4},
+          .scale = vm::vec2f{0.5f, 2.0f},
+          .rotation = 30.0f,
+        }));
+      }
+
+      const auto oldFaceIndex = brush.findFace(normal);
+      REQUIRE(oldFaceIndex);
+
+      const auto& oldFace = brush.face(*oldFaceIndex);
+      const auto vertexPositions = oldFace.vertexPositions();
+      const auto oldUvAttributes = oldFace.uvAttributes();
+      const auto oldUvCoords =
+        vertexPositions
+        | std::views::transform([&](const auto& x) { return oldFace.uvCoords(x); })
+        | kdl::ranges::to<std::vector>();
+
+      REQUIRE(brush.transformVertices(
+        worldBounds, {{32, 32, 32}}, vm::translation_matrix(vm::vec3d{0, 0, 16}), true));
+
+      const auto newFaceIndex = brush.findFace(normal);
+      REQUIRE(newFaceIndex);
+
+      const auto& newFace = brush.face(*newFaceIndex);
+      const auto newUvCoords =
+        vertexPositions
+        | std::views::transform([&](const auto& x) { return newFace.uvCoords(x); })
+        | kdl::ranges::to<std::vector>();
+
+      CHECK(newFace.uvAttributes() == oldUvAttributes);
+      CHECK(newUvCoords == oldUvCoords);
+    }
+
     SECTION("Rotate vertices")
     {
       const auto angle = GENERATE(35.0, 45.0, 72.0, 90.0, 180.0, 270.0);
@@ -1670,6 +1724,31 @@ TEST_CASE("Brush")
           vm::approx(transform * p3),
           vm::approx(transform * p4),
         });
+    }
+
+    SECTION("Faces that don't contain a moved vertex keep their points")
+    {
+      // These faces don't contain the vertex at (32, 32, 32)
+      const auto normal =
+        GENERATE(vm::vec3d{-1, 0, 0}, vm::vec3d{0, -1, 0}, vm::vec3d{0, 0, -1});
+
+      CAPTURE(normal);
+
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+      auto brush = builder.createCube(64.0, "material") | kdl::value();
+
+      const auto oldFaceIndex = brush.findFace(normal);
+      REQUIRE(oldFaceIndex);
+      const auto oldPoints = brush.faces()[*oldFaceIndex].points();
+
+      REQUIRE(brush.transformVertices(
+        worldBounds, {{32, 32, 32}}, vm::translation_matrix(vm::vec3d{0, 0, 16})));
+
+      const auto newFaceIndex = brush.findFace(normal);
+      REQUIRE(newFaceIndex);
+      CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
     }
   }
 
@@ -3961,6 +4040,41 @@ TEST_CASE("Brush")
         brushString, MapFormat::Quake2, worldBounds, {}, status, taskManager);
       REQUIRE(nodes);
       CHECK(nodes.value().size() == 1u);
+    }
+
+    SECTION("addVertexCrash_5607")
+    {
+      // see https://github.com/TrenchBroom/TrenchBroom/issues/5607
+      const auto path = getFixtureRoot() / "test/mdl/Brush/vertex-edit-crash.map";
+      const auto data = fs::readTextFile(path);
+      REQUIRE(!data.empty());
+
+      auto status = TestParserStatus{};
+      const auto nodes =
+        NodeReader::read(data, MapFormat::Valve, worldBounds, {}, status, taskManager);
+      REQUIRE(nodes);
+      REQUIRE(nodes.value().size() == 1u);
+
+      auto brush = static_cast<BrushNode*>(nodes.value().front().get())->brush();
+
+      const auto position = GENERATE(
+        // The convex hull of the brush vertices and the new vertex contains the new
+        // vertex, but the brush rebuilt from the hull's faces does not.
+        vm::vec3d{128, 242, 133},
+        // Rebuilding the brush clips it with a plane along a seam that visits an edge
+        // twice.
+        vm::vec3d{-206, -50, 337},
+        // Rebuilding the brush clips it with a plane along a seam that encloses a
+        // single face.
+        vm::vec3d{-275, -580, -37},
+        // Rebuilding the brush clips it with a plane that leaves a triangle sharing two
+        // edges with the new face.
+        vm::vec3d{121, -279, 243},
+        // Healing a short edge of the rebuilt brush removes the edge's first vertex.
+        vm::vec3d{-85, 658, -1077});
+
+      REQUIRE(brush.canAddVertex(worldBounds, position));
+      CHECK(!brush.addVertex(worldBounds, position));
     }
   }
 }
