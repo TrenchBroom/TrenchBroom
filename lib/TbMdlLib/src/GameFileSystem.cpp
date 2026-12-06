@@ -175,14 +175,16 @@ void GameFileSystem::addFileSystemPackages(
             });
           return packagePaths | kdl::views::as_rvalue
                  | std::views::transform([&](auto absPackagePath) {
-                     return openPackage(packageFormat, absPackagePath)
-                            | kdl::transform([&](auto fs) {
+                     return mountImage(
+                              "",
+                              absPackagePath,
+                              [&](const auto& path) {
+                                return openPackage(packageFormat, path);
+                              })
+                            | kdl::transform([&]() {
                                 logger.info()
                                   << "Adding file system package "
                                   << absPackagePath.lexically_relative(searchPath);
-                                fs->setMetadata(
-                                  fs::makeImageFileSystemMetadata(absPackagePath));
-                                mount("", std::move(fs));
                               });
                    })
                  | kdl::fold;
@@ -202,13 +204,22 @@ void GameFileSystem::mountWads(
   for (const auto& wadPath : wadPaths)
   {
     const auto resolvedWadPath = fs::Disk::resolvePath(wadSearchPaths, wadPath);
-    openImage<fs::WadFileSystem>(resolvedWadPath) | kdl::transform([&](auto fs) {
-      fs->setMetadata(fs::makeImageFileSystemMetadata(resolvedWadPath));
-      mount(rootPath, std::move(fs));
-    }) | kdl::transform_error([&](auto e) {
-      logger.error() << "Could not load wad file at '" << wadPath << "': " << e.msg;
-    });
+    mountImage(rootPath, resolvedWadPath, openImage<fs::WadFileSystem>)
+      | kdl::transform_error([&](auto e) {
+          logger.error() << "Could not load wad file at '" << wadPath << "': " << e.msg;
+        });
   }
+}
+
+Result<void> GameFileSystem::mountImage(
+  const std::filesystem::path& mountPath,
+  const std::filesystem::path& imagePath,
+  const OpenImage& openImage)
+{
+  return openImage(imagePath) | kdl::transform([&](auto image) {
+           image->setMetadata(fs::makeImageFileSystemMetadata(imagePath));
+           mount(mountPath, std::move(image));
+         });
 }
 
 } // namespace tb::mdl

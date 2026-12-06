@@ -19,14 +19,22 @@
 
 #pragma once
 
+#include "base/Result.h"
 #include "fs/VirtualFileSystem.h"
 
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <vector>
 
 namespace tb
 {
 class Logger;
+
+namespace fs
+{
+class ImageFileSystemBase;
+} // namespace fs
 
 namespace mdl
 {
@@ -67,6 +75,14 @@ private:
     const std::vector<std::filesystem::path>& wadSearchPaths,
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
+
+  using OpenImage = std::function<Result<std::unique_ptr<fs::ImageFileSystemBase>>(
+    const std::filesystem::path&)>;
+
+  Result<void> mountImage(
+    const std::filesystem::path& mountPath,
+    const std::filesystem::path& imagePath,
+    const OpenImage& openImage);
 };
 
 } // namespace mdl
