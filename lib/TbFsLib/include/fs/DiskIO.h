@@ -21,6 +21,7 @@
 
 #include "base/Result.h"
 #include "fs/File.h"
+#include "fs/FileStamp.h"
 #include "fs/PathMatcher.h"
 
 #include <fmt/format.h>
@@ -28,6 +29,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 
 namespace tb::fs
 {
@@ -41,6 +43,12 @@ bool isCaseSensitive();
 std::filesystem::path fixPath(const std::filesystem::path& path);
 
 PathInfo pathInfo(const std::filesystem::path& path);
+
+/**
+ * Returns a stamp that identifies the current state of the file at the given path, or
+ * nullopt if the given path does not denote a file.
+ */
+std::optional<DiskFileStamp> fileStamp(const std::filesystem::path& path);
 
 Result<std::vector<std::filesystem::path>> find(
   const std::filesystem::path& path,

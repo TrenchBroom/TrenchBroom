@@ -32,8 +32,10 @@
 #include <fmt/format.h>
 #include <fmt/std.h>
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <thread>
 #include <tuple>
 #include <vector>
@@ -242,6 +244,37 @@ TEST_CASE("DiskFileSystem")
     CHECK(fs.pathInfo("ANOtherDir/test3.MAP") == fs::PathInfo::File);
     CHECK(fs.pathInfo("anotherDir/whatever.txt") == fs::PathInfo::Unknown);
     CHECK(fs.pathInfo("fdfdf.blah") == fs::PathInfo::Unknown);
+  }
+
+  SECTION("fileStamp")
+  {
+    CHECK(fs.fileStamp("..") == std::nullopt);
+    CHECK(fs.fileStamp("does_not_exist.txt") == std::nullopt);
+    CHECK(fs.fileStamp(".") == std::nullopt);
+    CHECK(fs.fileStamp("anotherDir") == std::nullopt);
+
+    const auto expectedStamp =
+      std::optional<FileStamp>{Disk::fileStamp(env.dir() / "anotherDir/test3.map")};
+    REQUIRE(expectedStamp);
+
+    CHECK(fs.fileStamp("anotherDir/test3.map") == expectedStamp);
+    CHECK(fs.fileStamp("anotherDir/./../anotherDir/test3.map") == expectedStamp);
+
+    // the stamp doesn't depend on the case of the given path
+    CHECK(fs.fileStamp("ANOtherDir/test3.MAP") == expectedStamp);
+
+    // the file system isn't reloaded, but the stamp reflects the changes
+    std::filesystem::last_write_time(
+      env.dir() / "anotherDir/test3.map",
+      std::filesystem::last_write_time(env.dir() / "anotherDir/test3.map")
+        + std::chrono::seconds{1});
+    CHECK(fs.fileStamp("anotherDir/test3.map") != expectedStamp);
+
+    REQUIRE(std::filesystem::remove(env.dir() / "anotherDir/test3.map"));
+    CHECK(fs.fileStamp("anotherDir/test3.map") == std::nullopt);
+
+    const auto fsWithoutRoot = DiskFileSystem{env.dir() / "does_not_exist"};
+    CHECK(fsWithoutRoot.fileStamp("test.txt") == std::nullopt);
   }
 
   SECTION("find")

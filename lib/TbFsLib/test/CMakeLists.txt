@@ -7,11 +7,14 @@ target_sources(TbFsLibTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_DiskIO.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_DkPakFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_File.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_FileStamp.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_FileSystem.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_FileSystemRecord.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_IdPakFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ImageFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PathMatcher.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_Reader.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RecordingFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_VirtualFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_WadFileSystem.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ZipFileSystem.cpp

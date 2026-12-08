@@ -30,6 +30,7 @@
 #include "fs/ZipFileSystem.h"
 
 #include <filesystem>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -1049,6 +1050,27 @@ TEST_CASE("ImageFileSystemBase")
     CHECK(fs->metadata("amnet.cfg", "some_other_key") == nullptr);
   }
 
+  SECTION("fileStamp")
+  {
+    const auto path = fsTestPath / "Pak/dkpak.pak";
+    const auto diskStamp = Disk::fileStamp(path);
+    REQUIRE(diskStamp);
+    const auto stamp = FileStamp{*diskStamp};
+
+    auto pakFs = openFS<DkPakFileSystem>(path);
+    const auto& fs = static_cast<const FileSystem&>(*pakFs);
+
+    CHECK(fs.fileStamp("amnet.cfg") == std::nullopt);
+
+    pakFs->setFileStamp(stamp);
+
+    CHECK(fs.fileStamp("amnet.cfg") == stamp);
+    CHECK(fs.fileStamp("AMNET.cfg") == stamp);
+    CHECK(fs.fileStamp("textures/e1u1/box1_3.wal") == stamp);
+    CHECK(fs.fileStamp("textures") == std::nullopt);
+    CHECK(fs.fileStamp("does_not_exist") == std::nullopt);
+  }
+
   SECTION("doOpenFile returns an error for a directory entry")
   {
     const std::shared_ptr<FileSystem> fs =
@@ -1058,29 +1080,61 @@ TEST_CASE("ImageFileSystemBase")
     CHECK(fs->openFile("textures").is_error());
   }
 
-  SECTION("a move-constructed-from instance remains usable")
+  SECTION("move constructor")
   {
-    auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+    SECTION("moves the file stamp")
+    {
+      const auto stamp = FileStamp{DiskFileStamp{"dkpak.pak", {}, 1}};
 
-    const auto moved = DkPakFileSystem{std::move(*a)};
-    CHECK(static_cast<const FileSystem&>(moved).pathInfo("amnet.cfg") == PathInfo::File);
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+      a->setFileStamp(stamp);
 
-    // *a was moved from; calling a locked method on it must not be undefined
-    // behavior, just report an empty filesystem
-    CHECK(static_cast<const FileSystem&>(*a).pathInfo("amnet.cfg") == PathInfo::Unknown);
+      const auto moved = DkPakFileSystem{std::move(*a)};
+      CHECK(static_cast<const FileSystem&>(moved).fileStamp("amnet.cfg") == stamp);
+    }
+
+    SECTION("a move-constructed-from instance remains usable")
+    {
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+
+      const auto moved = DkPakFileSystem{std::move(*a)};
+      CHECK(
+        static_cast<const FileSystem&>(moved).pathInfo("amnet.cfg") == PathInfo::File);
+
+      // *a was moved from; calling a locked method on it must not be undefined
+      // behavior, just report an empty filesystem
+      CHECK(
+        static_cast<const FileSystem&>(*a).pathInfo("amnet.cfg") == PathInfo::Unknown);
+    }
   }
 
-  SECTION("a move-assigned-from instance remains usable")
+  SECTION("move assignment operator")
   {
-    auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
-    auto b = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak_rle.pak");
+    SECTION("moves the file stamp")
+    {
+      const auto stamp = FileStamp{DiskFileStamp{"dkpak.pak", {}, 1}};
 
-    *b = std::move(*a);
-    CHECK(static_cast<const FileSystem&>(*b).pathInfo("amnet.cfg") == PathInfo::File);
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+      auto b = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak_rle.pak");
+      a->setFileStamp(stamp);
 
-    // *a was moved from; calling a locked method on it must not be undefined
-    // behavior, just report an empty filesystem
-    CHECK(static_cast<const FileSystem&>(*a).pathInfo("amnet.cfg") == PathInfo::Unknown);
+      *b = std::move(*a);
+      CHECK(static_cast<const FileSystem&>(*b).fileStamp("amnet.cfg") == stamp);
+    }
+
+    SECTION("a move-assigned-from instance remains usable")
+    {
+      auto a = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak.pak");
+      auto b = openFS<DkPakFileSystem>(fsTestPath / "Pak/dkpak_rle.pak");
+
+      *b = std::move(*a);
+      CHECK(static_cast<const FileSystem&>(*b).pathInfo("amnet.cfg") == PathInfo::File);
+
+      // *a was moved from; calling a locked method on it must not be undefined
+      // behavior, just report an empty filesystem
+      CHECK(
+        static_cast<const FileSystem&>(*a).pathInfo("amnet.cfg") == PathInfo::Unknown);
+    }
   }
 }
 

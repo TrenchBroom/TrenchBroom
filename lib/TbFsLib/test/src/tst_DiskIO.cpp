@@ -28,11 +28,13 @@
 #include <fmt/format.h>
 #include <fmt/std.h>
 
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
 
 namespace tb::fs
@@ -134,6 +136,74 @@ TEST_CASE("DiskIO")
 
     CHECK(fs::Disk::pathInfo(env.dir() / "linkedDir") == fs::PathInfo::Directory);
     CHECK(fs::Disk::pathInfo(env.dir() / "linkedTest2.map") == fs::PathInfo::File);
+  }
+
+  SECTION("fileStamp")
+  {
+    using namespace std::chrono_literals;
+
+    const auto path = env.dir() / "test.txt";
+
+    SECTION("returns nullopt if the path does not denote a file")
+    {
+      CHECK(fs::Disk::fileStamp("asdf/bleh") == std::nullopt);
+      CHECK(fs::Disk::fileStamp(env.dir() / "does_not_exist.txt") == std::nullopt);
+      CHECK(fs::Disk::fileStamp(env.dir() / "anotherDir") == std::nullopt);
+    }
+
+    SECTION("returns the path, modification time and size of the file")
+    {
+      CHECK(
+        fs::Disk::fileStamp(path)
+        == DiskFileStamp{path, std::filesystem::last_write_time(path), 12});
+    }
+
+    SECTION("follows symbolic links")
+    {
+      const auto linkPath = env.dir() / "linkedTest2.map";
+      const auto targetPath = env.dir() / "test2.map";
+
+      CHECK(
+        fs::Disk::fileStamp(linkPath)
+        == DiskFileStamp{
+          linkPath,
+          std::filesystem::last_write_time(targetPath),
+          std::filesystem::file_size(targetPath)});
+    }
+
+    const auto stamp = fs::Disk::fileStamp(path);
+    const auto time = std::filesystem::last_write_time(path);
+    REQUIRE(stamp);
+
+    SECTION("doesn't change if the file isn't modified")
+    {
+      CHECK(fs::Disk::fileStamp(path) == stamp);
+    }
+
+    SECTION("changes if only the modification time changes")
+    {
+      const auto offset = GENERATE(-1s, 1s);
+      CAPTURE(offset.count());
+
+      std::filesystem::last_write_time(path, time + offset);
+      CHECK(fs::Disk::fileStamp(path) != stamp);
+    }
+
+    SECTION("changes if only the size changes")
+    {
+      REQUIRE(kdl::with_ostream(path, [](auto& stream) {
+                stream << "some more content";
+              }).is_success());
+      std::filesystem::last_write_time(path, time);
+
+      CHECK(fs::Disk::fileStamp(path) != stamp);
+    }
+
+    SECTION("returns nullopt after the file was deleted")
+    {
+      REQUIRE(std::filesystem::remove(path));
+      CHECK(fs::Disk::fileStamp(path) == std::nullopt);
+    }
   }
 
   SECTION("find")

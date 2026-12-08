@@ -74,6 +74,12 @@ public:
   const FileSystemMetadata* metadata(
     const std::filesystem::path& path, const std::string& key) const override;
 
+  /**
+   * The stamp reflects the state of the file on the disk at the time of the call, even if
+   * the file was modified since the last reload().
+   */
+  std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
+
 protected:
   Result<std::vector<std::filesystem::path>> doFind(
     const std::filesystem::path& path, const TraversalMode& traversalMode) const override;
