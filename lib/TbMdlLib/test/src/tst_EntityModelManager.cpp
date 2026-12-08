@@ -55,14 +55,14 @@ TEST_CASE("EntityModelManager")
   const auto materialConfig = MaterialConfig{"", {}, "palette.lmp", {}, "", {}};
   const auto palette = loadPalette(fileSystem, "palette.lmp") | kdl::value();
 
-  auto manager = EntityModelManager{
-    [](auto resourceLoader) { return gl::createResourceSync(std::move(resourceLoader)); },
-    logger};
-  manager.reload(
-    std::make_shared<const GameAssetSources>(fileSystem, materialConfig, palette));
+  const auto assetSources =
+    std::make_shared<const GameAssetSources>(fileSystem, materialConfig, palette);
 
   SECTION("model")
   {
+    auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+    manager.reload(assetSources);
+
     SECTION("returns nullptr for an empty path")
     {
       CHECK(manager.model({}) == nullptr);
@@ -234,6 +234,9 @@ TEST_CASE("EntityModelManager")
 
   SECTION("frame")
   {
+    auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+    manager.reload(assetSources);
+
     SECTION("returns nullptr for a model that does not exist")
     {
       CHECK(manager.frame({"does_not_exist.mdl", 0, 0}) == nullptr);
@@ -252,6 +255,9 @@ TEST_CASE("EntityModelManager")
 
   SECTION("renderer")
   {
+    auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+    manager.reload(assetSources);
+
     const auto spec = ModelSpecification{"armor.mdl", 0, 0};
 
     SECTION("returns nullptr for a model that does not exist")
@@ -293,6 +299,8 @@ TEST_CASE("EntityModelManager")
   {
     SECTION("models are loaded from the new sources")
     {
+      auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+      manager.reload(assetSources);
       manager.reload(
         std::make_shared<const GameAssetSources>(fileSystem, materialConfig));
 
@@ -311,6 +319,9 @@ TEST_CASE("EntityModelManager")
 
   SECTION("clear allows a model to be reloaded")
   {
+    auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+    manager.reload(assetSources);
+
     const auto* modelBeforeClear = manager.model("armor.mdl");
     REQUIRE(modelBeforeClear != nullptr);
     REQUIRE(modelBeforeClear->data() != nullptr);
@@ -324,6 +335,9 @@ TEST_CASE("EntityModelManager")
 
   SECTION("findEntityModelsByTextureResourceId")
   {
+    auto manager = EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+    manager.reload(assetSources);
+
     const auto* model = manager.model("armor.mdl");
     REQUIRE(model != nullptr);
     const auto id = model->dataResource().id();
