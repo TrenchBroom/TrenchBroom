@@ -21,6 +21,8 @@
 
 #include "kd/contracts.h"
 
+#include <unordered_map>
+
 namespace tb::mdl
 {
 template <typename T, typename FP, typename VP>
@@ -157,14 +159,18 @@ bool Polyhedron<T, FP, VP>::checkOverlappingFaces() const
     return true;
   }
 
-  for (auto it1 = std::begin(m_faces), end = std::end(m_faces); it1 != end; ++it1)
+  for (const auto* face : m_faces)
   {
-    for (auto it2 = std::next(it1); it2 != end; ++it2)
+    auto sharedVertexCounts = std::unordered_map<const Face*, std::size_t>{};
+    for (const auto* halfEdge : face->boundary())
     {
-      const auto sharedVertexCount = (*it1)->countSharedVertices(*it2);
-      if (sharedVertexCount > 2u)
+      for (const auto* incident = halfEdge->nextIncident(); incident != halfEdge;
+           incident = incident->nextIncident())
       {
-        return false;
+        if (++sharedVertexCounts[incident->face()] > 2u)
+        {
+          return false;
+        }
       }
     }
   }
