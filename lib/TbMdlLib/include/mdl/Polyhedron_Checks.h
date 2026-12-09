@@ -20,9 +20,13 @@
 #include "mdl/Polyhedron.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/adjacent_view.h"
+#include "kd/unpack.h"
 
-#include <unordered_map>
+#include <algorithm>
 #include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace tb::mdl
 {
@@ -160,19 +164,31 @@ bool Polyhedron<T, FP, VP>::checkOverlappingFaces() const
     return true;
   }
 
+  auto incidentFaces = std::vector<const Face*>{};
   for (const auto* face : m_faces)
   {
-    auto sharedVertexCounts = std::unordered_map<const Face*, std::size_t>{};
+    incidentFaces.clear();
     for (const auto* halfEdge : face->boundary())
     {
       for (const auto* incident = halfEdge->nextIncident(); incident != halfEdge;
            incident = incident->nextIncident())
       {
-        if (++sharedVertexCounts[incident->face()] > 2u)
-        {
-          return false;
-        }
+        incidentFaces.push_back(incident->face());
       }
+    }
+
+    // A face appears once for every vertex it shares with the current face, so a
+    // neighbour across an edge appears twice. A face that appears three times shares
+    // more than two vertices. After sorting, its entries are adjacent, so the first and
+    // the last entry of some window of three are equal.
+    std::ranges::sort(incidentFaces);
+    if (std::ranges::any_of(
+          std::as_const(incidentFaces) | kdl::views::adjacent<3>,
+          kdl::unpack([](const auto* first, const auto*, const auto* third) {
+            return first == third;
+          })))
+    {
+      return false;
     }
   }
   return true;
