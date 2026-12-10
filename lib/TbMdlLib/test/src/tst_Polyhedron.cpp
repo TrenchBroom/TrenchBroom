@@ -20,6 +20,8 @@
 #include "mdl/CatchConfig.h"
 #include "mdl/Polyhedron.h"
 
+#include "kd/ranges/to.h"
+
 #include "vm/approx.h"
 #include "vm/ray.h"
 #include "vm/vec.h"
@@ -27,6 +29,9 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
+#include <ranges>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
@@ -1244,6 +1249,55 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-483.0, 1371.0, 131.0),
         vm::vec3d(-184.0, 1513.0, 396.0),
         vm::vec3d(-184.0, 1428.0, 237.0)));
+    }
+  }
+
+  SECTION("clip by several planes")
+  {
+    const auto cube = Polyhedron{vm::bbox3d{64.0}};
+
+    SECTION("Clips by each plane in order")
+    {
+      const auto planes = std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, 72}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{32, 0, 0}, vm::normalize(vm::vec3d{1, 1, 0})},
+      };
+
+      auto expected = cube;
+      for (const auto& plane : planes)
+      {
+        expected.clip(plane);
+      }
+
+      auto p = cube;
+      CHECK(p.clip(planes));
+      CHECK(p == expected);
+      CHECK(p.bounds() == expected.bounds());
+
+      const auto payloads =
+        p.faces() | std::views::transform([](const auto& face) { return face.payload; })
+        | kdl::ranges::to<std::vector>();
+      CHECK_THAT(
+        payloads,
+        Catch::Matchers::UnorderedEquals(std::vector<std::optional<size_t>>{
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          0,
+          2,
+        }));
+    }
+
+    SECTION("Returns false if the polyhedron becomes empty")
+    {
+      auto p = cube;
+      CHECK(!p.clip(std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, -72}, vm::vec3d{0, 0, 1}},
+      }));
     }
   }
 

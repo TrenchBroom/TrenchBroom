@@ -316,6 +316,17 @@ public: // clipping and CSG
    */
   ClipResult clip(const vm::plane3d& plane);
 
+  /**
+   * Clips this polyhedron by each of the given planes in order, like clip, and sets the
+   * payload of each new face to the index of the plane that created it. This is faster
+   * than clipping by each plane separately because it updates the edges and the bounds
+   * only once.
+   *
+   * Returns false if this polyhedron becomes empty, in which case it is not clipped by
+   * the remaining planes.
+   */
+  bool clip(const std::vector<vm::plane3d>& planes);
+
   std::vector<Polyhedron> subtract(const Polyhedron& subtrahend) const;
 
 public: // queries
@@ -342,6 +353,12 @@ private: // convex hull
     const vm::vec3d& position, double planeEpsilon) const;
   std::optional<Cone> addCone(const vm::vec3d& position, const Horizon& horizon);
   bool mergeCoplanarIncidentFaces(const Cone& cone, double planeEpsilon);
+
+private: // clipping
+  /**
+   * Clips this polyhedron like clip, but leaves its edges and bounds outdated.
+   */
+  ClipResult clipFacesAndVertices(const vm::plane3d& plane);
 
 private: // editing helpers, which can leave removed faces and unused vertices behind
   class FaceMerges;

@@ -99,6 +99,40 @@ ClipBuffers& clearedClipBuffers()
  */
 Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
 {
+  const auto result = clipFacesAndVertices(plane);
+  if (!result.unchanged())
+  {
+    rebuildEdges();
+    updateBounds();
+  }
+  return result;
+}
+
+bool Polyhedron::clip(const std::vector<vm::plane3d>& planes)
+{
+  auto changed = false;
+  auto empty = false;
+  for (size_t i = 0; i < planes.size() && !empty; ++i)
+  {
+    const auto result = clipFacesAndVertices(planes[i]);
+    if (const auto faceIndex = result.face())
+    {
+      m_faces[*faceIndex].payload = i;
+    }
+    changed |= !result.unchanged();
+    empty = result.empty();
+  }
+
+  if (changed)
+  {
+    rebuildEdges();
+    updateBounds();
+  }
+  return !empty;
+}
+
+Polyhedron::ClipResult Polyhedron::clipFacesAndVertices(const vm::plane3d& plane)
+{
   contract_pre(polyhedron());
 
   auto& buffers = clearedClipBuffers();
@@ -337,7 +371,7 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
         {
           if (!removeVertexIfRedundant(vertexIndex, newFace, merges))
           {
-            finishEditing();
+            compact();
             return ClipResult{ClipResult::FailureReason::Empty};
           }
           found = true;
@@ -347,7 +381,7 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
     }
   }
 
-  finishEditing();
+  compact();
   return ClipResult{m_faces.size() - 1};
 }
 
