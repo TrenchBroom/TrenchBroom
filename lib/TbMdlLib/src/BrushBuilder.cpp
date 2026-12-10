@@ -991,29 +991,39 @@ Result<Brush> BrushBuilder::createBrush(
 }
 
 Result<Brush> BrushBuilder::createBrush(
-  const Polyhedron3& polyhedron, const std::string& materialName) const
+  const Polyhedron3& polyhedron,
+  const std::string& materialName,
+  const std::vector<const Brush*>& sourceBrushes) const
 {
   if (polyhedron.empty())
   {
     return Error{"Cannot create brush from empty polyhedron"};
   }
 
+  const auto planePoints = [&](const auto* face) {
+    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+    {
+      return *points;
+    }
+
+    const auto* h1 = face->boundary().front();
+    const auto* h2 = h1->next();
+    const auto* h3 = h2->next();
+
+    return BrushFace::Points{
+      h1->origin()->position(),
+      h3->origin()->position(),
+      h2->origin()->position(),
+    };
+  };
+
   return polyhedron.faces() | std::views::transform([&](const auto* face) {
-           const auto& boundary = face->boundary();
-
-           auto bIt = std::begin(boundary);
-           const auto* edge1 = *bIt++;
-           const auto* edge2 = *bIt++;
-           const auto* edge3 = *bIt++;
-
-           const auto& p1 = edge1->origin()->position();
-           const auto& p2 = edge2->origin()->position();
-           const auto& p3 = edge3->origin()->position();
+           const auto points = planePoints(face);
 
            return BrushFace::create(
-             p1,
-             p3,
-             p2,
+             points[0],
+             points[1],
+             points[2],
              materialName,
              m_defaultUvAttributes,
              m_defaultSurfaceAttributes,
