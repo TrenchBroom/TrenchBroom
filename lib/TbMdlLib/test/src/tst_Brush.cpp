@@ -32,6 +32,7 @@
 #include "mdl/TestUtils.h"
 
 #include "kd/ranges/concat_view.h"
+#include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
@@ -1748,6 +1749,32 @@ TEST_CASE("Brush")
 
       const auto newFaceIndex = brush.findFace(normal);
       REQUIRE(newFaceIndex);
+      CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
+    }
+
+    SECTION("Faces whose plane doesn't change keep their points")
+    {
+      // The vertex at (32, 32, 32) moves within the planes of these faces
+      const auto normal = GENERATE(vm::vec3d{0, 1, 0}, vm::vec3d{0, 0, 1});
+
+      CAPTURE(normal);
+
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+      auto brush = builder.createCube(64.0, "material") | kdl::value();
+
+      const auto oldFaceIndex = brush.findFace(normal);
+      REQUIRE(oldFaceIndex);
+      const auto oldPoints = brush.faces()[*oldFaceIndex].points();
+
+      REQUIRE(brush.transformVertices(
+        worldBounds, {{32, 32, 32}}, vm::translation_matrix(vm::vec3d{-16, 0, 0})));
+
+      const auto newFaceIndex = brush.findFace(normal);
+      REQUIRE(newFaceIndex);
+      REQUIRE(kdl::ranges::contains(
+        brush.faces()[*newFaceIndex].vertexPositions(), vm::vec3d{16, 32, 32}));
       CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
     }
   }
