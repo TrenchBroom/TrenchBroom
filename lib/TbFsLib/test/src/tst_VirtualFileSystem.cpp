@@ -38,6 +38,7 @@
 
 #include <optional>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -75,7 +76,7 @@ TEST_CASE("VirtualFileSystem")
     CHECK(vfs.pathInfo("fs2/newFile.txt") == fs::PathInfo::File);
   }
 
-  SECTION("concurrent mount/unmount vs. reads")
+  SECTION("concurrent reload/mount/unmount vs. reads")
   {
     using ThreadFunc = std::function<void()>;
 
@@ -85,6 +86,9 @@ TEST_CASE("VirtualFileSystem")
     // for) - this just exercises the pattern under contention, with a fixed iteration
     // count so it terminates (a lock-ordering bug here would hang or crash rather than
     // fail an assertion).
+    //
+    // The writer also reloads the mounted DiskFileSystem, so that its cache lock is
+    // exercised together with VirtualFileSystem's mount-point lock.
     auto env = TestEnvironment{[](auto& e) {
       e.createDirectory("dir");
       e.createFile("dir/file.txt", "some content");
@@ -99,6 +103,8 @@ TEST_CASE("VirtualFileSystem")
     auto writer = ThreadFunc{[&]() {
       for (auto i = 0; i < numIterations; ++i)
       {
+        std::ignore = vfs.reload();
+
         auto fs = std::make_unique<DiskFileSystem>(env.dir());
         const auto id = vfs.mount("mnt", std::move(fs));
         vfs.unmount(id);
