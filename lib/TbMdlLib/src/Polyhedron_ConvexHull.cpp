@@ -34,7 +34,7 @@
 #include "vm/segment.h"
 
 #include <algorithm>
-#include <unordered_set>
+#include <vector>
 
 namespace tb::mdl
 {
@@ -287,13 +287,14 @@ void Polyhedron::addPointToPolyhedron(
     return;
   }
 
-  auto visitedVertices = std::unordered_set<size_t>{};
+  auto visitedVertices = std::vector<bool>(m_vertices.size(), false);
   for (const auto& edge : edges)
   {
-    if (!visitedVertices.insert(edge.destination).second)
+    if (visitedVertices[edge.destination])
     {
       return;
     }
+    visitedVertices[edge.destination] = true;
 
     if (!vm::plane_normal(
           position, m_vertices[edge.destination], m_vertices[edge.origin]))

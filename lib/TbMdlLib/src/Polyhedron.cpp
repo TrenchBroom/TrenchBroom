@@ -31,6 +31,7 @@
 #include "vm/vec_io.h" // IWYU pragma: keep
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <sstream>
 
@@ -685,16 +686,21 @@ bool Polyhedron::removeVertexIfRedundant(
     return false;
   }
 
-  auto incident = std::vector<size_t>{};
-  for (size_t i = 0; i < m_faces.size() && incident.size() < 3; ++i)
+  auto incident = std::array<size_t, 2>{};
+  auto incidentCount = size_t(0);
+  for (size_t i = 0; i < m_faces.size() && incidentCount < 3; ++i)
   {
     if (kdl::ranges::contains(m_faces[i].vertices, vertexIndex))
     {
-      incident.push_back(i);
+      if (incidentCount < incident.size())
+      {
+        incident[incidentCount] = i;
+      }
+      ++incidentCount;
     }
   }
 
-  if (incident.size() == 2)
+  if (incidentCount == 2)
   {
     const auto face1 = incident[0];
     const auto face2 = incident[1];
