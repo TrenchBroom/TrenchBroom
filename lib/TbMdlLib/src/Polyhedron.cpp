@@ -520,6 +520,11 @@ bool Polyhedron::healEdges(const double minLength)
   };
 
   auto shortEdge = findShortEdge();
+  if (!shortEdge)
+  {
+    return polyhedron();
+  }
+
   while (shortEdge && countFaces() > 3)
   {
     // Keep the vertex with the smaller position so that the result doesn't depend on the
