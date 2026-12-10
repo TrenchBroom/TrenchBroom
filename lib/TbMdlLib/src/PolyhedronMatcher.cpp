@@ -113,13 +113,25 @@ public:
   std::vector<bool> release() && { return std::move(m_related); }
 };
 
-std::vector<std::vector<size_t>> findNeighbours(const Polyhedron& polyhedron)
+/**
+ * The pairs of vertices of the given polyhedron that are connected by an edge, where the
+ * first vertex satisfies the given predicate.
+ */
+template <typename P>
+std::vector<std::pair<size_t, size_t>> findNeighbours(
+  const Polyhedron& polyhedron, const P& predicate)
 {
-  auto result = std::vector<std::vector<size_t>>(polyhedron.vertexCount());
+  auto result = std::vector<std::pair<size_t, size_t>>{};
   for (const auto& edge : polyhedron.edges())
   {
-    result[edge.firstVertex].push_back(edge.secondVertex);
-    result[edge.secondVertex].push_back(edge.firstVertex);
+    if (predicate(edge.firstVertex))
+    {
+      result.emplace_back(edge.firstVertex, edge.secondVertex);
+    }
+    if (predicate(edge.secondVertex))
+    {
+      result.emplace_back(edge.secondVertex, edge.firstVertex);
+    }
   }
   return result;
 }
@@ -131,31 +143,20 @@ std::vector<std::vector<size_t>> findNeighbours(const Polyhedron& polyhedron)
 VertexRelation addedVertexRelation(
   const Polyhedron& right, const VertexRelation& initialRelation)
 {
-  auto addedVertices = std::vector<size_t>{};
-  for (size_t i = 0; i < right.vertexCount(); ++i)
-  {
-    if (!initialRelation.hasLeft(i))
-    {
-      addedVertices.push_back(i);
-    }
-  }
-
-  const auto neighbours = findNeighbours(right);
+  const auto neighbours = findNeighbours(
+    right, [&](const auto rightVertex) { return !initialRelation.hasLeft(rightVertex); });
 
   auto result = initialRelation;
   for (auto changed = true; changed;)
   {
     changed = false;
-    for (const auto addedVertex : addedVertices)
+    for (const auto& [addedVertex, neighbour] : neighbours)
     {
-      for (const auto neighbour : neighbours[addedVertex])
+      for (size_t leftVertex = 0; leftVertex < result.leftCount(); ++leftVertex)
       {
-        for (size_t leftVertex = 0; leftVertex < result.leftCount(); ++leftVertex)
+        if (result.contains(leftVertex, neighbour))
         {
-          if (result.contains(leftVertex, neighbour))
-          {
-            changed |= result.insert(leftVertex, addedVertex);
-          }
+          changed |= result.insert(leftVertex, addedVertex);
         }
       }
     }
@@ -171,31 +172,20 @@ VertexRelation addedVertexRelation(
 VertexRelation removedVertexRelation(
   const Polyhedron& left, const VertexRelation& initialRelation)
 {
-  auto removedVertices = std::vector<size_t>{};
-  for (size_t i = 0; i < left.vertexCount(); ++i)
-  {
-    if (!initialRelation.hasRight(i))
-    {
-      removedVertices.push_back(i);
-    }
-  }
-
-  const auto neighbours = findNeighbours(left);
+  const auto neighbours = findNeighbours(
+    left, [&](const auto leftVertex) { return !initialRelation.hasRight(leftVertex); });
 
   auto result = initialRelation;
   for (auto changed = true; changed;)
   {
     changed = false;
-    for (const auto removedVertex : removedVertices)
+    for (const auto& [removedVertex, neighbour] : neighbours)
     {
-      for (const auto neighbour : neighbours[removedVertex])
+      for (size_t rightVertex = 0; rightVertex < result.rightCount(); ++rightVertex)
       {
-        for (size_t rightVertex = 0; rightVertex < result.rightCount(); ++rightVertex)
+        if (result.contains(neighbour, rightVertex))
         {
-          if (result.contains(neighbour, rightVertex))
-          {
-            changed |= result.insert(removedVertex, rightVertex);
-          }
+          changed |= result.insert(removedVertex, rightVertex);
         }
       }
     }
