@@ -2582,6 +2582,51 @@ TEST_CASE("Brush")
         == minuendMaterial);
     }
 
+    SECTION("Fragment faces keep the points of the faces whose planes they lie on")
+    {
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+      const auto minuend =
+        builder.createCuboid(vm::bbox3d{{-32, -16, -32}, {32, 16, 32}}, "minuend")
+        | kdl::value();
+      const auto subtrahend =
+        builder.createCuboid(vm::bbox3d{{-16, -32, -64}, {16, 32, 0}}, "subtrahend")
+        | kdl::value();
+
+      const auto fragments =
+        minuend.subtract(MapFormat::Standard, worldBounds, "default", subtrahend)
+        | kdl::fold | kdl::value();
+      REQUIRE(fragments.size() == 3u);
+
+      for (const auto& fragment : fragments)
+      {
+        for (const auto& face : fragment.faces())
+        {
+          CAPTURE(face.boundary());
+
+          if (const auto minuendFaceIndex = minuend.findFace(face.boundary()))
+          {
+            CHECK(face.points() == minuend.face(*minuendFaceIndex).points());
+          }
+          else if (const auto subtrahendFaceIndex = subtrahend.findFace(face.boundary()))
+          {
+            CHECK(face.points() == subtrahend.face(*subtrahendFaceIndex).points());
+          }
+          else if (
+            const auto invertedFaceIndex = subtrahend.findFace(face.boundary().flip()))
+          {
+            const auto& points = subtrahend.face(*invertedFaceIndex).points();
+            CHECK(face.points() == BrushFace::Points{points[0], points[2], points[1]});
+          }
+          else
+          {
+            FAIL("Fragment face doesn't lie on a plane of the minuend or subtrahend");
+          }
+        }
+      }
+    }
+
     SECTION("Subtract disjoint brushes")
     {
       const auto worldBounds = vm::bbox3d{4096.0};

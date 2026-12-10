@@ -1276,19 +1276,33 @@ Result<Brush> Brush::createBrush(
   const BrushGeometry& geometry,
   const std::vector<const Brush*>& subtrahends) const
 {
-  return geometry.faces() | std::views::transform([&](const auto* face) {
-           const auto* h1 = face->boundary().front();
-           const auto* h0 = h1->next();
-           const auto* h2 = h0->next();
+  const auto sourceBrushes = kdl::views::concat(std::views::single(this), subtrahends)
+                             | kdl::ranges::to<std::vector>();
 
-           const auto& p0 = h0->origin()->position();
-           const auto& p1 = h1->origin()->position();
-           const auto& p2 = h2->origin()->position();
+  const auto planePoints = [&](const auto* face) {
+    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+    {
+      return *points;
+    }
+
+    const auto* h1 = face->boundary().front();
+    const auto* h0 = h1->next();
+    const auto* h2 = h0->next();
+
+    return BrushFace::Points{
+      h0->origin()->position(),
+      h1->origin()->position(),
+      h2->origin()->position(),
+    };
+  };
+
+  return geometry.faces() | std::views::transform([&](const auto* face) {
+           const auto points = planePoints(face);
 
            return BrushFace::create(
-             p0,
-             p1,
-             p2,
+             points[0],
+             points[1],
+             points[2],
              defaultMaterialName,
              UvAttributes{},
              SurfaceAttributes{},
