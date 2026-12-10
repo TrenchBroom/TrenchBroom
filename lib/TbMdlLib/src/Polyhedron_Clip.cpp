@@ -49,6 +49,38 @@ bool operator<(const HalfEdge& lhs, const HalfEdge& rhs)
   return std::tie(lhs.origin, lhs.destination) < std::tie(rhs.origin, rhs.destination);
 }
 
+struct Crossing
+{
+  size_t firstVertex;
+  size_t secondVertex;
+  size_t vertex;
+};
+
+struct ClipBuffers
+{
+  std::vector<vm::plane_status> statuses;
+  std::vector<Crossing> crossings;
+  std::vector<vm::vec3d> crossingPositions;
+  std::vector<size_t> clippedVertices;
+  std::vector<std::optional<std::pair<size_t, size_t>>> clippedRanges;
+  std::vector<HalfEdge> halfEdgesOnPlane;
+  std::vector<HalfEdge> openHalfEdges;
+};
+
+// Clipping is frequent, so it reuses its buffers instead of allocating them every time.
+ClipBuffers& clearedClipBuffers()
+{
+  thread_local auto buffers = ClipBuffers{};
+  buffers.statuses.clear();
+  buffers.crossings.clear();
+  buffers.crossingPositions.clear();
+  buffers.clippedVertices.clear();
+  buffers.clippedRanges.clear();
+  buffers.halfEdgesOnPlane.clear();
+  buffers.openHalfEdges.clear();
+  return buffers;
+}
+
 } // namespace
 
 /*
@@ -68,8 +100,8 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
 {
   contract_pre(polyhedron());
 
-  auto statuses = std::vector<vm::plane_status>{};
-  statuses.reserve(m_vertices.size());
+  auto& buffers = clearedClipBuffers();
+  auto& statuses = buffers.statuses;
 
   auto anyAbove = false;
   auto anyBelow = false;
@@ -105,17 +137,17 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
            || statuses[vertexIndex] == vm::plane_status::inside;
   };
 
-  // The points where the plane crosses an edge, keyed by the edge's vertices.
-  auto crossings = std::vector<std::tuple<size_t, size_t, size_t>>{};
-  auto crossingPositions = std::vector<vm::vec3d>{};
+  // The points where the plane crosses an edge.
+  auto& crossings = buffers.crossings;
+  auto& crossingPositions = buffers.crossingPositions;
 
   const auto findOrAddCrossing = [&](const auto vertex1, const auto vertex2) {
     const auto [first, second] = std::minmax(vertex1, vertex2);
-    for (const auto& [crossingFirst, crossingSecond, crossingVertex] : crossings)
+    for (const auto& crossing : crossings)
     {
-      if (crossingFirst == first && crossingSecond == second)
+      if (crossing.firstVertex == first && crossing.secondVertex == second)
       {
-        return crossingVertex;
+        return crossing.vertex;
       }
     }
 
@@ -133,14 +165,13 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
 
     const auto crossingVertex = oldVertexCount + crossingPositions.size();
     crossingPositions.push_back(start + dot * (end - start));
-    crossings.emplace_back(first, second, crossingVertex);
+    crossings.push_back(Crossing{first, second, crossingVertex});
     return crossingVertex;
   };
 
   // The new boundaries of the remaining faces, stored one after another.
-  auto clippedVertices = std::vector<size_t>{};
-  auto clippedRanges = std::vector<std::optional<std::pair<size_t, size_t>>>{};
-  clippedRanges.reserve(m_faces.size());
+  auto& clippedVertices = buffers.clippedVertices;
+  auto& clippedRanges = buffers.clippedRanges;
 
   for (const auto& face : m_faces)
   {
@@ -185,7 +216,7 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
   }
 
   // Find the half edges on the plane that have no opposite half edge.
-  auto halfEdgesOnPlane = std::vector<HalfEdge>{};
+  auto& halfEdgesOnPlane = buffers.halfEdgesOnPlane;
   for (size_t f = 0; f < clippedRanges.size(); ++f)
   {
     if (const auto& range = clippedRanges[f])
@@ -204,7 +235,7 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
   }
   std::sort(halfEdgesOnPlane.begin(), halfEdgesOnPlane.end());
 
-  auto openHalfEdges = std::vector<HalfEdge>{};
+  auto& openHalfEdges = buffers.openHalfEdges;
   for (const auto& halfEdge : halfEdgesOnPlane)
   {
     if (!std::binary_search(
