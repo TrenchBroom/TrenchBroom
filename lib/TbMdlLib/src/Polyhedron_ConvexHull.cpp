@@ -445,12 +445,20 @@ bool Polyhedron::mergeCoplanarIncidentFaces(const Cone& cone, const double plane
   auto merges = FaceMerges{};
 
   // Returns the face that contains the twin of the half edge that leaves the top in the
-  // given face.
+  // given face. Usually, that is one of the cone's faces.
   const auto nextIncidentFace = [&](const auto faceIndex) -> std::optional<size_t> {
     const auto& vertices = m_faces[faceIndex].vertices;
     if (const auto i = findVertex(vertices, top))
     {
-      return findFaceWithHalfEdge(vertices[vm::succ(*i, vertices.size())], top);
+      const auto origin = vertices[vm::succ(*i, vertices.size())];
+      for (auto j = cone.firstFace; j < m_faces.size(); ++j)
+      {
+        if (findHalfEdge(m_faces[j].vertices, origin, top))
+        {
+          return j;
+        }
+      }
+      return findFaceWithHalfEdge(origin, top);
     }
     return std::nullopt;
   };
