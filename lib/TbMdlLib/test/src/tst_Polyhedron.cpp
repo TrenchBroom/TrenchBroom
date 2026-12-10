@@ -24,6 +24,7 @@
 
 #include "vm/approx.h"
 #include "vm/ray.h"
+#include "vm/scalar.h"
 #include "vm/vec.h"
 #include "vm/vec_io.h"
 
@@ -62,6 +63,19 @@ bool hasFaces(
   return p.faceCount() == faceInfos.size()
          && std::ranges::all_of(
            faceInfos, [&](const auto& faceInfo) { return p.hasFace(faceInfo, epsilon); });
+}
+
+bool containsHalfEdge(
+  const std::vector<size_t>& vertices, const size_t origin, const size_t destination)
+{
+  for (size_t i = 0; i < vertices.size(); ++i)
+  {
+    if (vertices[i] == origin && vertices[vm::succ(i, vertices.size())] == destination)
+    {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool mutuallyIntersects(const Polyhedron& lhs, const Polyhedron& rhs)
@@ -898,6 +912,25 @@ TEST_CASE("Polyhedron")
           vm::vec3d{22416.0, 18336.0, 16.0},
         },
         0.0));
+    }
+
+    SECTION("With a bounding box")
+    {
+      const auto bounds = vm::bbox3d{{-8, -16, -32}, {8, 16, 32}};
+      const auto p = Polyhedron{bounds};
+
+      CHECK(p == Polyhedron{bounds.vertices() | kdl::ranges::to<std::vector>()});
+      CHECK(p.bounds() == bounds);
+
+      for (const auto& edge : p.edges())
+      {
+        REQUIRE(edge.firstFace);
+        REQUIRE(edge.secondFace);
+        CHECK(containsHalfEdge(
+          p.face(*edge.firstFace).vertices, edge.firstVertex, edge.secondVertex));
+        CHECK(containsHalfEdge(
+          p.face(*edge.secondFace).vertices, edge.secondVertex, edge.firstVertex));
+      }
     }
   }
 

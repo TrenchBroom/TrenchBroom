@@ -132,7 +132,20 @@ Polyhedron::Polyhedron(const vm::bbox3d& bounds)
     Face{{4, 6, 7, 5}, vm::plane3d{max, {1, 0, 0}}},
   };
 
-  rebuildEdges();
+  m_edges = {
+    Edge{0, 1, 1, 0},
+    Edge{0, 2, 2, 1},
+    Edge{0, 4, 0, 2},
+    Edge{1, 3, 1, 3},
+    Edge{1, 5, 3, 0},
+    Edge{2, 3, 4, 1},
+    Edge{2, 6, 2, 4},
+    Edge{3, 7, 4, 3},
+    Edge{4, 5, 0, 5},
+    Edge{4, 6, 5, 2},
+    Edge{5, 7, 3, 5},
+    Edge{6, 7, 5, 4},
+  };
 }
 
 Polyhedron::Polyhedron(std::vector<vm::vec3d> positions)
