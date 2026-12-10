@@ -100,6 +100,22 @@ const BrushFace* findBestMatchingFace(
   });
 }
 
+/**
+ * Returns whether a vertex edit left a face on its old plane: the face still points the
+ * same way, and each of its new vertices lies on the old plane or is one of its old
+ * vertices.
+ */
+bool isPlaneUnchanged(
+  const BrushFaceGeometry& oldGeometry, const BrushFaceGeometry& newGeometry)
+{
+  const auto& oldPlane = oldGeometry.plane();
+  return vm::dot(newGeometry.plane().normal, oldPlane.normal) > 0.0
+         && std::ranges::all_of(newGeometry.vertexPositions(), [&](const auto& position) {
+              return oldPlane.point_status(position) == vm::plane_status::inside
+                     || oldGeometry.hasVertexPosition(position);
+            });
+}
+
 BrushGeometry removeVerticesFromGeometry(
   const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertexPositions)
 {
@@ -1130,15 +1146,13 @@ Result<void> Brush::updateFacesFromGeometry(
 
       rightFace.setGeometry(right);
 
-      // The face's vertices are unchanged, so keep its plane points. Recomputing them
-      // from the vertices would rewrite them and could shift the plane by floating point
-      // error. UV lock has nothing to do for an unchanged face either.
-      if (left->hasVertexPositions(right->vertexPositions()))
-      {
-        return;
-      }
+      // If the face's plane is unchanged, keep its plane points. UV lock still applies
+      // because vertices may have moved within the plane.
+      auto pointsUpdated = isPlaneUnchanged(*left, *right)
+                             ? Result<void>{kdl::void_success}
+                             : rightFace.updatePointsFromVertices();
 
-      rightFace.updatePointsFromVertices() | kdl::transform([&]() {
+      std::move(pointsUpdated) | kdl::transform([&]() {
         if (uvLock)
         {
           applyUvLock(matcher, leftFace, rightFace);
@@ -1146,7 +1160,7 @@ Result<void> Brush::updateFacesFromGeometry(
       }) | kdl::transform_error([&](auto e) {
         if (!error)
         {
-          error = e;
+          error = std::move(e);
         }
       });
     }
