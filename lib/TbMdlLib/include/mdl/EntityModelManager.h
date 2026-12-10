@@ -22,13 +22,11 @@
 #include "gl/ResourceId.h"
 #include "mdl/EntityModel.h"
 #include "mdl/ModelSpecification.h"
-#include "mdl/Palette.h"
 
 #include "kd/path_hash.h"
 
 #include <filesystem>
 #include <memory>
-#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -36,11 +34,6 @@
 namespace tb
 {
 class Logger;
-
-namespace fs
-{
-class FileSystem;
-}
 
 namespace gl
 {
@@ -51,28 +44,19 @@ class VboManager;
 
 namespace mdl
 {
+class AssetSources;
 class EntityModelFrame;
 class EntityNode;
-class Quake3Shader;
 
 enum class Orientation;
-
-struct GameInfo;
 
 class EntityModelManager
 {
 private:
-  const GameInfo& m_gameInfo;
-  const fs::FileSystem& m_gameFileSystem;
-
   CreateEntityModelDataResource m_createResource;
   Logger& m_logger;
 
-  // The Quake 3 shaders to use when loading models
-  const std::vector<Quake3Shader>& m_shaders;
-
-  // The palette to use when loading models
-  const std::optional<Palette>& m_palette;
+  std::shared_ptr<const AssetSources> m_assetSources;
 
   mutable std::unordered_map<std::filesystem::path, EntityModel, kdl::path_hash> m_models;
   mutable std::unordered_map<ModelSpecification, std::unique_ptr<gl::MaterialRenderer>>
@@ -82,16 +66,16 @@ private:
   mutable std::vector<gl::MaterialRenderer*> m_unpreparedRenderers;
 
 public:
-  EntityModelManager(
-    const GameInfo& gameInfo,
-    const fs::FileSystem& gameFilesystem,
-    const std::vector<Quake3Shader>& shaders,
-    const std::optional<Palette>& palette,
-    CreateEntityModelDataResource createResource,
-    Logger& logger);
+  EntityModelManager(CreateEntityModelDataResource createResource, Logger& logger);
   ~EntityModelManager();
 
   void clear();
+
+  /**
+   * Sets the sources to load models from and removes all models that were loaded from
+   * other sources. Must be called before requesting any models.
+   */
+  void reload(std::shared_ptr<const AssetSources> assetSources);
 
   gl::MaterialRenderer* renderer(const ModelSpecification& spec) const;
 

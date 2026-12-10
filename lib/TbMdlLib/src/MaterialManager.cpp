@@ -22,9 +22,11 @@
 #include "base/Logger.h"
 #include "gl/Material.h"
 #include "gl/MaterialCollection.h"
+#include "mdl/AssetSources.h"
 #include "mdl/LoadMaterialCollections.h"
 
 #include "kd/const_overload.h"
+#include "kd/contracts.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/string_format.h"
@@ -45,16 +47,13 @@ MaterialManager::MaterialManager(gl::CreateTextureResource createResource, Logge
 
 MaterialManager::~MaterialManager() = default;
 
-void MaterialManager::reload(
-  const fs::FileSystem& fs,
-  const MaterialConfig& materialConfig,
-  const std::vector<Quake3Shader>& shaders,
-  const std::optional<Palette>& palette)
+void MaterialManager::reload(std::shared_ptr<const GameAssetSources> assetSources)
 {
+  contract_pre(assetSources != nullptr);
+
   clear();
 
-  loadMaterialCollections(
-    fs, materialConfig, m_createResource, shaders, palette, m_logger)
+  loadMaterialCollections(*assetSources, m_createResource, m_logger)
     | kdl::transform([&](auto materialCollections) {
         setMaterialCollections(std::move(materialCollections));
       })

@@ -26,10 +26,10 @@
 #include "gl/CreateResource.h"
 #include "gl/Material.h"
 #include "gl/Texture.h"
+#include "mdl/AssetSources.h"
 #include "mdl/EntityModel.h"
 #include "mdl/EntityModelManager.h"
 #include "mdl/GameConfig.h"
-#include "mdl/GameInfo.h"
 #include "mdl/ModelSpecification.h"
 #include "mdl/Palette.h"
 #include "mdl/Quake3Shader.h"
@@ -47,45 +47,19 @@
 
 namespace tb::mdl
 {
-namespace
-{
-
-GameInfo makeTestGameInfo()
-{
-  return makeGameInfo(GameConfig{
-    .name = "Test",
-    .path = {},
-    .icon = {},
-    .fileFormats = {},
-    .fileSystemConfig = {},
-    .materialConfig = MaterialConfig{"", {}, "palette.lmp", {}, "", {}},
-    .entityConfig = {},
-    .faceAttribsConfig = {},
-    .smartTags = {},
-    .softMapBounds = {},
-    .compilationTools = {},
-  });
-}
-
-} // namespace
 
 TEST_CASE("EntityModelManager")
 {
   auto logger = TestLogger{};
   auto fileSystem = fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMdlModel"};
-  const auto gameInfo = makeTestGameInfo();
-  const auto palette =
-    std::optional{loadPalette(fileSystem, "palette.lmp") | kdl::value()};
-  const auto noPalette = std::optional<Palette>{};
-  const auto noShaders = std::vector<Quake3Shader>{};
+  const auto materialConfig = MaterialConfig{"", {}, "palette.lmp", {}, "", {}};
+  const auto palette = loadPalette(fileSystem, "palette.lmp") | kdl::value();
 
   auto manager = EntityModelManager{
-    gameInfo,
-    fileSystem,
-    noShaders,
-    palette,
     [](auto resourceLoader) { return gl::createResourceSync(std::move(resourceLoader)); },
     logger};
+  manager.reload(
+    std::make_shared<const GameAssetSources>(fileSystem, materialConfig, palette));
 
   SECTION("model")
   {
@@ -123,13 +97,10 @@ TEST_CASE("EntityModelManager")
 
     SECTION("loads a model that requires the palette if the palette is missing")
     {
-      auto managerWithoutPalette = EntityModelManager{
-        gameInfo,
-        fileSystem,
-        noShaders,
-        noPalette,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+      auto managerWithoutPalette =
+        EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+      managerWithoutPalette.reload(
+        std::make_shared<const GameAssetSources>(fileSystem, materialConfig));
 
       const auto* model = managerWithoutPalette.model("armor.mdl");
       REQUIRE(model != nullptr);
@@ -197,14 +168,11 @@ TEST_CASE("EntityModelManager")
       quake2FileSystem.mount("", std::make_unique<fs::DiskFileSystem>(env.dir()));
 
       const auto quake2Palette =
-        std::optional{loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value()};
-      auto quake2Manager = EntityModelManager{
-        gameInfo,
-        quake2FileSystem,
-        noShaders,
-        quake2Palette,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+        loadPalette(quake2FileSystem, "colormap.pcx") | kdl::value();
+      auto quake2Manager =
+        EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+      quake2Manager.reload(std::make_shared<const GameAssetSources>(
+        quake2FileSystem, materialConfig, quake2Palette));
 
       const auto* model = quake2Manager.model("wal_material.ase");
       REQUIRE(model != nullptr);
@@ -221,8 +189,8 @@ TEST_CASE("EntityModelManager")
       const auto quake3FileSystem =
         fs::DiskFileSystem{getFixtureRoot() / "test/mdl/LoadMd3Model/bfg"};
 
-      auto quake3GameInfo = makeTestGameInfo();
-      quake3GameInfo.gameConfig.materialConfig.extensions = {".tga", ".jpg"};
+      auto quake3MaterialConfig = materialConfig;
+      quake3MaterialConfig.extensions = {".tga", ".jpg"};
 
       auto shader = Quake3Shader{};
       shader.shaderPath = "models/weapons2/bfg/LDAbfg";
@@ -237,13 +205,10 @@ TEST_CASE("EntityModelManager")
 
       CAPTURE(shaders);
 
-      auto quake3Manager = EntityModelManager{
-        quake3GameInfo,
-        quake3FileSystem,
-        shaders,
-        noPalette,
-        gl::createResourceSync<EntityModelData>,
-        logger};
+      auto quake3Manager =
+        EntityModelManager{gl::createResourceSync<EntityModelData>, logger};
+      quake3Manager.reload(std::make_shared<const GameAssetSources>(
+        quake3FileSystem, quake3MaterialConfig, std::nullopt, shaders));
 
       const auto* model = quake3Manager.model("models/weapons2/bfg/bfg.md3");
       REQUIRE(model != nullptr);
@@ -321,6 +286,26 @@ TEST_CASE("EntityModelManager")
 
       // second call takes the cached-mismatch path instead of trying to build again
       CHECK(manager.renderer(badSpec) == nullptr);
+    }
+  }
+
+  SECTION("reload")
+  {
+    SECTION("models are loaded from the new sources")
+    {
+      manager.reload(
+        std::make_shared<const GameAssetSources>(fileSystem, materialConfig));
+
+      const auto* model = manager.model("armor.mdl");
+      REQUIRE(model != nullptr);
+      REQUIRE(model->data() != nullptr);
+
+      // without the palette, armor.mdl's 128x128 skins are replaced by the 32x32 default
+      // texture
+      const auto* skin = model->data()->surfaces().front().skin(0u);
+      REQUIRE(skin != nullptr);
+      REQUIRE(skin->texture() != nullptr);
+      CHECK(skin->texture()->width() == 32u);
     }
   }
 

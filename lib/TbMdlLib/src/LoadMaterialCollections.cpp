@@ -28,10 +28,10 @@
 #include "gl/Resource.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetSources.h"
 #include "mdl/GameConfig.h"
 #include "mdl/LoadImageTexture.h"
 #include "mdl/LoadMipTexture.h"
-#include "mdl/LoadShaders.h"
 #include "mdl/LoadTexture.h"
 #include "mdl/MaterialUtils.h"
 #include "mdl/Palette.h"
@@ -374,19 +374,23 @@ std::vector<gl::MaterialCollection> groupMaterialsIntoCollections(
 
 
 Result<gl::Material> loadMaterial(
-  const fs::FileSystem& fs,
-  const MaterialConfig& materialConfig,
+  const AssetSources& assetSources,
   const std::filesystem::path& materialPath,
   const gl::CreateTextureResource& createResource,
-  const std::vector<Quake3Shader>& shaders,
-  const std::optional<Palette>& palette,
   Logger& logger)
 {
-  const auto* shader = findShader(shaders, materialPath);
+  const auto& fs = assetSources.fileSystem();
+  const auto& materialConfig = assetSources.materialConfig();
+  const auto* shader = assetSources.findShader(materialPath);
 
   return (shader ? loadShaderMaterial(*shader, fs, materialConfig, createResource)
                  : loadTextureMaterial(
-                     materialPath, fs, materialConfig, createResource, palette, logger))
+                     materialPath,
+                     fs,
+                     materialConfig,
+                     createResource,
+                     assetSources.palette(),
+                     logger))
          | kdl::transform([&](auto material) {
              fs.makeAbsolute(materialPath)
                | kdl::transform([&](auto absPath) { material.setAbsolutePath(absPath); })
@@ -399,30 +403,27 @@ Result<gl::Material> loadMaterial(
 }
 
 Result<std::vector<gl::MaterialCollection>> loadMaterialCollections(
-  const fs::FileSystem& fs,
-  const MaterialConfig& materialConfig,
+  const GameAssetSources& assetSources,
   const gl::CreateTextureResource& createResource,
-  const std::vector<Quake3Shader>& shaders,
-  const std::optional<Palette>& palette,
   Logger& logger)
 {
-  const auto materialShaders =
-    shaders | std::views::filter([&](const auto& shader) {
+  const auto& fs = assetSources.fileSystem();
+  const auto& materialConfig = assetSources.materialConfig();
+
+  auto materialShaders =
+    assetSources.shaders() | std::views::filter([&](const auto& shader) {
       return kdl::path_has_prefix(shader.shaderPath, materialConfig.root);
     })
     | kdl::ranges::to<std::vector>();
 
-  return findAllMaterialPaths(fs, materialConfig, materialShaders)
+  const auto materialAssetSources = GameAssetSources{
+    fs, materialConfig, assetSources.palette(), std::move(materialShaders)};
+
+  return findAllMaterialPaths(fs, materialConfig, materialAssetSources.shaders())
          | kdl::and_then([&](const auto& materialPaths) {
              return materialPaths | std::views::transform([&](const auto& materialPath) {
                       return loadMaterial(
-                        fs,
-                        materialConfig,
-                        materialPath,
-                        createResource,
-                        materialShaders,
-                        palette,
-                        logger);
+                        materialAssetSources, materialPath, createResource, logger);
                     })
                     | kdl::fold;
            })
