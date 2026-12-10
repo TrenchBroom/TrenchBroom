@@ -862,6 +862,27 @@ TEST_CASE("BrushBuilder")
     {
       CHECK(builder.createBrush(Polyhedron3{}, "someName").is_error());
     }
+
+    SECTION("takes the plane points of faces of source brushes on the same plane")
+    {
+      const auto source =
+        builder.createCuboid(vm::bbox3d{{-64, -32, -16}, {64, 32, 16}}, "someName")
+        | kdl::value();
+      const auto polyhedron = Polyhedron3{source.vertexPositions()};
+
+      const auto brush =
+        builder.createBrush(polyhedron, "someName", {&source}) | kdl::value();
+      REQUIRE(brush.faceCount() == source.faceCount());
+
+      for (const auto& face : brush.faces())
+      {
+        CAPTURE(face.boundary());
+
+        const auto sourceFaceIndex = source.findFace(face.boundary());
+        REQUIRE(sourceFaceIndex);
+        CHECK(face.points() == source.face(*sourceFaceIndex).points());
+      }
+    }
   }
 }
 
