@@ -20,11 +20,14 @@
 #pragma once
 
 #include "base/Result.h"
+#include "fs/FileSystem.h"
 #include "fs/VirtualFileSystem.h"
 
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace tb
@@ -41,8 +44,11 @@ namespace mdl
 struct EnvironmentConfig;
 struct GameConfig;
 
-class GameFileSystem : public fs::VirtualFileSystem
+class GameFileSystem : public fs::FileSystem
 {
+private:
+  fs::VirtualFileSystem m_virtualFs;
+
 public:
   void initialize(
     const EnvironmentConfig& environmentConfig,
@@ -53,7 +59,24 @@ public:
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
 
+  Result<std::filesystem::path> makeAbsolute(
+    const std::filesystem::path& path) const override;
+
+  Result<void> reload() override;
+
+  fs::PathInfo pathInfo(const std::filesystem::path& path) const override;
+  const fs::FileSystemMetadata* metadata(
+    const std::filesystem::path& path, const std::string& key) const override;
+  std::optional<fs::FileStamp> fileStamp(
+    const std::filesystem::path& path) const override;
+
 private:
+  Result<std::vector<std::filesystem::path>> doFind(
+    const std::filesystem::path& path,
+    const fs::TraversalMode& traversalMode) const override;
+  Result<std::shared_ptr<fs::File>> doOpenFile(
+    const std::filesystem::path& path) const override;
+
   void addDefaultAssetPaths(
     const EnvironmentConfig& environmentConfig, const GameConfig& config, Logger& logger);
   void addGameFileSystems(

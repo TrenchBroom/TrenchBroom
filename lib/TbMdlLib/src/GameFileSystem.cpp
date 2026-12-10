@@ -86,7 +86,7 @@ void GameFileSystem::initialize(
   const std::vector<std::filesystem::path>& wadPaths,
   Logger& logger)
 {
-  unmountAll();
+  m_virtualFs.unmountAll();
 
   addDefaultAssetPaths(environmentConfig, gameConfig, logger);
 
@@ -96,6 +96,46 @@ void GameFileSystem::initialize(
   }
 
   mountWads(gameConfig.materialConfig.root, wadSearchPaths, wadPaths, logger);
+}
+
+Result<std::filesystem::path> GameFileSystem::makeAbsolute(
+  const std::filesystem::path& path) const
+{
+  return m_virtualFs.makeAbsolute(path);
+}
+
+Result<void> GameFileSystem::reload()
+{
+  return m_virtualFs.reload();
+}
+
+fs::PathInfo GameFileSystem::pathInfo(const std::filesystem::path& path) const
+{
+  return m_virtualFs.pathInfo(path);
+}
+
+const fs::FileSystemMetadata* GameFileSystem::metadata(
+  const std::filesystem::path& path, const std::string& key) const
+{
+  return m_virtualFs.metadata(path, key);
+}
+
+std::optional<fs::FileStamp> GameFileSystem::fileStamp(
+  const std::filesystem::path& path) const
+{
+  return m_virtualFs.fileStamp(path);
+}
+
+Result<std::vector<std::filesystem::path>> GameFileSystem::doFind(
+  const std::filesystem::path& path, const fs::TraversalMode& traversalMode) const
+{
+  return m_virtualFs.find(path, traversalMode);
+}
+
+Result<std::shared_ptr<fs::File>> GameFileSystem::doOpenFile(
+  const std::filesystem::path& path) const
+{
+  return m_virtualFs.openFile(path);
 }
 
 void GameFileSystem::addDefaultAssetPaths(
@@ -150,7 +190,7 @@ void GameFileSystem::addSearchPath(
 void GameFileSystem::addFileSystemPath(const std::filesystem::path& path, Logger& logger)
 {
   logger.info() << "Adding file system path " << path;
-  mount("", std::make_unique<fs::DiskFileSystem>(path));
+  m_virtualFs.mount("", std::make_unique<fs::DiskFileSystem>(path));
 }
 
 void GameFileSystem::addFileSystemPackages(
@@ -218,7 +258,7 @@ Result<void> GameFileSystem::mountImage(
 {
   return openImage(imagePath) | kdl::transform([&](auto image) {
            image->setMetadata(fs::makeImageFileSystemMetadata(imagePath));
-           mount(mountPath, std::move(image));
+           m_virtualFs.mount(mountPath, std::move(image));
          });
 }
 
