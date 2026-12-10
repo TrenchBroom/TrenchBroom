@@ -1060,10 +1060,12 @@ TEST_CASE("ImageFileSystemBase")
     auto pakFs = openFS<DkPakFileSystem>(path);
     const auto& fs = static_cast<const FileSystem&>(*pakFs);
 
+    CHECK(pakFs->fileStamp() == std::nullopt);
     CHECK(fs.fileStamp("amnet.cfg") == std::nullopt);
 
     pakFs->setFileStamp(stamp);
 
+    CHECK(pakFs->fileStamp() == stamp);
     CHECK(fs.fileStamp("amnet.cfg") == stamp);
     CHECK(fs.fileStamp("AMNET.cfg") == stamp);
     CHECK(fs.fileStamp("textures/e1u1/box1_3.wal") == stamp);

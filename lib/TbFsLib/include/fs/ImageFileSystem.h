@@ -81,6 +81,11 @@ public:
   void setMetadata(std::unordered_map<std::string, FileSystemMetadata> metadata);
 
   /**
+   * Returns the stamp of the image file, or nullopt if it wasn't set.
+   */
+  const std::optional<FileStamp>& fileStamp() const;
+
+  /**
    * Sets the stamp of the image file. The files contained in it have the same stamp.
    */
   void setFileStamp(FileStamp fileStamp);
