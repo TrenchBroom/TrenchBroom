@@ -65,6 +65,7 @@ struct ClipBuffers
   std::vector<std::optional<std::pair<size_t, size_t>>> clippedRanges;
   std::vector<HalfEdge> halfEdgesOnPlane;
   std::vector<HalfEdge> openHalfEdges;
+  std::vector<size_t> incidentFaceCounts;
 };
 
 // Clipping is frequent, so it reuses its buffers instead of allocating them every time.
@@ -310,22 +311,38 @@ Polyhedron::ClipResult Polyhedron::clip(const vm::plane3d& plane)
   const auto newFace = m_faces.size();
   m_faces.push_back(Face{std::move(newFaceVertices), plane});
 
-  // Remove the redundant vertices of the new face.
-  auto merges = FaceMerges{};
-  for (auto found = true; found;)
+  // Remove the redundant vertices of the new face. Usually there are none, which a single
+  // pass over the faces can tell.
+  auto& incidentFaceCounts = buffers.incidentFaceCounts;
+  incidentFaceCounts.assign(m_vertices.size(), 0);
+  for (const auto& face : m_faces)
   {
-    found = false;
-    for (const auto vertexIndex : m_faces[newFace].vertices)
+    for (const auto vertexIndex : face.vertices)
     {
-      if (countIncidentFaces(vertexIndex) == 2)
+      ++incidentFaceCounts[vertexIndex];
+    }
+  }
+
+  if (std::ranges::any_of(m_faces[newFace].vertices, [&](const auto vertexIndex) {
+        return incidentFaceCounts[vertexIndex] == 2;
+      }))
+  {
+    auto merges = FaceMerges{};
+    for (auto found = true; found;)
+    {
+      found = false;
+      for (const auto vertexIndex : m_faces[newFace].vertices)
       {
-        if (!removeVertexIfRedundant(vertexIndex, newFace, merges))
+        if (countIncidentFaces(vertexIndex) == 2)
         {
-          finishEditing();
-          return ClipResult{ClipResult::FailureReason::Empty};
+          if (!removeVertexIfRedundant(vertexIndex, newFace, merges))
+          {
+            finishEditing();
+            return ClipResult{ClipResult::FailureReason::Empty};
+          }
+          found = true;
+          break;
         }
-        found = true;
-        break;
       }
     }
   }
