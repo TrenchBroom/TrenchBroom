@@ -232,5 +232,6 @@ target_link_libraries(TbMdlLib
     TbGlLib
   )
 
+add_subdirectory(benchmark)
 add_subdirectory(test)
 add_subdirectory(test-utils)
