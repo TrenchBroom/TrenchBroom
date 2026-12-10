@@ -1076,16 +1076,6 @@ private:
   std::size_t countAndUnsetFace(HalfEdge* from, HalfEdge* to);
 
   /**
-   * Counts the number of vertices which are shared between this face and the given face.
-   * Two faces share a vertex if this vertex is the origin of a half edge of both faces.
-   *
-   * @param other the other face, which must not be null and it must not be identical to
-   * this face
-   * @return the number of shared vertices
-   */
-  std::size_t countSharedVertices(const Face* other) const;
-
-  /**
    * The result of intersecting a polyhedron face with a ray.
    */
   class RayIntersection;

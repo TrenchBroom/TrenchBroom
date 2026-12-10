@@ -33,8 +33,6 @@
 #include "vm/util.h"
 #include "vm/vec.h"
 
-#include <unordered_set>
-
 namespace tb::mdl
 {
 
@@ -460,30 +458,6 @@ std::size_t Polyhedron_Face<T, FP, VP>::countAndUnsetFace(HalfEdge* from, HalfEd
     ++count;
   } while (cur != to->next());
   return count;
-}
-
-template <typename T, typename FP, typename VP>
-std::size_t Polyhedron_Face<T, FP, VP>::countSharedVertices(const Face* other) const
-{
-  contract_pre(other != nullptr);
-  contract_pre(other != this);
-
-  auto myVertices = std::unordered_set<Vertex*>();
-  for (auto* halfEdge : m_boundary)
-  {
-    myVertices.insert(halfEdge->origin());
-  }
-
-  std::size_t sharedVertexCount = 0u;
-  for (auto* halfEdge : other->m_boundary)
-  {
-    if (myVertices.count(halfEdge->origin()) > 0u)
-    {
-      ++sharedVertexCount;
-    }
-  }
-
-  return sharedVertexCount;
 }
 
 template <typename T, typename FP, typename VP>

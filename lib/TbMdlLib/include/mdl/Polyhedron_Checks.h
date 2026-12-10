@@ -20,6 +20,13 @@
 #include "mdl/Polyhedron.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/adjacent_view.h"
+#include "kd/unpack.h"
+
+#include <algorithm>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace tb::mdl
 {
@@ -157,15 +164,31 @@ bool Polyhedron<T, FP, VP>::checkOverlappingFaces() const
     return true;
   }
 
-  for (auto it1 = std::begin(m_faces), end = std::end(m_faces); it1 != end; ++it1)
+  auto incidentFaces = std::vector<const Face*>{};
+  for (const auto* face : m_faces)
   {
-    for (auto it2 = std::next(it1); it2 != end; ++it2)
+    incidentFaces.clear();
+    for (const auto* halfEdge : face->boundary())
     {
-      const auto sharedVertexCount = (*it1)->countSharedVertices(*it2);
-      if (sharedVertexCount > 2u)
+      for (const auto* incident = halfEdge->nextIncident(); incident != halfEdge;
+           incident = incident->nextIncident())
       {
-        return false;
+        incidentFaces.push_back(incident->face());
       }
+    }
+
+    // A face appears once for every vertex it shares with the current face, so a
+    // neighbour across an edge appears twice. A face that appears three times shares
+    // more than two vertices. After sorting, its entries are adjacent, so the first and
+    // the last entry of some window of three are equal.
+    std::ranges::sort(incidentFaces);
+    if (std::ranges::any_of(
+          std::as_const(incidentFaces) | kdl::views::adjacent<3>,
+          kdl::unpack([](const auto* first, const auto*, const auto* third) {
+            return first == third;
+          })))
+    {
+      return false;
     }
   }
   return true;
@@ -179,6 +202,10 @@ bool Polyhedron<T, FP, VP>::checkFaceBoundaries() const
     return true;
   }
 
+  const auto edges = std::unordered_set<const Edge*>(m_edges.begin(), m_edges.end());
+  const auto vertices =
+    std::unordered_set<const Vertex*>(m_vertices.begin(), m_vertices.end());
+
   for (const auto* face : m_faces)
   {
     for (const auto* halfEdge : face->boundary())
@@ -191,11 +218,11 @@ bool Polyhedron<T, FP, VP>::checkFaceBoundaries() const
       {
         return false;
       }
-      if (!m_edges.contains(halfEdge->edge()))
+      if (!edges.contains(halfEdge->edge()))
       {
         return false;
       }
-      if (!m_vertices.contains(halfEdge->origin()))
+      if (!vertices.contains(halfEdge->origin()))
       {
         return false;
       }
@@ -213,6 +240,8 @@ bool Polyhedron<T, FP, VP>::checkFaceNeighbours() const
     return true;
   }
 
+  const auto faces = std::unordered_set<const Face*>(m_faces.begin(), m_faces.end());
+
   for (const auto* face : m_faces)
   {
     for (const auto* halfEdge : face->boundary())
@@ -226,7 +255,7 @@ bool Polyhedron<T, FP, VP>::checkFaceNeighbours() const
       {
         return false;
       }
-      if (!m_faces.contains(twin->face()))
+      if (!faces.contains(twin->face()))
       {
         return false;
       }
@@ -268,17 +297,19 @@ bool Polyhedron<T, FP, VP>::checkClosed() const
     return true;
   }
 
+  const auto faces = std::unordered_set<const Face*>(m_faces.begin(), m_faces.end());
+
   for (const auto* edge : m_edges)
   {
     if (!edge->fullySpecified())
     {
       return false;
     }
-    if (!m_faces.contains(edge->firstFace()))
+    if (!faces.contains(edge->firstFace()))
     {
       return false;
     }
-    if (!m_faces.contains(edge->secondFace()))
+    if (!faces.contains(edge->secondFace()))
     {
       return false;
     }
@@ -349,6 +380,8 @@ bool Polyhedron<T, FP, VP>::checkVertexLeavingEdges() const
     return true;
   }
 
+  const auto edges = std::unordered_set<const Edge*>(m_edges.begin(), m_edges.end());
+
   for (const auto* vertex : m_vertices)
   {
     const auto* leaving = vertex->leaving();
@@ -367,7 +400,7 @@ bool Polyhedron<T, FP, VP>::checkVertexLeavingEdges() const
       {
         return false;
       }
-      if (!m_edges.contains(edge))
+      if (!edges.contains(edge))
       {
         return false;
       }
@@ -389,6 +422,8 @@ bool Polyhedron<T, FP, VP>::checkEdges() const
     return true;
   }
 
+  const auto faces = std::unordered_set<const Face*>(m_faces.begin(), m_faces.end());
+
   for (const auto* currentEdge : m_edges)
   {
     if (!currentEdge->fullySpecified())
@@ -400,7 +435,7 @@ bool Polyhedron<T, FP, VP>::checkEdges() const
     {
       return false;
     }
-    if (!m_faces.contains(firstFace))
+    if (!faces.contains(firstFace))
     {
       return false;
     }
@@ -410,7 +445,7 @@ bool Polyhedron<T, FP, VP>::checkEdges() const
     {
       return false;
     }
-    if (!m_faces.contains(secondFace))
+    if (!faces.contains(secondFace))
     {
       return false;
     }
