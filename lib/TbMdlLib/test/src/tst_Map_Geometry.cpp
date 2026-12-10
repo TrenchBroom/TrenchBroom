@@ -1345,6 +1345,66 @@ TEST_CASE("Map_Geometry")
       CHECK(brushNode3->logicalBounds() == bounds);
     }
 
+    SECTION("Merged faces keep the points of the faces whose planes they lie on")
+    {
+      auto& map = fixture.create();
+      const auto builder = BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+
+      auto* entityNode =
+        addNode(map, parentForNodes(map), std::make_unique<EntityNode>(Entity{}));
+
+      auto* brushNode1 = addNode(
+        map,
+        *entityNode,
+        std::make_unique<BrushNode>(
+          builder.createCuboid(vm::bbox3d{{0, 0, 0}, {32, 64, 64}}, "material")
+          | kdl::value()));
+      auto* brushNode2 = addNode(
+        map,
+        *entityNode,
+        std::make_unique<BrushNode>(
+          builder.createCuboid(vm::bbox3d{{32, 0, 0}, {64, 64, 64}}, "material")
+          | kdl::value()));
+
+      const auto brush1 = brushNode1->brush();
+      const auto brush2 = brushNode2->brush();
+
+      SECTION("Merging brushes")
+      {
+        selectNodes(map, {brushNode1, brushNode2});
+      }
+
+      SECTION("Merging faces")
+      {
+        selectBrushFaces(
+          map,
+          {{*brushNode1, *brush1.findFace(vm::vec3d{-1, 0, 0})},
+           {*brushNode2, *brush2.findFace(vm::vec3d{+1, 0, 0})}});
+      }
+
+      REQUIRE(csgConvexMerge(map));
+      REQUIRE(map.selection().brushes.size() == 1u);
+
+      const auto& merged = map.selection().brushes.front()->brush();
+      REQUIRE(merged.faceCount() == 6u);
+
+      for (const auto& face : merged.faces())
+      {
+        CAPTURE(face.boundary());
+
+        if (const auto faceIndex1 = brush1.findFace(face.boundary()))
+        {
+          CHECK(face.points() == brush1.face(*faceIndex1).points());
+        }
+        else
+        {
+          const auto faceIndex2 = brush2.findFace(face.boundary());
+          REQUIRE(faceIndex2);
+          CHECK(face.points() == brush2.face(*faceIndex2).points());
+        }
+      }
+    }
+
     SECTION("Texture alignment")
     {
       auto& map = fixture.create({.mapFormat = MapFormat::Valve});
