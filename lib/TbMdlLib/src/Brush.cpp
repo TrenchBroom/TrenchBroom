@@ -28,6 +28,7 @@
 #include "kd/contracts.h"
 #include "kd/flat_map.h"
 #include "kd/flat_set.h"
+#include "kd/optional_utils.h"
 #include "kd/range_utils.h"
 #include "kd/ranges/concat_view.h"
 #include "kd/ranges/contains.h"
@@ -1393,6 +1394,29 @@ bool operator==(const Brush& lhs, const Brush& rhs)
 bool operator!=(const Brush& lhs, const Brush& rhs)
 {
   return !(lhs == rhs);
+}
+
+std::optional<std::array<vm::vec3d, 3>> findPointsOnPlane(
+  const vm::plane3d& plane, const std::vector<const Brush*>& brushes)
+{
+  const auto findPoints = [&](const auto& p) -> std::optional<std::array<vm::vec3d, 3>> {
+    for (const auto* brush : brushes)
+    {
+      if (const auto faceIndex = brush->findFace(p))
+      {
+        return brush->face(*faceIndex).points();
+      }
+    }
+
+    return std::nullopt;
+  };
+
+  return findPoints(plane) | kdl::optional_or_else([&]() {
+           return findPoints(plane.flip())
+                  | kdl::optional_transform([](const auto& points) {
+                      return BrushFace::Points{points[0], points[2], points[1]};
+                    });
+         });
 }
 
 } // namespace tb::mdl
