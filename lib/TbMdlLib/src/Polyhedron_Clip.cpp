@@ -573,13 +573,12 @@ std::vector<Polyhedron> Polyhedron::subtract(const Polyhedron& subtrahend) const
   // Clip away the parts of the subtrahend that don't intersect this polyhedron. This
   // might result in better quality subtractions.
   auto clippedSubtrahend = subtrahend;
-  for (const auto& face : m_faces)
+  if (!clippedSubtrahend.clip(
+        m_faces | std::views::transform([](const auto& face) { return face.plane; })
+        | kdl::ranges::to<std::vector>()))
   {
-    if (clippedSubtrahend.clip(face.plane).empty())
-    {
-      // this polyhedron and the subtrahend are disjoint
-      return {*this};
-    }
+    // this polyhedron and the subtrahend are disjoint
+    return {*this};
   }
 
   const auto planes = sortPlanes(

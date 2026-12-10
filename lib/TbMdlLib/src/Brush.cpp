@@ -195,17 +195,12 @@ Result<void> Brush::updateGeometryFromFaces(const vm::bbox3d& worldBounds)
 
   auto geometry = std::make_unique<BrushGeometry>(worldBounds);
 
-  for (size_t i = 0u; i < m_faces.size(); ++i)
+  const auto planes =
+    m_faces | std::views::transform([](const auto& face) { return face.boundary(); })
+    | kdl::ranges::to<std::vector>();
+  if (!geometry->clip(planes))
   {
-    const auto result = geometry->clip(m_faces[i].boundary());
-    if (const auto faceIndex = result.face())
-    {
-      geometry->setFacePayload(*faceIndex, i);
-    }
-    else if (result.empty())
-    {
-      return Error{"Brush is empty"};
-    }
+    return Error{"Brush is empty"};
   }
 
   // Correct vertices and heal short edges
