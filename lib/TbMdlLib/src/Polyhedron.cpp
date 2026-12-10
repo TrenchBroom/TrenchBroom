@@ -840,7 +840,8 @@ void Polyhedron::compact()
   }
 
   constexpr auto Unused = std::numeric_limits<size_t>::max();
-  auto newIndices = std::vector<size_t>(m_vertices.size(), Unused);
+  thread_local auto newIndices = std::vector<size_t>{};
+  newIndices.assign(m_vertices.size(), Unused);
   for (const auto& face : m_faces)
   {
     for (const auto vertexIndex : face.vertices)
@@ -893,6 +894,13 @@ void Polyhedron::rebuildEdges()
     }
     return;
   }
+
+  auto halfEdgeCount = size_t(0);
+  for (const auto& face : m_faces)
+  {
+    halfEdgeCount += face.vertices.size();
+  }
+  m_edges.reserve(m_faces.size() == 1 ? halfEdgeCount : halfEdgeCount / 2);
 
   // First, add an edge for every half edge whose origin is smaller than its destination.
   for (size_t f = 0; f < m_faces.size(); ++f)
