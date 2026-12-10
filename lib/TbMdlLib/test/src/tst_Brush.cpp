@@ -4106,4 +4106,43 @@ TEST_CASE("Brush")
   }
 }
 
+
+TEST_CASE("Brush free functions")
+{
+  SECTION("findPointsOnPlane")
+  {
+    const auto worldBounds = vm::bbox3d{4096.0};
+
+    auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+    const auto lower = builder.createCube(128.0, "") | kdl::value();
+    const auto upper =
+      builder.createCuboid(vm::bbox3d{{-64, -64, 64}, {64, 64, 192}}, "") | kdl::value();
+
+    const auto& lowerTop = lower.face(*lower.findFace(vm::vec3d{0, 0, 1}));
+    const auto& upperBottom = upper.face(*upper.findFace(vm::vec3d{0, 0, -1}));
+    REQUIRE(lowerTop.boundary() == upperBottom.boundary().flip());
+
+    SECTION("returns the points of a face on the plane")
+    {
+      CHECK(
+        findPointsOnPlane(lowerTop.boundary(), {&upper, &lower}) == lowerTop.points());
+    }
+
+    SECTION("returns the reversed points of a face on the flipped plane")
+    {
+      const auto& points = upperBottom.points();
+      CHECK(
+        findPointsOnPlane(lowerTop.boundary(), {&upper})
+        == BrushFace::Points{points[0], points[2], points[1]});
+    }
+
+    SECTION("returns nullopt if no face is on the plane or the flipped plane")
+    {
+      CHECK(
+        findPointsOnPlane(vm::plane3d{32.0, vm::vec3d{0, 0, 1}}, {&lower, &upper})
+        == std::nullopt);
+    }
+  }
+}
+
 } // namespace tb::mdl

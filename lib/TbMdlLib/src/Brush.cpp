@@ -1397,4 +1397,27 @@ bool operator!=(const Brush& lhs, const Brush& rhs)
   return !(lhs == rhs);
 }
 
+std::optional<std::array<vm::vec3d, 3>> findPointsOnPlane(
+  const vm::plane3d& plane, const std::vector<const Brush*>& brushes)
+{
+  for (const auto* brush : brushes)
+  {
+    if (const auto faceIndex = brush->findFace(plane))
+    {
+      return brush->face(*faceIndex).points();
+    }
+  }
+
+  for (const auto* brush : brushes)
+  {
+    if (const auto faceIndex = brush->findFace(plane.flip()))
+    {
+      const auto& points = brush->face(*faceIndex).points();
+      return BrushFace::Points{points[0], points[2], points[1]};
+    }
+  }
+
+  return std::nullopt;
+}
+
 } // namespace tb::mdl
