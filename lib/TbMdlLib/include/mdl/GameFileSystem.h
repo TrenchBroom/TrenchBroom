@@ -19,23 +19,54 @@
 
 #pragma once
 
+#include "base/Result.h"
+#include "fs/FileStamp.h"
+#include "fs/FileSystem.h"
 #include "fs/VirtualFileSystem.h"
 
+#include "kd/path_hash.h"
+
 #include <filesystem>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace tb
 {
 class Logger;
 
+namespace fs
+{
+class ImageFileSystemBase;
+} // namespace fs
+
 namespace mdl
 {
 struct EnvironmentConfig;
 struct GameConfig;
 
-class GameFileSystem : public fs::VirtualFileSystem
+class GameFileSystem : public fs::FileSystem
 {
+private:
+  fs::VirtualFileSystem m_virtualFs;
+
+  // The mounted packages and wads by their paths
+  std::unordered_map<
+    std::filesystem::path,
+    std::shared_ptr<fs::ImageFileSystemBase>,
+    kdl::path_hash>
+    m_images;
+
 public:
+  /**
+   * Mounts all folders, packages and wads, replacing everything that was mounted before.
+   * Packages and wads that are already mounted and haven't changed aren't opened again.
+   *
+   * Must not be called from several threads at once.
+   */
   void initialize(
     const EnvironmentConfig& environmentConfig,
     const GameConfig& config,
@@ -45,7 +76,24 @@ public:
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
 
+  Result<std::filesystem::path> makeAbsolute(
+    const std::filesystem::path& path) const override;
+
+  Result<void> reload() override;
+
+  fs::PathInfo pathInfo(const std::filesystem::path& path) const override;
+  const fs::FileSystemMetadata* metadata(
+    const std::filesystem::path& path, const std::string& key) const override;
+  std::optional<fs::FileStamp> fileStamp(
+    const std::filesystem::path& path) const override;
+
 private:
+  Result<std::vector<std::filesystem::path>> doFind(
+    const std::filesystem::path& path,
+    const fs::TraversalMode& traversalMode) const override;
+  Result<std::shared_ptr<fs::File>> doOpenFile(
+    const std::filesystem::path& path) const override;
+
   void addDefaultAssetPaths(
     const EnvironmentConfig& environmentConfig, const GameConfig& config, Logger& logger);
   void addGameFileSystems(
@@ -67,6 +115,19 @@ private:
     const std::vector<std::filesystem::path>& wadSearchPaths,
     const std::vector<std::filesystem::path>& wadPaths,
     Logger& logger);
+
+  using OpenImage = std::function<Result<std::unique_ptr<fs::ImageFileSystemBase>>(
+    const std::filesystem::path&)>;
+
+  /**
+   * Mounts the image file at the given path. The image file is only opened if it wasn't
+   * opened before or if it has changed since.
+   */
+  Result<void> mountImage(
+    const std::filesystem::path& mountPath,
+    const std::filesystem::path& imagePath,
+    const OpenImage& openImage);
+  void removeUnmountedImages();
 };
 
 } // namespace mdl

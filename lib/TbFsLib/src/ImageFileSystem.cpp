@@ -84,6 +84,11 @@ void ImageFileSystemBase::setMetadata(
   m_metadata = std::move(metadata);
 }
 
+const std::optional<FileStamp>& ImageFileSystemBase::fileStamp() const
+{
+  return m_fileStamp;
+}
+
 void ImageFileSystemBase::setFileStamp(FileStamp fileStamp)
 {
   m_fileStamp = std::move(fileStamp);

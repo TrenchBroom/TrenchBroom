@@ -48,7 +48,7 @@ struct VirtualMountPoint
 {
   VirtualMountPointId id;
   std::filesystem::path path;
-  std::unique_ptr<FileSystem> mountedFileSystem;
+  std::shared_ptr<FileSystem> mountedFileSystem;
 };
 
 class VirtualFileSystem : public FileSystem
@@ -75,7 +75,7 @@ public:
   std::optional<FileStamp> fileStamp(const std::filesystem::path& path) const override;
 
   VirtualMountPointId mount(
-    const std::filesystem::path& path, std::unique_ptr<FileSystem> fs);
+    const std::filesystem::path& path, std::shared_ptr<FileSystem> fs);
   bool unmount(const VirtualMountPointId& id);
   void unmountAll();
 
