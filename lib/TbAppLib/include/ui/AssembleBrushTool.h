@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "ui/CreateBrushesToolBase.h"
 
 namespace tb::ui
@@ -29,13 +29,13 @@ class MapDocument;
 class AssembleBrushTool : public CreateBrushesToolBase
 {
 private:
-  std::unique_ptr<mdl::Polyhedron3> m_polyhedron;
+  std::unique_ptr<mdl::Polyhedron> m_polyhedron;
 
 public:
   explicit AssembleBrushTool(MapDocument& document);
 
-  const mdl::Polyhedron3& polyhedron() const;
-  void update(const mdl::Polyhedron3& polyhedron);
+  const mdl::Polyhedron& polyhedron() const;
+  void update(const mdl::Polyhedron& polyhedron);
 
 private:
   bool doActivate() override;

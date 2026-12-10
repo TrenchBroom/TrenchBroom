@@ -2253,9 +2253,9 @@ void MapWindow::debugPrintVertices()
     {
       auto str = std::stringstream{};
       str.precision(17);
-      for (const auto* vertex : handle.face().vertices())
+      for (const auto& position : handle.face().vertices())
       {
-        str << "(" << vertex->position() << ") ";
+        str << "(" << position << ") ";
       }
       logger().info() << str.str();
     }
@@ -2268,9 +2268,9 @@ void MapWindow::debugPrintVertices()
 
       auto str = std::stringstream{};
       str.precision(17);
-      for (const auto* vertex : brush.vertices())
+      for (const auto& position : brush.vertexPositions())
       {
-        str << vertex->position() << " ";
+        str << position << " ";
       }
       logger().info() << str.str();
     }

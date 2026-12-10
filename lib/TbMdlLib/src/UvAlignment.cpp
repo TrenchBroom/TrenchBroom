@@ -99,7 +99,7 @@ auto scaleFactorToFit(
     brushFace.vertices()
     | std::views::transform(
       [toUv = brushFace.toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1})](
-        const auto* vertex) { return vm::vec2f{toUv * vertex->position()}; })
+        const auto& position) { return vm::vec2f{toUv * position}; })
     | std::views::transform([&](const auto& v) { return vm::dot(v, axis); })
     | kdl::ranges::to<std::vector>();
 
@@ -199,8 +199,8 @@ auto makeVertexToUvAxisTransform(
   const auto toUv =
     brushFace.toUvCoordSystemMatrix(vm::vec2f{0, 0}, brushFace.uvAttributes().scale);
 
-  return [=](const auto& vertex) {
-    const auto uvCoords = vm::vec2f{toUv * vertex->position()};
+  return [=](const auto& position) {
+    const auto uvCoords = vm::vec2f{toUv * position};
     return vm::dot(uvCoords, dirFactor * axis);
   };
 }
@@ -277,7 +277,7 @@ vm::vec3d anchorVertex(
       makeVertexToUvAxisTransform(brushFace, uvAxis, uvSign));
     contract_assert(iMax != std::ranges::end(vertices));
 
-    return (*iMax)->position();
+    return *iMax;
   };
 
   const auto otherSign = static_cast<UvSign>(1 - static_cast<int>(preferredSign));

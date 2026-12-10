@@ -266,9 +266,8 @@ void assertSnapTo(
 
   // Ensure they were actually snapped
   {
-    for (const auto* vertex : brush.vertices())
+    for (const auto& pos : brush.vertexPositions())
     {
-      const vm::vec3d& pos = vertex->position();
       CHECK(vm::is_integral(pos, 0.001));
     }
   }
@@ -1525,10 +1524,7 @@ TEST_CASE("Brush")
 
       auto brush = builder.createCube(128.0, "material") | kdl::value();
 
-      const auto allVertexPositions =
-        brush.vertices()
-        | std::views::transform([](const auto* vertex) { return vertex->position(); })
-        | kdl::ranges::to<std::vector>();
+      const auto allVertexPositions = brush.vertexPositions();
 
       CHECK(brush.canTransformVertices(
         worldBounds, allVertexPositions, vm::translation_matrix(vm::vec3d{16, 0, 0})));
@@ -3508,14 +3504,11 @@ TEST_CASE("Brush")
       {
         if (const auto* brushNode = dynamic_cast<const BrushNode*>(node.get()))
         {
-          for (const auto* vertex : brushNode->brush().vertices())
-          {
-            points.push_back(vertex->position());
-          }
+          kdl::vec_append(points, brushNode->brush().vertexPositions());
         }
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
       const auto expectedPositions = std::vector<vm::vec3d>{
         {40.000000, -144.000031, 180.999969},   {40.000000, -144.000000, -0.000023},
         {55.996799, -111.999001, -0.000018},    {55.996799, -111.999031, 178.999985},
@@ -3573,13 +3566,10 @@ TEST_CASE("Brush")
       {
         const auto* brushNode = dynamic_cast<const BrushNode*>(node.get());
         REQUIRE(brushNode != nullptr);
-        for (const auto* vertex : brushNode->brush().vertices())
-        {
-          points.push_back(vertex->position());
-        }
+        kdl::vec_append(points, brushNode->brush().vertexPositions());
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
 
       // The result should be a 24-sided cylinder
       CHECK(polyhedron.faceCount() == 26);
@@ -4067,6 +4057,8 @@ TEST_CASE("Brush")
       REQUIRE(brushNode != nullptr);
       const auto& brush = brushNode->brush();
 
+      // The last face cuts off the edge at x=852.571, z=48 and replaces it with the edge
+      // at x=856, z=56.
       CHECK_THAT(
         brush.vertexPositions(),
         UnorderedApproxVecMatches(
@@ -4075,8 +4067,8 @@ TEST_CASE("Brush")
             {841.391, -256, 88.6956},
             {841.391, -272, 88.6956},
             {877.818, -272, 106.909},
-            {852.571, -272, 48},
-            {852.571, -256, 48},
+            {856, -272, 56},
+            {856, -256, 56},
             {832, -272, 48},
             {877.818, -256, 106.909},
           },

@@ -333,9 +333,9 @@ vm::vec3f computeCameraTargetPosition(const std::vector<mdl::Node*>& nodes)
         }
       },
       [&](mdl::BrushNode& brushNode) {
-        for (const auto* vertex : brushNode.brush().vertices())
+        for (const auto& position : brushNode.brush().vertexPositions())
         {
-          handlePoint(vertex->position());
+          handlePoint(position);
         }
       },
       [&](mdl::PatchNode& patchNode) {
@@ -392,11 +392,11 @@ float computeCameraOffset(const gl::Camera& camera, const std::vector<mdl::Node*
         }
       },
       [&](mdl::BrushNode& brushNode) {
-        for (const auto* vertex : brushNode.brush().vertices())
+        for (const auto& position : brushNode.brush().vertexPositions())
         {
           for (size_t i = 0u; i < 4u; ++i)
           {
-            handlePoint(vertex->position(), frustumPlanes[i]);
+            handlePoint(position, frustumPlanes[i]);
           }
         }
       },

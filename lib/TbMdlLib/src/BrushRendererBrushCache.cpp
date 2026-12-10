@@ -26,6 +26,7 @@
 #include "kd/contracts.h"
 
 #include <algorithm>
+#include <vector>
 
 namespace tb::mdl
 {
@@ -68,29 +69,26 @@ void BrushRendererBrushCache::validateVertexCache(const mdl::BrushNode& brushNod
   m_cachedFacesSortedByMaterial.clear();
   m_cachedFacesSortedByMaterial.reserve(brush.faceCount());
 
+  // The cached vertex index of each brush vertex, relative to the brush's first vertex
+  // being 0. This is used below when building the edge cache. NOTE: we'll overwrite the
+  // index as we visit the same vertex several times while visiting different faces, this
+  // is fine.
+  auto cachedVertexIndices = std::vector<GLuint>(brush.vertexCount());
+
   for (const auto& face : brush.faces())
   {
     const auto indexOfFirstVertexRelativeToBrush = m_cachedVertices.size();
 
-    // The boundary is in CCW order, but the renderer expects CW order:
-    auto& boundary = face.geometry()->boundary();
-    for (auto it = std::rbegin(boundary), end = std::rend(boundary); it != end; ++it)
+    // The face vertices are in CCW order, but the renderer expects CW order:
+    const auto& geometry = *face.geometry();
+    const auto& faceVertices = geometry.face(face.geometryFaceIndex()).vertices;
+    for (auto it = faceVertices.rbegin(); it != faceVertices.rend(); ++it)
     {
-      auto* currentHalfEdge = *it;
-      auto* vertex = currentHalfEdge->origin();
+      cachedVertexIndices[*it] = static_cast<GLuint>(m_cachedVertices.size());
 
-      // Set the vertex payload to the index, relative to the brush's first vertex being
-      // 0. This is used below when building the edge cache. NOTE: we'll overwrite the
-      // payload as we visit the same vertex several times while visiting different faces,
-      // this is fine.
-      const auto currentIndex = m_cachedVertices.size();
-      vertex->setPayload(static_cast<GLuint>(currentIndex));
-
-      const auto& position = vertex->position();
+      const auto& position = geometry.vertex(*it);
       m_cachedVertices.emplace_back(
         vm::vec3f{position}, vm::vec3f{face.boundary().normal}, face.uvCoords(position));
-
-      currentHalfEdge = currentHalfEdge->previous();
     }
 
     // face cache
@@ -110,17 +108,15 @@ void BrushRendererBrushCache::validateVertexCache(const mdl::BrushNode& brushNod
   m_cachedEdges.clear();
   m_cachedEdges.reserve(brush.edgeCount());
 
-  for (const auto* currentEdge : brush.edges())
+  for (const auto& edge : brush.edges())
   {
-    const auto faceIndex1 = currentEdge->firstFace()->payload();
-    const auto faceIndex2 = currentEdge->secondFace()->payload();
-    contract_assert(faceIndex1 && faceIndex2);
+    contract_assert(edge.firstFace && edge.secondFace);
 
-    const auto& face1 = brush.face(*faceIndex1);
-    const auto& face2 = brush.face(*faceIndex2);
+    const auto& face1 = brush.face(*edge.firstFace);
+    const auto& face2 = brush.face(*edge.secondFace);
 
-    const auto vertexIndex1RelativeToBrush = currentEdge->firstVertex()->payload();
-    const auto vertexIndex2RelativeToBrush = currentEdge->secondVertex()->payload();
+    const auto vertexIndex1RelativeToBrush = cachedVertexIndices[edge.firstVertex];
+    const auto vertexIndex2RelativeToBrush = cachedVertexIndices[edge.secondVertex];
 
     m_cachedEdges.push_back(CachedEdge{
       &face1, &face2, vertexIndex1RelativeToBrush, vertexIndex2RelativeToBrush});

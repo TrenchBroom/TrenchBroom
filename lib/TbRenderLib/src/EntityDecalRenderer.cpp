@@ -413,7 +413,7 @@ void EntityDecalRenderer::validateDecalData(
     for (const auto& face : brushNode->brush().faces())
     {
       // see if this decal can be projected onto this face
-      const auto facePolygon = face.geometry()->vertexPositions();
+      const auto facePolygon = face.vertexPositions();
       if (vm::intersect_bbox_polygon(
             shrunkBounds, facePolygon.begin(), facePolygon.end()))
       {

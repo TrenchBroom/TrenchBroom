@@ -71,9 +71,9 @@ bool checkPlanePointsIntegral(const auto* brushNode)
 
 bool checkVerticesIntegral(const auto* brushNode)
 {
-  return std::ranges::all_of(brushNode->brush().vertices(), [](const auto& vertex) {
-    return pointExactlyIntegral(vertex->position());
-  });
+  return std::ranges::all_of(
+    brushNode->brush().vertexPositions(),
+    [](const auto& position) { return pointExactlyIntegral(position); });
 }
 
 bool checkBoundsIntegral(const auto* brush)

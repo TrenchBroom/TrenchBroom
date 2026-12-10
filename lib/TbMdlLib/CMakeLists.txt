@@ -161,7 +161,11 @@ target_sources(TbMdlLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PickResult.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PointEntityWithBrushesValidator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PointTrace.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/Polyhedron_Instantiation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Polyhedron.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Polyhedron_Clip.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Polyhedron_ConvexHull.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/Polyhedron_Queries.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PolyhedronMatcher.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PortalFile.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PropertyDefinition.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PropertyKeyWithDoubleQuotationMarksValidator.cpp

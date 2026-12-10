@@ -363,10 +363,10 @@ vm::bbox3d UvViewHelper::computeFaceBoundsInCameraCoords() const
   auto it = std::begin(vertices);
   auto end = std::end(vertices);
 
-  result.min = result.max = transform * (*it++)->position();
+  result.min = result.max = transform * *it++;
   while (it != end)
   {
-    result = merge(result, transform * (*it++)->position());
+    result = merge(result, transform * *it++);
   }
   return result;
 }
