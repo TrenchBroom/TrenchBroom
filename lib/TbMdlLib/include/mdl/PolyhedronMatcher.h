@@ -19,7 +19,6 @@
 
 #pragma once
 
-#include "kd/binary_relation.h"
 #include "kd/flat_map.h"
 
 #include "vm/vec.h"
@@ -66,11 +65,15 @@ class Polyhedron;
 class PolyhedronMatcher
 {
 private:
-  using VertexRelation = kdl::binary_relation<size_t, size_t>;
-
   const Polyhedron& m_left;
   const Polyhedron& m_right;
-  VertexRelation m_vertexRelation;
+  size_t m_rightVertexCount;
+
+  /**
+   * Whether a left vertex is related to a right vertex, stored as a matrix with a row for
+   * each left vertex.
+   */
+  std::vector<bool> m_vertexRelation;
 
 public:
   /**
@@ -114,7 +117,7 @@ public:
     {
       for (const auto rightVertex : rightFaceVertices(rightFace))
       {
-        if (m_vertexRelation.contains(leftVertex, rightVertex))
+        if (related(leftVertex, rightVertex))
         {
           visitor(leftVertex, rightVertex);
         }
@@ -123,6 +126,11 @@ public:
   }
 
 private:
+  bool related(const size_t leftVertex, const size_t rightVertex) const
+  {
+    return m_vertexRelation[leftVertex * m_rightVertexCount + rightVertex];
+  }
+
   size_t rightFaceCount() const;
   const std::vector<size_t>& leftFaceVertices(size_t leftFace) const;
   const std::vector<size_t>& rightFaceVertices(size_t rightFace) const;

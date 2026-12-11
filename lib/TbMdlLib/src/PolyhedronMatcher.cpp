@@ -19,11 +19,14 @@
 
 #include "mdl/PolyhedronMatcher.h"
 
-#include "PolyhedronUtils.h"
 #include "mdl/Polyhedron.h"
 
 #include "kd/contracts.h"
 
+#include "vm/scalar.h"
+#include "vm/vec.h"
+
+#include <utility>
 #include <vector>
 
 namespace tb::mdl
@@ -31,7 +34,84 @@ namespace tb::mdl
 namespace
 {
 
-using VertexRelation = kdl::binary_relation<size_t, size_t>;
+/**
+ * Relates the vertices of a left polyhedron to those of a right polyhedron, stored as a
+ * matrix with a row for each left vertex.
+ */
+class VertexRelation
+{
+  size_t m_leftCount;
+  size_t m_rightCount;
+  std::vector<bool> m_related;
+
+public:
+  VertexRelation(const size_t leftCount, const size_t rightCount)
+    : m_leftCount{leftCount}
+    , m_rightCount{rightCount}
+    , m_related(leftCount * rightCount, false)
+  {
+  }
+
+  size_t leftCount() const { return m_leftCount; }
+
+  size_t rightCount() const { return m_rightCount; }
+
+  bool contains(const size_t leftVertex, const size_t rightVertex) const
+  {
+    return m_related[leftVertex * m_rightCount + rightVertex];
+  }
+
+  bool hasLeft(const size_t rightVertex) const
+  {
+    for (size_t leftVertex = 0; leftVertex < m_leftCount; ++leftVertex)
+    {
+      if (contains(leftVertex, rightVertex))
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool hasRight(const size_t leftVertex) const
+  {
+    for (size_t rightVertex = 0; rightVertex < m_rightCount; ++rightVertex)
+    {
+      if (contains(leftVertex, rightVertex))
+      {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Returns whether the pair was not contained before.
+   */
+  bool insert(const size_t leftVertex, const size_t rightVertex)
+  {
+    const auto index = leftVertex * m_rightCount + rightVertex;
+    if (m_related[index])
+    {
+      return false;
+    }
+    m_related[index] = true;
+    return true;
+  }
+
+  void insert(const VertexRelation& other)
+  {
+    for (size_t i = 0; i < m_related.size(); ++i)
+    {
+      if (other.m_related[i])
+      {
+        m_related[i] = true;
+      }
+    }
+  }
+
+  std::vector<bool> release() && { return std::move(m_related); }
+};
 
 std::vector<std::vector<size_t>> findNeighbours(const Polyhedron& polyhedron)
 {
@@ -54,7 +134,7 @@ VertexRelation addedVertexRelation(
   auto addedVertices = std::vector<size_t>{};
   for (size_t i = 0; i < right.vertexCount(); ++i)
   {
-    if (initialRelation.count_left(i) == 0)
+    if (!initialRelation.hasLeft(i))
     {
       addedVertices.push_back(i);
     }
@@ -63,18 +143,23 @@ VertexRelation addedVertexRelation(
   const auto neighbours = findNeighbours(right);
 
   auto result = initialRelation;
-  auto previousSize = size_t(0);
-  do
+  for (auto changed = true; changed;)
   {
-    previousSize = result.size();
+    changed = false;
     for (const auto addedVertex : addedVertices)
     {
       for (const auto neighbour : neighbours[addedVertex])
       {
-        result.insert(result.left_range(neighbour), addedVertex);
+        for (size_t leftVertex = 0; leftVertex < result.leftCount(); ++leftVertex)
+        {
+          if (result.contains(leftVertex, neighbour))
+          {
+            changed |= result.insert(leftVertex, addedVertex);
+          }
+        }
       }
     }
-  } while (result.size() > previousSize);
+  }
 
   return result;
 }
@@ -89,7 +174,7 @@ VertexRelation removedVertexRelation(
   auto removedVertices = std::vector<size_t>{};
   for (size_t i = 0; i < left.vertexCount(); ++i)
   {
-    if (initialRelation.count_right(i) == 0)
+    if (!initialRelation.hasRight(i))
     {
       removedVertices.push_back(i);
     }
@@ -98,34 +183,38 @@ VertexRelation removedVertexRelation(
   const auto neighbours = findNeighbours(left);
 
   auto result = initialRelation;
-  auto previousSize = size_t(0);
-  do
+  for (auto changed = true; changed;)
   {
-    previousSize = result.size();
+    changed = false;
     for (const auto removedVertex : removedVertices)
     {
       for (const auto neighbour : neighbours[removedVertex])
       {
-        result.insert(removedVertex, result.right_range(neighbour));
+        for (size_t rightVertex = 0; rightVertex < result.rightCount(); ++rightVertex)
+        {
+          if (result.contains(neighbour, rightVertex))
+          {
+            changed |= result.insert(removedVertex, rightVertex);
+          }
+        }
       }
     }
-  } while (result.size() > previousSize);
+  }
 
   return result;
 }
 
-VertexRelation expandVertexRelation(
+std::vector<bool> expandVertexRelation(
   const Polyhedron& left, const Polyhedron& right, const VertexRelation& initialRelation)
 {
-  auto result = initialRelation;
-  result.insert(addedVertexRelation(right, initialRelation));
+  auto result = addedVertexRelation(right, initialRelation);
   result.insert(removedVertexRelation(left, initialRelation));
-  return result;
+  return std::move(result).release();
 }
 
-VertexRelation buildVertexRelation(const Polyhedron& left, const Polyhedron& right)
+std::vector<bool> buildVertexRelation(const Polyhedron& left, const Polyhedron& right)
 {
-  auto result = VertexRelation{};
+  auto result = VertexRelation{left.vertexCount(), right.vertexCount()};
   for (size_t i = 0; i < left.vertexCount(); ++i)
   {
     if (const auto rightVertex = right.findVertexByPosition(left.vertex(i)))
@@ -136,12 +225,12 @@ VertexRelation buildVertexRelation(const Polyhedron& left, const Polyhedron& rig
   return expandVertexRelation(left, right, result);
 }
 
-VertexRelation buildVertexRelation(
+std::vector<bool> buildVertexRelation(
   const Polyhedron& left,
   const Polyhedron& right,
   const kdl::flat_map<vm::vec3d, vm::vec3d>& vertexMap)
 {
-  auto result = VertexRelation{};
+  auto result = VertexRelation{left.vertexCount(), right.vertexCount()};
   for (const auto& [leftPosition, rightPosition] : vertexMap)
   {
     const auto leftVertex = left.findVertexByPosition(leftPosition);
@@ -154,11 +243,47 @@ VertexRelation buildVertexRelation(
   return expandVertexRelation(left, right, result);
 }
 
+/**
+ * Indicates whether the given faces have the same vertices in the same cyclic order.
+ */
+bool haveSameVertices(
+  const Polyhedron& left,
+  const size_t leftFace,
+  const Polyhedron& right,
+  const size_t rightFace)
+{
+  const auto& leftVertices = left.face(leftFace).vertices;
+  const auto& rightVertices = right.face(rightFace).vertices;
+  const auto count = leftVertices.size();
+  if (rightVertices.size() != count)
+  {
+    return false;
+  }
+
+  for (size_t start = 0; start < count; ++start)
+  {
+    auto matches = true;
+    for (size_t i = 0; i < count && matches; ++i)
+    {
+      matches = vm::is_equal(
+        left.vertex(leftVertices[vm::succ(start, count, i)]),
+        right.vertex(rightVertices[i]),
+        0.0);
+    }
+    if (matches)
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 } // namespace
 
 PolyhedronMatcher::PolyhedronMatcher(const Polyhedron& left, const Polyhedron& right)
   : m_left{left}
   , m_right{right}
+  , m_rightVertexCount{right.vertexCount()}
   , m_vertexRelation{buildVertexRelation(m_left, m_right)}
 {
 }
@@ -169,6 +294,7 @@ PolyhedronMatcher::PolyhedronMatcher(
   const kdl::flat_map<vm::vec3d, vm::vec3d>& vertexMap)
   : m_left{left}
   , m_right{right}
+  , m_rightVertexCount{right.vertexCount()}
   , m_vertexRelation{buildVertexRelation(m_left, m_right, vertexMap)}
 {
 }
@@ -194,10 +320,9 @@ size_t PolyhedronMatcher::findBestMatchingLeftFace(const size_t rightFace) const
 {
   contract_pre(m_left.faceCount() > 0);
 
-  const auto rightPositions = faceVertexList(m_right, rightFace);
   for (size_t leftFace = 0; leftFace < m_left.faceCount(); ++leftFace)
   {
-    if (m_left.faceHasVertices(leftFace, rightPositions))
+    if (haveSameVertices(m_left, leftFace, m_right, rightFace))
     {
       return leftFace;
     }
