@@ -9,7 +9,7 @@ set(CMAKE_POLICY_VERSION_MINIMUM 3.10)
 set(_tb_saved_build_shared_libs ${BUILD_SHARED_LIBS})
 set(BUILD_SHARED_LIBS OFF)
 CPMAddPackage(
-  URI "gh:assimp/assimp#v6.0.2"
+  URI "gh:assimp/assimp#v6.0.6"
   PATCHES "patches/assimp-strip-msvc-flags.patch"
   OPTIONS
     # We only import models, so skip exporters, tests, tools and samples.

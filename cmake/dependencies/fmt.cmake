@@ -1,5 +1,5 @@
 CPMAddPackage(
-  URI "gh:fmtlib/fmt#11.2.0"
+  URI "gh:fmtlib/fmt#12.2.1"
   OPTIONS
     "FMT_DOC OFF"
     "FMT_TEST OFF"
