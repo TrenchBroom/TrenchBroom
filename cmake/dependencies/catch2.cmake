@@ -3,7 +3,7 @@
 # to avoid the warning; the resulting visibility is identical.
 set(_tb_saved_cxx_visibility ${CMAKE_CXX_VISIBILITY_PRESET})
 set(CMAKE_CXX_VISIBILITY_PRESET default)
-CPMAddPackage("gh:catchorg/Catch2#v3.10.0")
+CPMAddPackage("gh:catchorg/Catch2#v3.16.1")
 set(CMAKE_CXX_VISIBILITY_PRESET ${_tb_saved_cxx_visibility})
 
 suppress_dependency_warnings(Catch2)
