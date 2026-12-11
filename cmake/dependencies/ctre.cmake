@@ -1,5 +1,5 @@
 CPMAddPackage(
-  URI "gh:hanickadot/compile-time-regular-expressions#v3.10.0"
+  URI "gh:hanickadot/compile-time-regular-expressions#v3.11.0"
   OPTIONS
     "CTRE_BUILD_TESTS OFF"
     "CTRE_BUILD_PACKAGE OFF"
