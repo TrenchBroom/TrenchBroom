@@ -16,7 +16,7 @@ jobs:
         tb-build-type: [release]
         tb-arch: [default-arch]
         include:
-          - os: macos-15-intel
+          - os: macos-15
             tb-build-type: sanitize
             tb-arch: default-arch
 
