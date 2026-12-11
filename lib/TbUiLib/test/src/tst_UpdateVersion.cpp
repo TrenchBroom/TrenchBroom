@@ -166,6 +166,23 @@ TEST_CASE("Update version free functions")
       CHECK(chooseAsset(assets) == assets[3]);
 #endif
     }
+
+    SECTION("with universal macOS build")
+    {
+      const auto assets = QList<upd::Asset>{
+        {"TrenchBroom-Win64-AMD64-v2025.3-Release.zip", QUrl{}, 0},
+        {"TrenchBroom-macOS-universal-v2025.3-Release.zip", QUrl{}, 0},
+        {"TrenchBroom-Linux-x86_64-v2025.3-Release.zip", QUrl{}, 0},
+      };
+
+#if defined(Q_OS_WIN)
+      CHECK(chooseAsset(assets) == assets[0]);
+#elif defined(Q_OS_MACOS)
+      CHECK(chooseAsset(assets) == assets[1]);
+#else
+      CHECK(chooseAsset(assets) == assets[2]);
+#endif
+    }
   }
 }
 
