@@ -28,6 +28,7 @@ echo "TB_ENABLE_ASAN: $TB_ENABLE_ASAN"
 echo "TB_ENABLE_TSAN: $TB_ENABLE_TSAN"
 echo "TB_ENABLE_UBSAN: $TB_ENABLE_UBSAN"
 echo "TB_SIGN_MAC_BUNDLE: $TB_SIGN_MAC_BUNDLE"
+echo "TB_OSX_ARCHITECTURES: $TB_OSX_ARCHITECTURES"
 
 # Note: The app bundle and the archive should be signed and notarized, otherwise macOS'
 # gatekeeper will refuse to run the app. The app itself is signed as a post-build step
@@ -44,6 +45,7 @@ cmake .. \
   -GNinja \
   -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
   -DCMAKE_BUILD_TYPE="$TB_BUILD_TYPE" \
+  -DCMAKE_OSX_ARCHITECTURES="$TB_OSX_ARCHITECTURES" \
   -DCMAKE_CXX_FLAGS="-Werror" \
   -DCMAKE_EXE_LINKER_FLAGS="$TB_EXE_LINKER_FLAGS" \
   -DTB_ENABLE_CCACHE=1 \

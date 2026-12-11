@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15]
         tb-build-type: [release]
-        tb-arch: [default-arch]
+        tb-arch: [default-arch, x86_64]
         include:
           - os: macos-15
             tb-build-type: sanitize
@@ -24,6 +24,7 @@ jobs:
       TB_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       TB_ENABLE_LTO: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
       TB_ENABLE_STDLIB_HARDENING: ${{ startsWith(github.ref, 'refs/tags/') && '0' || '1' }}
+      TB_OSX_ARCHITECTURES: ${{ matrix.tb-arch != 'default-arch' && matrix.tb-arch || '' }}
 
     steps:
       - name: Checkout code
@@ -71,6 +72,13 @@ jobs:
       - name: Install dependencies
         run: brew install p7zip pandoc ninja autoconf automake ccache
 
+      - name: Install Rosetta
+        if: ${{ matrix.tb-arch == 'x86_64' }}
+        run: |
+          if ! /usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null; then
+            sudo softwareupdate --install-rosetta --agree-to-license
+          fi
+
       - name: Import signing certificates
         if: ${{ env.TB_SIGN_MAC_BUNDLE == 'true' }}
         uses: apple-actions/import-codesign-certs@v3
@@ -113,7 +121,7 @@ jobs:
         uses: ./.github/actions/upload-artifacts
         if: ${{ matrix.tb-build-type != 'sanitize' }}
         with:
-          name: ${{ matrix.os }}
+          name: ${{ matrix.tb-arch == 'default-arch' && matrix.os || format('{0}-{1}', matrix.os, matrix.tb-arch) }}
           path: |
             cmakebuild/*.zip
             cmakebuild/*.md5
