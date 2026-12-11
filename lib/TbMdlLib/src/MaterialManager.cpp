@@ -39,8 +39,9 @@
 namespace tb::mdl
 {
 
-MaterialManager::MaterialManager(gl::CreateTextureResource createResource, Logger& logger)
-  : m_createResource{std::move(createResource)}
+MaterialManager::MaterialManager(
+  gl::CreateResource<gl::Texture> createResource, Logger& logger)
+  : m_cache{std::move(createResource)}
   , m_logger{logger}
 {
 }
@@ -51,13 +52,20 @@ void MaterialManager::reload(std::shared_ptr<const GameAssetSources> assetSource
 {
   contract_pre(assetSources != nullptr);
 
-  clear();
+  m_cache.removeOutdated(*assetSources);
 
-  loadMaterialCollections(*assetSources, m_createResource, m_logger)
+  const auto createResource = [&](const auto& key, auto textureLoader) {
+    return m_cache.resource(key, assetSources, std::move(textureLoader));
+  };
+
+  // The previous materials keep their textures in use until the new materials use them.
+  loadMaterialCollections(*assetSources, createResource, m_logger)
     | kdl::transform([&](auto materialCollections) {
+        clear();
         setMaterialCollections(std::move(materialCollections));
       })
     | kdl::transform_error([&](auto e) {
+        clear();
         m_logger.error() << "Could not reload material collections: " + e.msg;
       });
 }

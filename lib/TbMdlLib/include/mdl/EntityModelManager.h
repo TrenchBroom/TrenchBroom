@@ -20,6 +20,7 @@
 #pragma once
 
 #include "gl/ResourceId.h"
+#include "mdl/AssetCache.h"
 #include "mdl/EntityModel.h"
 #include "mdl/ModelSpecification.h"
 
@@ -53,7 +54,7 @@ enum class Orientation;
 class EntityModelManager
 {
 private:
-  CreateEntityModelDataResource m_createResource;
+  mutable AssetCache<std::filesystem::path, EntityModelData, kdl::path_hash> m_cache;
   Logger& m_logger;
 
   std::shared_ptr<const AssetSources> m_assetSources;
@@ -72,8 +73,9 @@ public:
   void clear();
 
   /**
-   * Sets the sources to load models from and removes all models that were loaded from
-   * other sources. Must be called before requesting any models.
+   * Sets the sources to load models from and removes the models that would be different
+   * if they were loaded from these sources. Waits for models that are being loaded. Must
+   * be called before requesting any models.
    */
   void reload(std::shared_ptr<const AssetSources> assetSources);
 
