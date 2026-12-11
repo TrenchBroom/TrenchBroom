@@ -26,7 +26,6 @@
 #include "kd/flat_map.h"
 #include "kd/flat_set.h"
 
-#include <limits>
 #include <vector>
 
 namespace tb::mdl
@@ -129,16 +128,30 @@ public:
 private:
   /**
    * Find the best matching face from the left polyhedron for the given face of the right
-   * polyhedron. The best match is determined using the matching score (see function
-   * findMatchingLeftFaces). If multiple faces of the left polyhedron have a maximal
-   * matching score with the given face of the right polyhedron, this function selects a
-   * face based upon the dot products of the face normals.
+   * polyhedron. A face of the left polyhedron with the same vertex positions as the given
+   * face is the best match. Otherwise, the best match is determined using the matching
+   * score (see function findMatchingLeftFaces). If multiple faces of the left polyhedron
+   * have a maximal matching score with the given face of the right polyhedron, this
+   * function selects a face based upon the dot products of the face normals.
    *
    * @param rightFace the face of the right polyhedron to find a match for
    * @return a best matching face of the left polyhedron
    */
   Face* findBestMatchingLeftFace(Face* rightFace) const
   {
+    const auto rightPositions = rightFace->vertexPositions();
+
+    auto* firstLeftFace = m_left.faces().front();
+    auto* currentLeftFace = firstLeftFace;
+    do
+    {
+      if (currentLeftFace->hasVertexPositions(rightPositions))
+      {
+        return currentLeftFace;
+      }
+      currentLeftFace = currentLeftFace->next();
+    } while (currentLeftFace != firstLeftFace);
+
     const auto matchingFaces = findMatchingLeftFaces(rightFace);
     contract_assert(!matchingFaces.empty());
 
@@ -243,8 +256,7 @@ private:
    *
    * The matching score between the given faces is the number of all pairs of a vertex of
    * the given left face and a vertex of the given right face which are also in the vertex
-   * relation, unless the faces are identical. In that case, this function returns a
-   * perfect match score.
+   * relation.
    *
    * @param leftFace a face of the left polyhedron
    * @param rightFace a face of the right polyhedron
@@ -252,13 +264,6 @@ private:
    */
   std::size_t computeMatchScore(Face* leftFace, Face* rightFace) const
   {
-    if (
-      leftFace->vertexCount() == rightFace->vertexCount()
-      && leftFace->hasVertexPositions(rightFace->vertexPositions()))
-    {
-      return std::numeric_limits<std::size_t>::max();
-    }
-
     std::size_t result = 0;
     visitMatchingVertexPairs(
       leftFace, rightFace, [&result](auto* /* leftVertex */, auto* /* rightVertex */) {
