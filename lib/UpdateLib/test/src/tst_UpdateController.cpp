@@ -17,6 +17,8 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <QFileInfo>
+#include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QtTest/QSignalSpy>
 
@@ -52,6 +54,8 @@ const auto v2 = Release<TestVersion>{
   "v2",
   "v2_url",
   {Asset{"V2 asset", QUrl{"asset_url_v2"}, 456}}};
+const auto v3WithoutAssets =
+  Release<TestVersion>{TestVersion{3}, false, false, "v3", "v3_url", {}};
 
 template <typename State>
 bool waitForState(
@@ -98,8 +102,8 @@ TEST_CASE("UpdateController")
 
     auto installUpdate = InstallUpdate{[](auto, auto, auto) {}};
 
-    const auto fixturePath = QDir::currentPath() + "/fixture/update_controller";
-    const auto workDirPath = fixturePath + "/work";
+    auto workDir = QTemporaryDir{};
+    REQUIRE(workDir.isValid());
 
     auto config = UpdateConfig{
       [](auto& updateController) {
@@ -120,7 +124,7 @@ TEST_CASE("UpdateController")
       "/path/to/app",
       false,
       "relative/app",
-      workDirPath,
+      workDir.path(),
       logFile.fileName()};
     auto updateController = std::make_unique<UpdateController>(httpClient, config);
 
@@ -155,6 +159,25 @@ TEST_CASE("UpdateController")
             UpdateAvailableState{makeUpdateInfo<TestVersion>(
                                    TestVersion{1}, v2, describeVersion, chooseFirstAsset)
                                    .value()}});
+      }
+
+      SECTION("falls back to an older release if the newest has no suitable asset")
+      {
+        httpClient.pendingGetOperation->successCallback(
+          makeGetReleasesJson({v1, v2, v3WithoutAssets}));
+        CHECK(
+          spyState()
+          == UpdateControllerState{
+            UpdateAvailableState{makeUpdateInfo<TestVersion>(
+                                   TestVersion{1}, v2, describeVersion, chooseFirstAsset)
+                                   .value()}});
+      }
+
+      SECTION("state changes to UpToDateState if no newer release has a suitable asset")
+      {
+        httpClient.pendingGetOperation->successCallback(
+          makeGetReleasesJson({v1, v3WithoutAssets}));
+        CHECK(spyState() == UpdateControllerState{UpToDateState{"Version 1"}});
       }
 
       SECTION("calling again while check is pending does nothing")
@@ -201,6 +224,24 @@ TEST_CASE("UpdateController")
         CHECK(spyState() == UpdateControllerState{UpdateErrorState{"some error"}});
       }
 
+      SECTION("state changes to UpdateErrorState when downloaded file is incomplete")
+      {
+        auto packageFile = QTemporaryFile{};
+        REQUIRE(packageFile.open());
+        REQUIRE(packageFile.write(QByteArray{455, 'x'}) == 455);
+        packageFile.close();
+
+        const auto packagePath = packageFile.fileName();
+        REQUIRE(QFileInfo::exists(packagePath));
+
+        httpClient.pendingDownloadOperation->successCallback(packageFile);
+        CHECK(
+          spyState()
+          == UpdateControllerState{
+            UpdateErrorState{"Downloaded update file is incomplete"}});
+        CHECK(!QFileInfo::exists(packagePath));
+      }
+
       SECTION("state changes to PreparingUpdateState when download succeeds")
       {
         auto mutex = std::mutex{};
@@ -215,7 +256,10 @@ TEST_CASE("UpdateController")
           cv.notify_one();
         };
 
-        auto packageFile = QFile{fixturePath + "/package/update.zip"};
+        auto packageFile = QTemporaryFile{};
+        REQUIRE(packageFile.open());
+        REQUIRE(packageFile.write(QByteArray{456, 'x'}) == 456);
+        packageFile.close();
 
         prepareUpdate = [&](const auto& downloadedUpdatePath, const auto&) {
           CHECK(downloadedUpdatePath == packageFile.fileName());

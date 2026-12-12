@@ -47,6 +47,7 @@ TEST_CASE("GithubApi")
         false,
         false,
         parseVersion,
+        chooseFirstAsset,
         [](const auto&) { FAIL("getLatestReleaseCallback should not be called"); },
         [](const auto& error) { CHECK(error == "some error"); });
 
@@ -56,6 +57,8 @@ TEST_CASE("GithubApi")
 
     SECTION("passes expected release if getReleases succeeds")
     {
+      static const auto asset = Asset{"asset", QUrl{"asset_url"}, 123};
+
       using T = std::tuple<
         QList<Release<TestVersion>>,
         TestVersion,
@@ -71,67 +74,91 @@ TEST_CASE("GithubApi")
          expectedRelease] = GENERATE(values<T>({
           {{}, TestVersion{1}, false, false, std::nullopt},
           {{
+             Release<TestVersion>{TestVersion{3}, false, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           false,
+           false,
+           Release<TestVersion>{TestVersion{3}, false, false, "v3", "", {asset}}},
+          {{
+             Release<TestVersion>{TestVersion{3}, false, true, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           false,
+           false,
+           std::nullopt},
+          {{
+             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           false,
+           false,
+           std::nullopt},
+          {{
+             Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {asset}},
+             Release<TestVersion>{TestVersion{4}, true, true, "v4", "", {asset}},
+             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           true,
+           false,
+           Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {asset}}},
+
+          {{
+             Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {asset}},
+             Release<TestVersion>{TestVersion{4}, true, true, "v4", "", {asset}},
+             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           true,
+           true,
+           Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {asset}}},
+
+          {{
+             Release<TestVersion>{TestVersion{5}, true, true, "v5", "", {asset}},
+             Release<TestVersion>{TestVersion{4}, false, true, "v4", "", {asset}},
+             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
+           },
+           TestVersion{2},
+           false,
+           true,
+           Release<TestVersion>{TestVersion{4}, false, true, "v4", "", {asset}}},
+
+          // the newest release has no suitable asset
+          {{
+             Release<TestVersion>{TestVersion{5}, false, false, "v5", "", {}},
+             Release<TestVersion>{TestVersion{4}, false, false, "v4", "", {asset}},
+             Release<TestVersion>{TestVersion{3}, false, false, "v3", "", {asset}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+           },
+           TestVersion{2},
+           false,
+           false,
+           Release<TestVersion>{TestVersion{4}, false, false, "v4", "", {asset}}},
+
+          // only the current and older releases have a suitable asset
+          {{
+             Release<TestVersion>{TestVersion{4}, false, false, "v4", "", {}},
              Release<TestVersion>{TestVersion{3}, false, false, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
-           },
-           TestVersion{2},
-           false,
-           false,
-           Release<TestVersion>{TestVersion{3}, false, false, "v3", "", {}}},
-          {{
-             Release<TestVersion>{TestVersion{3}, false, true, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
+             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {asset}},
+             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {asset}},
            },
            TestVersion{2},
            false,
            false,
            std::nullopt},
-          {{
-             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
-           },
-           TestVersion{2},
-           false,
-           false,
-           std::nullopt},
-          {{
-             Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {}},
-             Release<TestVersion>{TestVersion{4}, true, true, "v4", "", {}},
-             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
-           },
-           TestVersion{2},
-           true,
-           false,
-           Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {}}},
-
-          {{
-             Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {}},
-             Release<TestVersion>{TestVersion{4}, true, true, "v4", "", {}},
-             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
-           },
-           TestVersion{2},
-           true,
-           true,
-           Release<TestVersion>{TestVersion{5}, false, true, "v5", "", {}}},
-
-          {{
-             Release<TestVersion>{TestVersion{5}, true, true, "v5", "", {}},
-             Release<TestVersion>{TestVersion{4}, false, true, "v4", "", {}},
-             Release<TestVersion>{TestVersion{3}, true, false, "v3", "", {}},
-             Release<TestVersion>{TestVersion{2}, false, false, "v2", "", {}},
-             Release<TestVersion>{TestVersion{1}, false, false, "v1", "", {}},
-           },
-           TestVersion{2},
-           false,
-           true,
-           Release<TestVersion>{TestVersion{4}, false, true, "v4", "", {}}},
         }));
 
       CAPTURE(
@@ -145,6 +172,7 @@ TEST_CASE("GithubApi")
         includePreReleases,
         includeDraftReleases,
         parseVersion,
+        chooseFirstAsset,
         [&, expectedRelease_ = expectedRelease](const auto& release) {
           CHECK(release == expectedRelease_);
         },
