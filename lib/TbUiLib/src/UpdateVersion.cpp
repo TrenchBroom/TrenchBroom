@@ -200,18 +200,18 @@ auto buildAssetPattern()
 {
 #if defined(Q_OS_WIN)
   return QRegularExpression{
-    R"(TrenchBroom-Win64-AMD64-v\d{4}\.\d+(?:-RC(\d+))?-Release.zip)"};
+    R"(^TrenchBroom-Win64-AMD64-v\d{4}\.\d+(?:-RC(\d+))?-Release\.zip$)"};
 #elif defined(Q_OS_MACOS)
 #if defined(__arm64__)
   return QRegularExpression{
-    R"(TrenchBroom-macOS-(?:arm64|universal)-v\d{4}\.\d+(?:-RC(\d+))?-Release.zip)"};
+    R"(^TrenchBroom-macOS-(?:arm64|universal)-v\d{4}\.\d+(?:-RC(\d+))?-Release\.zip$)"};
 #else
   return QRegularExpression{
-    R"(TrenchBroom-macOS-(?:x86_64|universal)-v\d{4}\.\d+(?:-RC(\d+))?-Release.zip)"};
+    R"(^TrenchBroom-macOS-(?:x86_64|universal)-v\d{4}\.\d+(?:-RC(\d+))?-Release\.zip$)"};
 #endif
 #else
   return QRegularExpression{
-    R"(TrenchBroom-Linux-x86_64-v\d{4}\.\d+(?:-RC(\d+))?-Release.zip)"};
+    R"(^TrenchBroom-Linux-x86_64-v\d{4}\.\d+(?:-RC(\d+))?-Release\.zip$)"};
 #endif
 }
 } // namespace
