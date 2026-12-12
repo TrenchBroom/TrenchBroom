@@ -939,9 +939,8 @@ Result<EntityModelData> loadAssimpModel(
 
   try
   {
-    constexpr auto assimpFlags = aiProcess_Triangulate | aiProcess_JoinIdenticalVertices
-                                 | aiProcess_FlipWindingOrder | aiProcess_SortByPType
-                                 | aiProcess_FlipUVs;
+    constexpr auto assimpFlags = aiProcess_Triangulate | aiProcess_FlipWindingOrder
+                                 | aiProcess_SortByPType | aiProcess_FlipUVs;
 
     const auto modelPath = path.string();
 

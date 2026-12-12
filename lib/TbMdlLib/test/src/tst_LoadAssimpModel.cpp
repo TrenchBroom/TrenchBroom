@@ -132,6 +132,25 @@ TEST_CASE("loadAssimpModel")
     CHECK(vm::approx(modelData.value().bounds(0)) == vm::bbox3f{{0, 0, 0}, {0, 1, 1}});
   }
 
+  SECTION("model with coincident vertices on different bones")
+  {
+    // Regression test for https://github.com/TrenchBroom/TrenchBroom/issues/5538: the
+    // model has 50 quads that coincide in the reference pose. Each quad belongs to its
+    // own bone, and the bones move the quads apart.
+    const auto basePath =
+      getFixtureRoot() / "test/mdl/LoadAssimpModel/coincidentVertices";
+    auto fs = fs::DiskFileSystem{basePath};
+
+    auto modelData = loadAssimpModel("small_particles.mdl", fs, logger);
+    REQUIRE(modelData);
+
+    REQUIRE(modelData.value().surfaceCount() == 1);
+    REQUIRE(modelData.value().frameCount() == 1);
+    CHECK(
+      vm::approx(modelData.value().bounds(0), 0.001f)
+      == vm::bbox3f{{-8.6661f, -12.5035f, -4.4962f}, {13.3247f, 10.4352f, 24.8940f}});
+  }
+
   SECTION("model with additive texture")
   {
     const auto basePath = getFixtureRoot() / "test/mdl/LoadAssimpModel/additiveTexture";
