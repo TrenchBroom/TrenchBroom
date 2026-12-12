@@ -236,3 +236,99 @@ jobs:
               issue_number: context.payload.issue.number,
               body,
             });
+
+  runci:
+    if: ${{ github.event.issue.pull_request && startsWith(github.event.comment.body, '@bot runci') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      pull-requests: write
+      issues: write
+
+    steps:
+      - name: Parse command and validate caller
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const body = context.payload.comment.body.trim();
+            if (!/^@bot\s+runci$/.test(body)) {
+              core.setFailed("Invalid command. Use '@bot runci'.");
+              return;
+            }
+
+            const allowedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+            const association = context.payload.comment.author_association;
+            if (!allowedAssociations.has(association)) {
+              core.setFailed(`User is not allowed to run this command (author_association=${association}).`);
+              return;
+            }
+
+            await github.rest.reactions.createForIssueComment({
+              ...context.repo,
+              comment_id: context.payload.comment.id,
+              content: "+1",
+            });
+
+      # Re-run the PR's own CI run instead of calling the CI workflows from here: this workflow
+      # runs on master with access to the signing secrets, and its checks don't count for the PR.
+      - name: Re-run CI
+        id: rerun
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const pull_number = context.payload.issue.number;
+            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number });
+
+            const fail = (reason) => {
+              core.setOutput("reason", reason);
+              core.setFailed(reason);
+            };
+
+            const findRun = async () => {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                owner,
+                repo,
+                workflow_id: "ci.yml",
+                event: "pull_request",
+                head_sha: pr.head.sha,
+                per_page: 1,
+              });
+              return data.workflow_runs[0];
+            };
+
+            // The first attempt may not have finished yet if the PR was only just pushed.
+            const isPending = (run) => !run || (run.run_attempt === 1 && run.status !== "completed");
+            let run = await findRun();
+            for (let i = 0; i < 12 && isPending(run); ++i) {
+              await new Promise((resolve) => setTimeout(resolve, 10000));
+              run = await findRun();
+            }
+
+            if (!run) {
+              fail(`There is no CI run for ${pr.head.sha}. Does the PR have merge conflicts?`);
+              return;
+            }
+            if (run.status !== "completed") {
+              fail(`CI is already running for ${pr.head.sha}: ${run.html_url}`);
+              return;
+            }
+            if (run.conclusion === "action_required") {
+              fail(`The workflows of this PR need approval first. Approving them also starts CI: ${run.html_url}`);
+              return;
+            }
+
+            await github.rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
+
+      - name: Comment failure
+        if: ${{ failure() }}
+        uses: actions/github-script@v7
+        env:
+          REASON: ${{ steps.rerun.outputs.reason }}
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: context.payload.issue.number,
+              body: `CI was not started. ${process.env.REASON || "Check the workflow logs for details."}`,
+            });
