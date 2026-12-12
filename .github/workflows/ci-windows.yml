@@ -92,6 +92,12 @@ jobs:
           path: cmakebuild/*.zip
           retention-days: 1
 
+      - name: Wait for unsigned artifact to become available
+        # SignPath sometimes can't find the artifact right after the upload.
+        if: ${{ env.TB_SIGN_WINDOWS == 'true' }}
+        shell: pwsh
+        run: Start-Sleep -Seconds 30
+
       - name: Submit SignPath signing request
         if: ${{ env.TB_SIGN_WINDOWS == 'true' }}
         uses: signpath/github-action-submit-signing-request@v2
