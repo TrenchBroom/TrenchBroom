@@ -327,14 +327,15 @@ void IssueBrowserView::itemRightClicked(const QPoint& pos)
   }
 
   auto* popupMenu = new QMenu{this};
+  popupMenu->setAttribute(Qt::WA_DeleteOnClose);
   popupMenu->addAction(tr("Show"), this, &IssueBrowserView::showIssues);
   popupMenu->addAction(tr("Hide"), this, &IssueBrowserView::hideIssues);
 
   const auto quickFixes = collectQuickFixes(selectedIndexes);
   if (!quickFixes.empty())
   {
-    auto* quickFixMenu = new QMenu{};
-    quickFixMenu->setTitle(tr("Fix"));
+    popupMenu->addSeparator();
+    auto* quickFixMenu = popupMenu->addMenu(tr("Fix"));
 
     for (const auto* quickFix : quickFixes)
     {
@@ -343,9 +344,6 @@ void IssueBrowserView::itemRightClicked(const QPoint& pos)
           applyQuickFix(*quickFix);
         });
     }
-
-    popupMenu->addSeparator();
-    popupMenu->addMenu(quickFixMenu);
   }
 
   // `pos` is in m_tableView->viewport() coordinates as per:

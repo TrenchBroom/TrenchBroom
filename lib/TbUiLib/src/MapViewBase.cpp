@@ -85,6 +85,7 @@
 #include "ui/MapViewToolBox.h"
 #include "ui/MapWindow.h"
 #include "ui/QKeySequenceUtils.h"
+#include "ui/QMenuUtils.h"
 #include "ui/SelectionTool.h"
 #include "ui/SignalDelayer.h"
 
@@ -1374,8 +1375,8 @@ void MapViewBase::showPopupMenuLater()
     menu.addSeparator();
   }
 
-  menu.addMenu(makeEntityGroupsMenu(mdl::EntityDefinitionType::Point));
-  menu.addMenu(makeEntityGroupsMenu(mdl::EntityDefinitionType::Brush));
+  menu.addMenu(makeEntityGroupsMenu(mdl::EntityDefinitionType::Point, &menu));
+  menu.addMenu(makeEntityGroupsMenu(mdl::EntityDefinitionType::Brush, &menu));
 
   menu.exec(QCursor::pos());
 
@@ -1435,9 +1436,10 @@ void MapViewBase::dropEvent(QDropEvent* dropEvent)
   dropEvent->acceptProposedAction();
 }
 
-QMenu* MapViewBase::makeEntityGroupsMenu(const mdl::EntityDefinitionType type)
+QMenu* MapViewBase::makeEntityGroupsMenu(
+  const mdl::EntityDefinitionType type, QWidget* parent)
 {
-  auto* menu = new QMenu{};
+  auto* menu = new QMenu{parent};
 
   switch (type)
   {
@@ -1464,7 +1466,7 @@ QMenu* MapViewBase::makeEntityGroupsMenu(const mdl::EntityDefinitionType type)
     if (!std::ranges::empty(creatableDefinitions))
     {
       const auto groupName = QString::fromStdString(displayName(group));
-      auto* groupMenu = new QMenu{groupName};
+      auto* groupMenu = new QMenu{groupName, menu};
 
       for (const auto* definition : creatableDefinitions)
       {
@@ -1488,6 +1490,7 @@ QMenu* MapViewBase::makeEntityGroupsMenu(const mdl::EntityDefinitionType type)
         action->setData(QVariant::fromValue(QString::fromStdString(definition->name)));
       }
 
+      splitMenu(*groupMenu, maxMenuSize(*screen()));
       menu->addMenu(groupMenu);
     }
   }

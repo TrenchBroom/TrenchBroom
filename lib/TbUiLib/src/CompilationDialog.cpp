@@ -294,6 +294,7 @@ void CompilationDialog::profileChanged()
 void CompilationDialog::showContextMenu(const QPoint& pos)
 {
   auto* menu = m_output->createStandardContextMenu();
+  menu->setAttribute(Qt::WA_DeleteOnClose);
   menu->addSeparator();
   menu->addAction(tr("Clear"), m_output, &QTextEdit::clear);
   menu->popup(m_output->mapToGlobal(pos));

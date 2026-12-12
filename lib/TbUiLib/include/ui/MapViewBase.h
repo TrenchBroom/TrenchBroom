@@ -373,7 +373,7 @@ protected: // QWidget overrides
   void dropEvent(QDropEvent* event) override;
 
 private:
-  QMenu* makeEntityGroupsMenu(mdl::EntityDefinitionType type);
+  QMenu* makeEntityGroupsMenu(mdl::EntityDefinitionType type, QWidget* parent);
 
   bool canMergeGroups() const;
   bool canMakeSelectionStructural() const;
