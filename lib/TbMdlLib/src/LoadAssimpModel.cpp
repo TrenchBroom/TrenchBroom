@@ -867,8 +867,6 @@ Result<void> loadSceneFrame(
     scene.mRootNode->mTransformation,
     getAxisTransform(scene));
 
-  auto points = std::vector<vm::vec3f>{};
-
   return meshes | std::views::transform([&](const auto& mesh) {
            return std::tuple{mesh, getMeshIndex(scene, *mesh.m_mesh)};
          })
@@ -882,16 +880,14 @@ Result<void> loadSceneFrame(
                       mesh.m_axisTransform,
                       boneTransforms)
                     | kdl::transform([&](const auto& vertices) {
-                        for (const auto& v : vertices)
-                        {
-                          points.push_back(v.attr);
-                        }
-
                         return computeMeshData(mesh, *meshIndex, vertices);
                       });
            }))
          | kdl::fold | kdl::and_then([&](const auto& meshData) -> Result<void> {
-             const auto frameBounds = vm::bbox3f::build(points);
+             const auto frameBounds = vm::bbox3f::build(
+               meshData | std::views::transform(&AssimpComputedMeshData::m_vertices)
+               | std::views::join
+               | std::views::transform([](const auto& vertex) { return vertex.attr; }));
              if (!frameBounds)
              {
                // passing empty bounds as bbox crashes the program, don't let it happen
