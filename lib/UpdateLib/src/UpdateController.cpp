@@ -266,8 +266,20 @@ void UpdateController::downloadAndPrepareUpdate()
         auto op = downloadAsset(
           m_httpClient,
           updateAvailableState.updateInfo.asset,
-          [&](const auto& file) {
+          [this, expectedSize = updateAvailableState.updateInfo.asset.size](auto& file) {
             const auto downloadedUpdatePath = file.fileName();
+
+            if (const auto size = static_cast<std::size_t>(file.size());
+                size != expectedSize)
+            {
+              log(tr("Downloaded update file %1 has %2 bytes, expected %3")
+                    .arg(downloadedUpdatePath)
+                    .arg(size)
+                    .arg(expectedSize));
+              file.remove();
+              setState(UpdateErrorState{"Downloaded update file is incomplete"});
+              return;
+            }
 
             auto* watcher = new QFutureWatcher<UpdateControllerState>{this};
             connect(
