@@ -10,11 +10,12 @@ permissions:
 
 jobs:
   comment:
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success' }}
+    # The first attempt of a PR run doesn't build anything, see ci.yml.
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.run_attempt > 1 && github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Post links to build artifacts
+      - name: Add links to build artifacts to the runci comment
         uses: actions/github-script@v7
         with:
           script: |
@@ -34,6 +35,20 @@ jobs:
               return;
             }
 
+            // The runci command in pr-bot.yml adds the run URL to the comment that requested the run.
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: pr.number,
+            });
+            const comment = comments.findLast(
+              (c) => c.body.startsWith("@bot runci") && c.body.includes(run.html_url)
+            );
+            if (!comment) {
+              core.info(`Run ${run.id} was not requested by a comment.`);
+              return;
+            }
+
             const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
               owner,
               repo,
@@ -44,13 +59,24 @@ jobs:
               return;
             }
 
-            const links = artifacts
+            // Re-runs keep the artifacts of earlier attempts, so only link the latest one for each name.
+            const latestArtifacts = new Map(
+              artifacts
+                .sort((a, b) => a.created_at.localeCompare(b.created_at))
+                .map((a) => [a.name, a])
+            );
+            const links = [...latestArtifacts.values()]
               .sort((a, b) => a.name.localeCompare(b.name))
               .map((a) => `- [${a.name}](${run.html_url}/artifacts/${a.id})`);
 
-            await github.rest.issues.createComment({
+            await github.rest.issues.updateComment({
               owner,
               repo,
-              issue_number: pr.number,
-              body: [`CI succeeded for ${run.head_sha}. Builds:`, ...links].join("\n"),
+              comment_id: comment.id,
+              body: [
+                "@bot runci",
+                "",
+                `CI run for ${run.head_sha} succeeded: ${run.html_url}`,
+                ...links,
+              ].join("\n"),
             });

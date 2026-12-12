@@ -318,6 +318,14 @@ jobs:
               return;
             }
 
+            // pr-build-artifacts.yml finds this comment by the run URL and adds the builds to it.
+            await github.rest.issues.updateComment({
+              owner,
+              repo,
+              comment_id: context.payload.comment.id,
+              body: `@bot runci\n\nCI run for ${pr.head.sha}: ${run.html_url}`,
+            });
+
             await github.rest.actions.reRunWorkflow({ owner, repo, run_id: run.id });
 
       - name: Comment failure
