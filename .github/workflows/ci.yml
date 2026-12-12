@@ -12,14 +12,31 @@ permissions:
   actions: write
 
 jobs:
+  # A push to a PR only runs this job. Comment "@bot runci" on the PR to re-run the workflow
+  # and start the builds, see pr-bot.yml.
+  gate:
+    runs-on: ubuntu-latest
+    permissions: {}
+    outputs:
+      build: ${{ github.event_name != 'pull_request' || github.run_attempt > 1 }}
+    steps:
+      - name: Decide whether to build
+        run: echo "event=${{ github.event_name }} attempt=${{ github.run_attempt }}"
+
   linux:
+    needs: gate
+    if: ${{ needs.gate.outputs.build == 'true' }}
     uses: ./.github/workflows/ci-linux.yml
     secrets: inherit
 
   macos:
+    needs: gate
+    if: ${{ needs.gate.outputs.build == 'true' }}
     uses: ./.github/workflows/ci-macos.yml
     secrets: inherit
 
   windows:
+    needs: gate
+    if: ${{ needs.gate.outputs.build == 'true' }}
     uses: ./.github/workflows/ci-windows.yml
     secrets: inherit
