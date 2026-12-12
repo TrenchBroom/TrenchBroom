@@ -85,7 +85,7 @@ auto createEnvironmentConfig()
 {
   return std::make_unique<mdl::EnvironmentConfig>(mdl::EnvironmentConfig{
     .appFolderPath = SystemPaths::appDirectory(),
-    .userDataFolderPath = SystemPaths::userDataDirectory(),
+    .documentsFolderPath = SystemPaths::documentsDirectory(),
     .tempFolderPath = SystemPaths::tempDirectory(),
     .defaultAssetFolderPaths =
       SystemPaths::findResourceDirectories(std::filesystem::path{"defaults"}),

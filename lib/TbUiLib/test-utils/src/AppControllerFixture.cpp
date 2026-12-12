@@ -30,6 +30,7 @@ namespace tb::ui
 namespace
 {
 const auto appPath = std::filesystem::path{"__app"};
+const auto documentsPath = std::filesystem::path{"__documents"};
 const auto tempPath = std::filesystem::path{"__temp"};
 
 const auto gamesPath = std::filesystem::path{"games"};
@@ -37,9 +38,11 @@ const auto userPath = std::filesystem::path{"user"};
 
 auto createEnvironmentConfig(fs::TestEnvironment& testEnvironment)
 {
+  testEnvironment.createDirectory(documentsPath);
+
   return std::make_unique<mdl::EnvironmentConfig>(
     testEnvironment.dir() / appPath,
-    testEnvironment.dir() / userPath,
+    testEnvironment.dir() / documentsPath,
     testEnvironment.dir() / tempPath,
     std::vector<std::filesystem::path>{});
 }

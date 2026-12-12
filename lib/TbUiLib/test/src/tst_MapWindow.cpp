@@ -19,6 +19,8 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QFileDialog>
+#include <QTimer>
 
 #include "TestEnvironment.h"
 #include "base/Result.h"
@@ -27,20 +29,50 @@
 #include "gl/ResourceManager.h"
 #include "gl/TestGl.h"
 #include "gl/TestUtils.h"
+#include "mdl/EnvironmentConfig.h"
 #include "mdl/GameConfigFixture.h"
 #include "mdl/Grid.h"
 #include "mdl/Map.h"
 #include "mdl/MapFormat.h"
 #include "ui/AppControllerFixture.h"
 #include "ui/CatchConfig.h"
+#include "ui/DisableNativeDialogs.h"
 #include "ui/MapDocument.h"
 #include "ui/MapDocumentFixture.h"
 #include "ui/MapWindow.h"
+#include "ui/QPathUtils.h"
+
+#include <filesystem>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
 namespace tb::ui
 {
+namespace
+{
+
+/**
+ * Shows the save dialog, cancels it and returns the path that was initially selected.
+ */
+std::optional<std::filesystem::path> initialSaveDialogPath(MapWindow& window)
+{
+  const auto disableNativeDialogs = DisableNativeDialogs{};
+
+  auto path = std::optional<std::filesystem::path>{};
+  QTimer::singleShot(0, &window, [&]() {
+    if (auto* dialog = window.findChild<QFileDialog*>())
+    {
+      path = pathFromQString(dialog->selectedFiles().value(0));
+      dialog->reject();
+    }
+  });
+
+  window.saveDocumentAs();
+  return path;
+}
+
+} // namespace
 
 // Simple resource type for testing resource processing
 struct TestResource
@@ -95,6 +127,29 @@ TEST_CASE("MapWindow")
     CHECK(loadedGridSize != changedGridSize);
     CHECK(gridChoice->currentIndex() == loadedGridIndex);
     CHECK(gridChoice->currentData().toInt() == loadedGridSize);
+  }
+
+  SECTION("saveDocumentAs")
+  {
+    SECTION("suggests the documents folder for a new map")
+    {
+      CHECK(
+        initialSaveDialogPath(window)
+        == appController.environmentConfig().documentsFolderPath / "unnamed.map");
+    }
+
+    SECTION("suggests the current path for a saved map")
+    {
+      const auto path = getFixtureRoot() / "test/ui/MapDocument/emptyValveMap.map";
+      REQUIRE(window.document().load(
+        appController.environmentConfig(),
+        mdl::QuakeGameInfo,
+        mdl::MapFormat::Unknown,
+        vm::bbox3d{8192.0},
+        path));
+
+      CHECK(initialSaveDialogPath(window) == path);
+    }
   }
 
   SECTION("canReloadAssets returns false when resources need processing")
