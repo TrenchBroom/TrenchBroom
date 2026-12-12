@@ -91,9 +91,9 @@ QString describeVersion(const TestVersion& version)
   return QString{"Version %1"}.arg(version.v);
 }
 
-Asset chooseFirstAsset(const QList<Asset>& assets)
+std::optional<Asset> chooseFirstAsset(const QList<Asset>& assets)
 {
-  return assets.front();
+  return !assets.empty() ? std::optional{assets.front()} : std::nullopt;
 }
 
 QByteArray makeGetReleasesJson(const QList<Release<TestVersion>>& releases)

@@ -185,7 +185,7 @@ public:
     bool includeDraftReleases,
     ParseVersion<Version> parseVersion,
     DescribeVersion<Version> describeVersion_,
-    ChooseAsset chooseAsset_)
+    ChooseAsset chooseAsset)
   {
     if (
       std::holds_alternative<IdleState>(m_state)
@@ -199,22 +199,18 @@ public:
         includePreReleases,
         includeDraftReleases,
         std::move(parseVersion),
+        chooseAsset,
         [this,
          currentVersion,
          describeVersion = std::move(describeVersion_),
-         chooseAsset = std::move(chooseAsset_)](auto release) {
-          if (release)
+         chooseAsset](auto release) {
+          auto updateInfo = release
+                              ? makeUpdateInfo<Version>(
+                                  currentVersion, *release, describeVersion, chooseAsset)
+                              : std::nullopt;
+          if (updateInfo)
           {
-            if (
-              const auto updateInfo = makeUpdateInfo<Version>(
-                currentVersion, *release, describeVersion, chooseAsset))
-            {
-              setState(UpdateAvailableState{std::move(*updateInfo)});
-            }
-            else
-            {
-              setState(UpdateErrorState{"No suitable asset found"});
-            }
+            setState(UpdateAvailableState{std::move(*updateInfo)});
           }
           else
           {

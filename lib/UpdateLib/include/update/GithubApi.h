@@ -29,6 +29,7 @@
 #include "update/Asset.h"
 #include "update/HttpClient.h"
 #include "update/Release.h"
+#include "update/UpdateInfo.h"
 #include "update/Version.h"
 
 #include <algorithm>
@@ -200,6 +201,10 @@ template <typename Version>
 using GetLatestReleaseCallback =
   std::function<void(const std::optional<Release<Version>>&)>;
 
+/**
+ * Finds the newest release for which the given function can choose an asset. Passes
+ * std::nullopt to the callback if that release isn't newer than the current version.
+ */
 template <typename Version>
 HttpOperation* getLatestRelease(
   const HttpClient& httpClient,
@@ -209,6 +214,7 @@ HttpOperation* getLatestRelease(
   const bool includePreReleases,
   const bool includeDraftReleases,
   ParseVersion<Version> parseVersion,
+  ChooseAsset chooseAsset,
   GetLatestReleaseCallback<Version> getLatestReleaseCallback_,
   HttpClient::ErrorCallback errorCallback)
 {
@@ -216,7 +222,8 @@ HttpOperation* getLatestRelease(
     [=, getLatestReleaseCallback = std::move(getLatestReleaseCallback_)](auto releases) {
       erase_if(releases, [&](const auto& release) {
         return (!includeDraftReleases && release.draft)
-               || (!includePreReleases && release.prerelease);
+               || (!includePreReleases && release.prerelease)
+               || !chooseAsset(release.assets);
       });
 
       if (auto iLatestRelease = std::ranges::max_element(releases);

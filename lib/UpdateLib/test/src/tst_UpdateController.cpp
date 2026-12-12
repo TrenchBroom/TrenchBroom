@@ -52,6 +52,8 @@ const auto v2 = Release<TestVersion>{
   "v2",
   "v2_url",
   {Asset{"V2 asset", QUrl{"asset_url_v2"}, 456}}};
+const auto v3WithoutAssets =
+  Release<TestVersion>{TestVersion{3}, false, false, "v3", "v3_url", {}};
 
 template <typename State>
 bool waitForState(
@@ -155,6 +157,25 @@ TEST_CASE("UpdateController")
             UpdateAvailableState{makeUpdateInfo<TestVersion>(
                                    TestVersion{1}, v2, describeVersion, chooseFirstAsset)
                                    .value()}});
+      }
+
+      SECTION("falls back to an older release if the newest has no suitable asset")
+      {
+        httpClient.pendingGetOperation->successCallback(
+          makeGetReleasesJson({v1, v2, v3WithoutAssets}));
+        CHECK(
+          spyState()
+          == UpdateControllerState{
+            UpdateAvailableState{makeUpdateInfo<TestVersion>(
+                                   TestVersion{1}, v2, describeVersion, chooseFirstAsset)
+                                   .value()}});
+      }
+
+      SECTION("state changes to UpToDateState if no newer release has a suitable asset")
+      {
+        httpClient.pendingGetOperation->successCallback(
+          makeGetReleasesJson({v1, v3WithoutAssets}));
+        CHECK(spyState() == UpdateControllerState{UpToDateState{"Version 1"}});
       }
 
       SECTION("calling again while check is pending does nothing")

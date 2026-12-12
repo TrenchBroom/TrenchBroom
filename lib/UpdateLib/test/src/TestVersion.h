@@ -23,6 +23,8 @@
 
 #include "update/Release.h"
 
+#include <optional>
+
 namespace upd
 {
 
@@ -37,7 +39,7 @@ struct TestVersion
 
 std::optional<TestVersion> parseVersion(const QString& str);
 QString describeVersion(const TestVersion& version);
-Asset chooseFirstAsset(const QList<Asset>& assets);
+std::optional<Asset> chooseFirstAsset(const QList<Asset>& assets);
 
 QByteArray makeGetReleasesJson(const QList<Release<TestVersion>>& releases);
 

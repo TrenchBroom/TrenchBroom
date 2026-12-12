@@ -17,7 +17,9 @@ and platforms. It implements an update process that contains the following steps
 
 To check for an update, the library queries the github API to find all releases. The
 releases are filtered depending on whether pre-releases should be included, then the
-appropriate asset for the platform is selected.
+newest release that has an appropriate asset for the platform is selected. This allows
+changing how an application is packaged: Versions that don't support the new assets are
+updated to the newest release that they do support first.
 
 The selection criteria for an asset are configurable by passing a function.
 
