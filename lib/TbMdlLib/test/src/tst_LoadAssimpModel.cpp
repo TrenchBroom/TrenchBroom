@@ -118,6 +118,20 @@ TEST_CASE("loadAssimpModel")
     CHECK(vm::approx(modelData.value().bounds(0)) == vm::bbox3f{{0, 0, 0}, {2, 1, 3}});
   }
 
+  SECTION("model with unreferenced vertex")
+  {
+    // The vertex at (8, 8, 8) does not belong to any face.
+    const auto basePath =
+      getFixtureRoot() / "test/mdl/LoadAssimpModel/unreferencedVertex";
+    auto fs = fs::DiskFileSystem{basePath};
+
+    auto modelData = loadAssimpModel("triangle.ply", fs, logger);
+    REQUIRE(modelData);
+
+    REQUIRE(modelData.value().frameCount() == 1);
+    CHECK(vm::approx(modelData.value().bounds(0)) == vm::bbox3f{{0, 0, 0}, {0, 1, 1}});
+  }
+
   SECTION("model with additive texture")
   {
     const auto basePath = getFixtureRoot() / "test/mdl/LoadAssimpModel/additiveTexture";
