@@ -100,6 +100,23 @@ const BrushFace* findBestMatchingFace(
   });
 }
 
+/**
+ * Returns whether a vertex edit left a face on its old plane: the face still points the
+ * same way, and each of its new vertices is one of its old vertices or lies on the old
+ * plane.
+ */
+bool isPlaneUnchanged(
+  const BrushFaceGeometry& oldGeometry,
+  const vm::plane3d& oldPlane,
+  const BrushFaceGeometry& newGeometry)
+{
+  return vm::dot(newGeometry.plane().normal, oldPlane.normal) > 0.0
+         && std::ranges::all_of(newGeometry.vertexPositions(), [&](const auto& position) {
+              return oldGeometry.hasVertexPosition(position)
+                     || oldPlane.point_status(position) == vm::plane_status::inside;
+            });
+}
+
 BrushGeometry removeVerticesFromGeometry(
   const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertexPositions)
 {
@@ -1130,15 +1147,14 @@ Result<void> Brush::updateFacesFromGeometry(
 
       rightFace.setGeometry(right);
 
-      // The face's vertices are unchanged, so keep its plane points. Recomputing them
-      // from the vertices would rewrite them and could shift the plane by floating point
-      // error. UV lock has nothing to do for an unchanged face either.
-      if (left->hasVertexPositions(right->vertexPositions()))
-      {
-        return;
-      }
+      // If the face's plane is unchanged, keep its plane points. Recomputing them from
+      // the vertices would rewrite them and could shift the plane by floating point
+      // error. UV lock still applies because vertices may have moved within the plane.
+      auto pointsUpdated = isPlaneUnchanged(*left, leftFace.boundary(), *right)
+                             ? Result<void>{kdl::void_success}
+                             : rightFace.updatePointsFromVertices();
 
-      rightFace.updatePointsFromVertices() | kdl::transform([&]() {
+      std::move(pointsUpdated) | kdl::transform([&]() {
         if (uvLock)
         {
           applyUvLock(matcher, leftFace, rightFace);
@@ -1261,19 +1277,30 @@ Result<Brush> Brush::createBrush(
   const BrushGeometry& geometry,
   const std::vector<const Brush*>& subtrahends) const
 {
-  return geometry.faces() | std::views::transform([&](const auto* face) {
-           const auto* h1 = face->boundary().front();
-           const auto* h0 = h1->next();
-           const auto* h2 = h0->next();
+  auto sourceBrushes = std::vector<const Brush*>{this};
+  kdl::vec_append(sourceBrushes, subtrahends);
 
-           const auto& p0 = h0->origin()->position();
-           const auto& p1 = h1->origin()->position();
-           const auto& p2 = h2->origin()->position();
+  const auto planePoints = [&](const auto* face) {
+    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+    {
+      return *points;
+    }
+
+    const auto* h1 = face->boundary().front();
+    const auto* h0 = h1->next();
+    const auto* h2 = h0->next();
+
+    return BrushFace::Points{
+      h0->origin()->position(), h1->origin()->position(), h2->origin()->position()};
+  };
+
+  return geometry.faces() | std::views::transform([&](const auto* face) {
+           const auto points = planePoints(face);
 
            return BrushFace::create(
-             p0,
-             p1,
-             p2,
+             points[0],
+             points[1],
+             points[2],
              defaultMaterialName,
              UvAttributes{},
              SurfaceAttributes{},
@@ -1379,6 +1406,29 @@ bool operator==(const Brush& lhs, const Brush& rhs)
 bool operator!=(const Brush& lhs, const Brush& rhs)
 {
   return !(lhs == rhs);
+}
+
+std::optional<std::array<vm::vec3d, 3>> findPointsOnPlane(
+  const vm::plane3d& plane, const std::vector<const Brush*>& brushes)
+{
+  for (const auto* brush : brushes)
+  {
+    if (const auto faceIndex = brush->findFace(plane))
+    {
+      return brush->face(*faceIndex).points();
+    }
+  }
+
+  for (const auto* brush : brushes)
+  {
+    if (const auto faceIndex = brush->findFace(plane.flip()))
+    {
+      const auto& points = brush->face(*faceIndex).points();
+      return BrushFace::Points{points[0], points[2], points[1]};
+    }
+  }
+
+  return std::nullopt;
 }
 
 } // namespace tb::mdl
