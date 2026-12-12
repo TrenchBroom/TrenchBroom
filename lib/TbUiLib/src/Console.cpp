@@ -130,6 +130,7 @@ void Console::logCachedMessages()
 void Console::showContextMenu(const QPoint& pos)
 {
   auto* menu = m_textView->createStandardContextMenu();
+  menu->setAttribute(Qt::WA_DeleteOnClose);
   menu->addSeparator();
   menu->addAction(tr("Clear"), m_textView, &QTextEdit::clear);
   menu->popup(m_textView->mapToGlobal(pos));
