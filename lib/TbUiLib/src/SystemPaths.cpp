@@ -98,6 +98,12 @@ std::filesystem::path userGamesDirectory()
   return userDataDirectory() / "games";
 }
 
+std::filesystem::path documentsDirectory()
+{
+  return pathFromQString(
+    QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
+}
+
 std::filesystem::path tempDirectory()
 {
   return pathFromQString(QStandardPaths::writableLocation(QStandardPaths::TempLocation));

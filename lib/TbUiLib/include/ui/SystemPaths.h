@@ -52,6 +52,11 @@ std::filesystem::path userDataDirectory();
  */
 std::filesystem::path userGamesDirectory();
 
+/**
+ * Returns the user's documents directory, e.g. `~/Documents`. It may not exist.
+ */
+std::filesystem::path documentsDirectory();
+
 std::filesystem::path tempDirectory();
 
 std::filesystem::path logFilePath();

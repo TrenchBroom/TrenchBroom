@@ -1026,9 +1026,10 @@ bool MapWindow::saveDocumentAs()
 {
   auto& map = m_document->map();
 
-  const auto defaultPath = map.persistent()
-                             ? map.path()
-                             : m_appController.environmentConfig().userDataFolderPath;
+  const auto defaultPath =
+    map.persistent()
+      ? map.path()
+      : m_appController.environmentConfig().documentsFolderPath / map.path().filename();
 
   const auto newFileName = QFileDialog::getSaveFileName(
     this, tr("Save map file"), pathAsQPath(defaultPath), "Map files (*.map)");

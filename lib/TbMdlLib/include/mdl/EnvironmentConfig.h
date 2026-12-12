@@ -31,7 +31,7 @@ struct EnvironmentConfig
 {
 
   std::filesystem::path appFolderPath;
-  std::filesystem::path userDataFolderPath;
+  std::filesystem::path documentsFolderPath;
   std::filesystem::path tempFolderPath;
 
   std::vector<std::filesystem::path> defaultAssetFolderPaths;
@@ -39,7 +39,7 @@ struct EnvironmentConfig
   kdl_reflect_decl(
     EnvironmentConfig,
     appFolderPath,
-    userDataFolderPath,
+    documentsFolderPath,
     tempFolderPath,
     defaultAssetFolderPaths);
 };
