@@ -18,8 +18,11 @@
  */
 
 #include <QApplication>
+#include <QMenu>
+#include <QPointer>
 #include <QScrollBar>
 #include <QTableView>
+#include <QtTest/QTest>
 
 #include "mdl/Entity.h"
 #include "mdl/EntityNode.h"
@@ -57,7 +60,7 @@ TEST_CASE("IssueBrowserView")
   auto view = IssueBrowserView{document};
   view.validate();
 
-  const auto* tableView = view.findChild<QTableView*>("IssueBrowserView_TableView");
+  auto* tableView = view.findChild<QTableView*>("IssueBrowserView_TableView");
   REQUIRE(tableView != nullptr);
 
   const auto* model = tableView->model();
@@ -111,6 +114,40 @@ TEST_CASE("IssueBrowserView")
       view.validate();
       CHECK(scrollBar->value() == scrollPosition);
     }
+  }
+
+  SECTION("context menu")
+  {
+    view.show();
+    tableView->selectRow(0);
+    emit tableView->customContextMenuRequested(QPoint{0, 0});
+
+    auto menu = QPointer{qobject_cast<QMenu*>(QApplication::activePopupWidget())};
+    REQUIRE(menu != nullptr);
+
+    auto* quickFixAction = menu->actions().back();
+    auto quickFixMenu = QPointer{quickFixAction->menu()};
+    REQUIRE(quickFixMenu != nullptr);
+
+    SECTION("is deleted when it is closed")
+    {
+      menu->close();
+    }
+
+    SECTION("is deleted after applying a quick fix")
+    {
+      menu->setActiveAction(quickFixAction);
+      QTest::keyClick(menu, Qt::Key_Right);
+      REQUIRE(quickFixMenu->isVisible());
+      REQUIRE(quickFixMenu->activeAction() != nullptr);
+
+      QTest::keyClick(quickFixMenu, Qt::Key_Return);
+      CHECK(!entityNode->entity().hasProperty("some_key"));
+    }
+
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    CHECK(menu == nullptr);
+    CHECK(quickFixMenu == nullptr);
   }
 }
 
