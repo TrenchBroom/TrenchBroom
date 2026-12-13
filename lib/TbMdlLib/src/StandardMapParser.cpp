@@ -129,7 +129,7 @@ QuakeMapTokenizer::Token QuakeMapTokenizer::emitToken()
     case '"': { // quoted string
       advance();
       c = curPos();
-      const auto* e = readQuotedString('"', "\n}");
+      const auto* e = readQuotedString('"', "\r\n}");
       return Token{QuakeMapToken::String, c, e, offset(c), startLine, startColumn};
     }
     case '\r':
