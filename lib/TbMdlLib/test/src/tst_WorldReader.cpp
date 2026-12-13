@@ -1594,6 +1594,37 @@ common/caulk
     CHECK(*worldNode->entity().property("path") == "c:\\a\\b\\c\\");
   }
 
+  SECTION("Property with trailing backslash before line ending")
+  {
+    // https://github.com/TrenchBroom/TrenchBroom/issues/5584
+    const auto eol = GENERATE(as<std::string>{}, "\n", "\r\n", "\r");
+    const auto followingProperty = GENERATE(false, true);
+    CAPTURE(eol, followingProperty);
+
+    auto data = "{" + eol;
+    data += R"("classname" "worldspawn")" + eol;
+    data += R"("path" "c:\a\b\c\")" + eol;
+    if (followingProperty)
+    {
+      data += R"("message" "Hello")" + eol;
+    }
+    data += "}" + eol;
+
+    auto reader = WorldReader{data, mdl::MapFormat::Standard, {}};
+
+    auto worldResult = reader.read(worldBounds, status, taskManager);
+    REQUIRE(worldResult);
+
+    const auto& entity = worldResult.value()->entity();
+    REQUIRE(entity.hasProperty("path"));
+    CHECK(*entity.property("path") == R"(c:\a\b\c\)");
+    if (followingProperty)
+    {
+      REQUIRE(entity.hasProperty("message"));
+      CHECK(*entity.property("message") == "Hello");
+    }
+  }
+
   SECTION("Property with escaped path and trailing backslash")
   {
     const auto data = R"(
