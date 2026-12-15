@@ -414,6 +414,55 @@ TEST_CASE("Map_Groups")
       CHECK(brushNode1->parent() == layerNode);
       CHECK_THAT(map.selection().nodes, RangeEquals(std::vector<Node*>{brushNode1}));
     }
+
+    SECTION("Leaves nodes in brush entities ungrouped")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+      auto* entityBrushNode = addNode(map, *entityNode, createBrushNode(map));
+
+      selectAndGroupNodes(map, {brushNode1, entityBrushNode, brushNode2}, "test");
+
+      REQUIRE(map.selection().groups.size() == 1);
+
+      auto* groupNode = map.selection().groups.front();
+      CHECK_THAT(
+        groupNode->children(),
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, brushNode2}));
+      CHECK(entityBrushNode->parent() == entityNode);
+      CHECK(entityNode->parent() == layerNode);
+      CHECK_THAT(
+        map.selection().nodes,
+        UnorderedRangeEquals(std::vector<Node*>{groupNode, entityBrushNode}));
+    }
+
+    SECTION("Does not group a single node outside of brush entities")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+      auto* entityBrushNode = addNode(map, *entityNode, createBrushNode(map));
+
+      selectAndGroupNodes(map, {brushNode1, entityBrushNode}, "test");
+
+      CHECK(brushNode1->parent() == layerNode);
+      CHECK(entityBrushNode->parent() == entityNode);
+      CHECK(map.selection().groups.empty());
+      CHECK_THAT(
+        map.selection().nodes,
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, entityBrushNode}));
+    }
+
+    SECTION("Groups point entities")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+
+      selectAndGroupNodes(map, {brushNode1, entityNode}, "test");
+
+      REQUIRE(map.selection().groups.size() == 1);
+
+      auto* groupNode = map.selection().groups.front();
+      CHECK_THAT(
+        groupNode->children(),
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, entityNode}));
+    }
   }
 
   SECTION("ungroupSelectedNodes")

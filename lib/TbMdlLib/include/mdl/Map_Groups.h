@@ -39,8 +39,10 @@ GroupNode* groupSelectedNodes(Map& map, const std::string& name);
 /**
  * Replaces the selection with the given nodes.
  *
- * If a group name is given and there is more than one node, the nodes are grouped into a
- * new group with that name, and the group is selected instead of the nodes.
+ * If a group name is given and more than one of the nodes can be grouped, these nodes are
+ * grouped into a new group with that name, and the group is selected instead of them.
+ * Groups can't be added to brush entities, so unlike groupSelectedNodes, this leaves
+ * nodes in brush entities where they are instead of grouping the entire entity.
  */
 void selectAndGroupNodes(
   Map& map, const std::vector<Node*>& nodes, const std::optional<std::string>& groupName);

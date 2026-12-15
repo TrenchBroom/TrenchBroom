@@ -26,7 +26,11 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QToolButton>
 
+#include "base/PreferenceManager.h"
+#include "prefs/Preferences.h"
+#include "ui/BitmapButton.h"
 #include "ui/BorderLine.h"
 #include "ui/SweepTool.h"
 #include "ui/ViewConstants.h"
@@ -45,10 +49,22 @@ SweepToolPage::SweepToolPage(SweepTool& tool, QWidget* parent)
   m_iterations->setValue(int(parameters.iterations));
   m_pathMode->setCurrentIndex(m_pathMode->findData(int(parameters.pathMode)));
   m_snapToInteger->setChecked(parameters.alignment == SweepAlignment::Integer);
+
+  m_notifierConnection +=
+    PreferenceManager::instance().preferenceDidChangeNotifier.connect(
+      this, &SweepToolPage::preferenceDidChange);
 }
 
 void SweepToolPage::createGui()
 {
+  m_groupButton = createBitmapToggleButton(
+    "Group.svg",
+    tr("Group the created brushes if the sweep creates more than one brush"));
+  m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByTools));
+  connect(m_groupButton, &QToolButton::toggled, this, [](const auto groupCreatedBrushes) {
+    setPref(Preferences::GroupBrushesCreatedByTools, groupCreatedBrushes);
+  });
+
   auto* segmentsText = new QLabel{tr("Segments")};
   m_segments = new QSpinBox{this};
   m_segments->setRange(1, 64);
@@ -99,6 +115,8 @@ void SweepToolPage::createGui()
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(LayoutConstants::MediumHMargin);
 
+  layout->addWidget(m_groupButton, 0, Qt::AlignVCenter);
+  layout->addWidget(new BorderLine{BorderLine::Direction::Vertical}, 0);
   layout->addWidget(segmentsText, 0, Qt::AlignVCenter);
   layout->addWidget(m_segments, 0, Qt::AlignVCenter);
   layout->addWidget(pathText, 0, Qt::AlignVCenter);
@@ -154,6 +172,14 @@ void SweepToolPage::snapToIntegerChanged(const bool checked)
 void SweepToolPage::resetClicked()
 {
   m_tool.reset();
+}
+
+void SweepToolPage::preferenceDidChange(const std::filesystem::path& path)
+{
+  if (path == Preferences::GroupBrushesCreatedByTools.path)
+  {
+    m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByTools));
+  }
 }
 
 } // namespace tb::ui

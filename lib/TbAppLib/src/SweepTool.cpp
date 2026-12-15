@@ -27,8 +27,8 @@
 #include "mdl/Grid.h"
 #include "mdl/Hit.h"
 #include "mdl/Map.h"
+#include "mdl/Map_Groups.h"
 #include "mdl/Map_Nodes.h"
-#include "mdl/Map_Selection.h"
 #include "mdl/Node.h"
 #include "mdl/Transaction.h"
 #include "prefs/Preferences.h"
@@ -341,8 +341,10 @@ void SweepTool::commitSweep()
     auto& map = m_document.map();
     auto transaction = mdl::Transaction{map, "Sweep"};
     const auto addedNodes = mdl::addNodes(map, std::move(nodesToAdd));
-    mdl::deselectAll(map);
-    mdl::selectNodes(map, addedNodes);
+    const auto groupName = pref(Preferences::GroupBrushesCreatedByTools)
+                             ? std::optional<std::string>{"Sweep"}
+                             : std::nullopt;
+    mdl::selectAndGroupNodes(map, addedNodes, groupName);
     transaction.commit();
   }
 
