@@ -55,8 +55,6 @@
 #include "vm/vec.h"
 #include "vm/vec_io.h" // IWYU pragma: keep
 
-#include <array>
-#include <map>
 #include <numeric>
 #include <optional>
 #include <ranges>
