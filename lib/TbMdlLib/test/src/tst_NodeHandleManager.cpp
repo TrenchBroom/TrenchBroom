@@ -759,18 +759,45 @@ TEST_CASE("NodeHandleManager")
 
   SECTION("toggleHandles")
   {
-    const auto handles = std::vector<TestVertexHandle>{
-      TestVertexHandle{{-16, -16, -16}},
-      TestVertexHandle{{+16, +16, +16}},
-    };
+    SECTION("handles are toggled")
+    {
+      const auto handles = std::vector<TestVertexHandle>{
+        TestVertexHandle{{-16, -16, -16}},
+        TestVertexHandle{{+16, +16, +16}},
+      };
 
-    manager.toggleHandles<TestVertexHandle>(handles);
-    CHECK(manager.isHandleSelected(TestVertexHandle{{-16, -16, -16}}));
-    CHECK(manager.isHandleSelected(TestVertexHandle{{+16, +16, +16}}));
+      manager.toggleHandles<TestVertexHandle>(handles);
+      CHECK(manager.isHandleSelected(TestVertexHandle{{-16, -16, -16}}));
+      CHECK(manager.isHandleSelected(TestVertexHandle{{+16, +16, +16}}));
 
-    manager.toggleHandles<TestVertexHandle>(handles);
-    CHECK(!manager.isHandleSelected(TestVertexHandle{{-16, -16, -16}}));
-    CHECK(!manager.isHandleSelected(TestVertexHandle{{+16, +16, +16}}));
+      manager.toggleHandles<TestVertexHandle>(handles);
+      CHECK(!manager.isHandleSelected(TestVertexHandle{{-16, -16, -16}}));
+      CHECK(!manager.isHandleSelected(TestVertexHandle{{+16, +16, +16}}));
+    }
+
+    SECTION("close handles toggle their clump once")
+    {
+      addNodeHandles(closeBrushNode);
+
+      // both handles belong to the same clump
+      const auto handles = std::vector<TestVertexHandle>{
+        TestVertexHandle{{+16, +16, +16}},
+        TestVertexHandle{closeVertex},
+      };
+
+      manager.toggleHandles<TestVertexHandle>(handles);
+      CHECK_THAT(
+        manager.selectedHandles<TestVertexHandle>(),
+        UnorderedRangeEquals(std::vector<TestVertexHandle>{
+          TestVertexHandle{{+16, +16, +16}},
+          TestVertexHandle{closeVertex},
+        }));
+
+      manager.toggleHandles<TestVertexHandle>(handles);
+      CHECK_THAT(
+        manager.selectedHandles<TestVertexHandle>(),
+        UnorderedRangeEquals(std::vector<TestVertexHandle>{}));
+    }
   }
 
   SECTION("deselectAllHandles")
