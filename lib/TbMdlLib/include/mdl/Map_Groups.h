@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,16 @@ void openGroup(Map& map, GroupNode& groupNode);
 void closeGroup(Map& map);
 
 GroupNode* groupSelectedNodes(Map& map, const std::string& name);
+
+/**
+ * Replaces the selection with the given nodes.
+ *
+ * If a group name is given and there is more than one node, the nodes are grouped into a
+ * new group with that name, and the group is selected instead of the nodes.
+ */
+void selectAndGroupNodes(
+  Map& map, const std::vector<Node*>& nodes, const std::optional<std::string>& groupName);
+
 void ungroupSelectedNodes(Map& map);
 void mergeSelectedGroupsWithGroup(Map& map, GroupNode* group);
 

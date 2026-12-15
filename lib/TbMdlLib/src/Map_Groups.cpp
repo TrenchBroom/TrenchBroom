@@ -305,6 +305,17 @@ GroupNode* groupSelectedNodes(Map& map, const std::string& name)
   return group;
 }
 
+void selectAndGroupNodes(
+  Map& map, const std::vector<Node*>& nodes, const std::optional<std::string>& groupName)
+{
+  deselectAll(map);
+  selectNodes(map, nodes);
+  if (groupName && nodes.size() > 1)
+  {
+    groupSelectedNodes(map, *groupName);
+  }
+}
+
 void ungroupSelectedNodes(Map& map)
 {
   if (!map.selection().hasNodes())
