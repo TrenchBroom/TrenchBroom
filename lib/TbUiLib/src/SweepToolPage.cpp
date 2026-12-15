@@ -97,24 +97,17 @@ void SweepToolPage::createGui()
 
   auto* layout = new QHBoxLayout{};
   layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(0);
+  layout->setSpacing(LayoutConstants::MediumHMargin);
 
   layout->addWidget(segmentsText, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::NarrowHMargin);
   layout->addWidget(m_segments, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::WideHMargin);
   layout->addWidget(pathText, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::NarrowHMargin);
   layout->addWidget(m_pathMode, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::WideHMargin);
   layout->addWidget(iterationsText, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::NarrowHMargin);
   layout->addWidget(m_iterations, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::WideHMargin);
   layout->addWidget(new BorderLine{BorderLine::Direction::Vertical}, 0);
-  layout->addSpacing(LayoutConstants::WideHMargin);
   layout->addWidget(m_snapToInteger, 0, Qt::AlignVCenter);
-  layout->addSpacing(LayoutConstants::WideHMargin);
+  layout->addWidget(new BorderLine{BorderLine::Direction::Vertical}, 0);
   layout->addWidget(m_resetButton, 0, Qt::AlignVCenter);
   layout->addStretch(1);
 
