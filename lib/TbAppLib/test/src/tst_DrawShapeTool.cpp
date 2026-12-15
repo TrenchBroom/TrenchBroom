@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "PreferenceOverride.h"
 #include "base/PreferenceManager.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushNode.h"
@@ -103,7 +104,8 @@ TEST_CASE("DrawShapeTool")
     "createBrushes does not group multiple brushes when "
     "GroupBrushesCreatedByShapeTool is disabled")
   {
-    setPref(Preferences::GroupBrushesCreatedByShapeTool, false);
+    const auto groupingDisabled =
+      PreferenceOverride{Preferences::GroupBrushesCreatedByShapeTool, false};
 
     const auto stairsIndex = indexOfExtensionNamed(tool.extensionManager(), "Stairs");
     REQUIRE(tool.extensionManager().setCurrentExtensionIndex(stairsIndex));
@@ -117,9 +119,6 @@ TEST_CASE("DrawShapeTool")
     {
       CHECK(dynamic_cast<mdl::BrushNode*>(node) != nullptr);
     }
-
-    PreferenceManager::instance().resetToDefault(
-      Preferences::GroupBrushesCreatedByShapeTool);
   }
 
   SECTION("createBrushes does not create a group for a single brush")
