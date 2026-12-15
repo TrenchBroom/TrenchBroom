@@ -197,14 +197,7 @@ private:
       auto iEntry = findHandleEntry(handle);
       contract_assert(iEntry != m_handles.end());
 
-      if (!iEntry->second->selected)
-      {
-        selectHandleClump(*iEntry->second);
-      }
-      else
-      {
-        deselectHandleClump(*iEntry->second);
-      }
+      toggleHandleClump(*iEntry->second);
     }
 
     void deselectAllHandles()
@@ -374,6 +367,18 @@ private:
       {
         contract_assert(selectedHandleCount() > 0);
         --numSelectedHandleClumps;
+      }
+    }
+
+    void toggleHandleClump(HandleClump& handleClump)
+    {
+      if (!handleClump.selected)
+      {
+        selectHandleClump(handleClump);
+      }
+      else
+      {
+        deselectHandleClump(handleClump);
       }
     }
   };
