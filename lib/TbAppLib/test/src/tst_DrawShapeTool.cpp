@@ -83,7 +83,7 @@ TEST_CASE("DrawShapeTool")
 
   SECTION("createBrushes groups multiple brushes and names the group after the shape")
   {
-    REQUIRE(pref(Preferences::GroupBrushesCreatedByShapeTool));
+    REQUIRE(pref(Preferences::GroupBrushesCreatedByTools));
 
     const auto stairsIndex = indexOfExtensionNamed(tool.extensionManager(), "Stairs");
     REQUIRE(tool.extensionManager().setCurrentExtensionIndex(stairsIndex));
@@ -102,10 +102,10 @@ TEST_CASE("DrawShapeTool")
 
   SECTION(
     "createBrushes does not group multiple brushes when "
-    "GroupBrushesCreatedByShapeTool is disabled")
+    "GroupBrushesCreatedByTools is disabled")
   {
     const auto groupingDisabled =
-      PreferenceOverride{Preferences::GroupBrushesCreatedByShapeTool, false};
+      PreferenceOverride{Preferences::GroupBrushesCreatedByTools, false};
 
     const auto stairsIndex = indexOfExtensionNamed(tool.extensionManager(), "Stairs");
     REQUIRE(tool.extensionManager().setCurrentExtensionIndex(stairsIndex));
