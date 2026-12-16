@@ -1,4 +1,4 @@
-name: PR Build Artifacts
+name: PR Build Feedback
 on:
   workflow_run:
     workflows: [CI]
@@ -11,11 +11,11 @@ permissions:
 jobs:
   comment:
     # The first attempt of a PR run doesn't build anything, see ci.yml.
-    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.run_attempt > 1 && github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.run_attempt > 1 }}
     runs-on: ubuntu-latest
 
     steps:
-      - name: Add links to build artifacts to the runci comment
+      - name: Add build results to the runci comment
         uses: actions/github-script@v7
         with:
           script: |
@@ -49,15 +49,26 @@ jobs:
               return;
             }
 
+            // Re-running only the failed jobs keeps the other jobs' results, so take the latest result of each job.
+            const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+              owner,
+              repo,
+              run_id: run.id,
+              filter: "latest",
+            });
+            const builds = jobs
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((j) =>
+                j.conclusion === "success"
+                  ? `- ✅ [${j.name}](${j.html_url})`
+                  : `- ❌ [${j.name}](${j.html_url}) (${j.conclusion})`
+              );
+
             const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
               owner,
               repo,
               run_id: run.id,
             });
-            if (artifacts.length === 0) {
-              core.info(`Run ${run.id} has no artifacts.`);
-              return;
-            }
 
             // Re-runs keep the artifacts of earlier attempts, so only link the latest one for each name.
             const latestArtifacts = new Map(
@@ -69,6 +80,14 @@ jobs:
               .sort((a, b) => a.name.localeCompare(b.name))
               .map((a) => `- [${a.name}](${run.html_url}/artifacts/${a.id})`);
 
+            const outcomes = {
+              success: "succeeded",
+              failure: "failed",
+              cancelled: "was cancelled",
+              timed_out: "timed out",
+            };
+            const outcome = outcomes[run.conclusion] ?? `finished (${run.conclusion})`;
+
             await github.rest.issues.updateComment({
               owner,
               repo,
@@ -76,7 +95,10 @@ jobs:
               body: [
                 "@bot runci",
                 "",
-                `CI run for ${run.head_sha} succeeded: ${run.html_url}`,
-                ...links,
+                `CI run for ${run.head_sha} ${outcome}: ${run.html_url}`,
+                "",
+                "Builds:",
+                ...builds,
+                ...(links.length > 0 ? ["", "Artifacts:", ...links] : []),
               ].join("\n"),
             });
