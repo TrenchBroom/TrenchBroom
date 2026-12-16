@@ -318,7 +318,7 @@ jobs:
               return;
             }
 
-            // pr-build-artifacts.yml finds this comment by the run URL and adds the builds to it.
+            // pr-build-feedback.yml finds this comment by the run URL and adds the build results to it.
             await github.rest.issues.updateComment({
               owner,
               repo,
