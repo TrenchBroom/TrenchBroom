@@ -2,8 +2,12 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y software-properties-common && \
-    add-apt-repository ppa:ubuntu-toolchain-r/test && \
+COPY docker/ubuntu-toolchain-r-test.asc /etc/apt/keyrings/ubuntu-toolchain-r-test.asc
+
+RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries && \
+    apt-get update && apt-get install -y ca-certificates && \
+    echo "deb [signed-by=/etc/apt/keyrings/ubuntu-toolchain-r-test.asc] https://ppa.launchpadcontent.net/ubuntu-toolchain-r/test/ubuntu jammy main" \
+      > /etc/apt/sources.list.d/ubuntu-toolchain-r-test.list && \
     apt-get update && apt-get install -y \
       gcc-13 \
       g++-13 \
