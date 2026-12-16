@@ -5,6 +5,7 @@ on:
 permissions:
   contents: write
   actions: write
+  packages: write
 
 jobs:
   linux:
@@ -43,11 +44,21 @@ jobs:
           build-type: ${{ env.TB_BUILD_TYPE }}
           arch: ${{ env.TB_ARCH }}
 
-      - name: Build container image
+      - name: Pull or build container image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TB_LINUX_CONTAINER_IMAGE_HASH: ${{ hashFiles('docker/**') }}
         run: |
-          docker build -f docker/Dockerfile.build-linux \
-            --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu \
-            -t "${{ env.TB_LINUX_CONTAINER_IMAGE }}" .
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/tb-linux-ci:${TB_LINUX_CONTAINER_IMAGE_HASH}"
+          echo "${GH_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+          if ! docker pull "${image}"; then
+            docker build -f docker/Dockerfile.build-linux \
+              --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu \
+              --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+              -t "${image}" .
+            docker push "${image}" || echo "::warning::Could not publish ${image}, later runs will build it again"
+          fi
+          docker tag "${image}" "${{ env.TB_LINUX_CONTAINER_IMAGE }}"
 
       - name: Initialize ccache
         run: |

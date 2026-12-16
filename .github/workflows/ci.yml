@@ -18,6 +18,10 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || github.run_attempt > 1 }}
     uses: ./.github/workflows/ci-linux.yml
     secrets: inherit
+    permissions:
+      contents: write
+      actions: write
+      packages: write
 
   macos:
     if: ${{ github.event_name != 'pull_request' || github.run_attempt > 1 }}
