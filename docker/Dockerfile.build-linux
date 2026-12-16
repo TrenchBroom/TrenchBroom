@@ -2,6 +2,11 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
+ARG UBUNTU_MIRROR
+RUN if [ -n "${UBUNTU_MIRROR}" ]; then \
+      sed -i -E "s#http://(archive|security)\.ubuntu\.com/ubuntu#${UBUNTU_MIRROR}#" /etc/apt/sources.list; \
+    fi
+
 COPY docker/ubuntu-toolchain-r-test.asc /etc/apt/keyrings/ubuntu-toolchain-r-test.asc
 
 RUN echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries && \
