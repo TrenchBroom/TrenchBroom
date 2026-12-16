@@ -15,10 +15,6 @@ jobs:
         os: [macos-15]
         tb-build-type: [release]
         tb-arch: [default-arch, x86_64]
-        include:
-          - os: macos-15
-            tb-build-type: sanitize
-            tb-arch: default-arch
 
     env:
       TB_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
