@@ -11,6 +11,10 @@ if(TB_ENABLE_ASAN)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     list(APPEND TB_SANITIZER_COMPILE_OPTIONS -fsanitize=address)
     list(APPEND TB_SANITIZER_LINK_OPTIONS -fsanitize=address)
+
+    # libc++ annotates std::vector for the container-overflow check by default, libstdc++ only if
+    # this is defined.
+    list(APPEND TB_SANITIZER_COMPILE_OPTIONS -D_GLIBCXX_SANITIZE_VECTOR=1)
   else()
     message(WARNING "TB isn't set up to enable ASan for compiler ${CMAKE_CXX_COMPILER_ID}")
   endif()
@@ -31,8 +35,9 @@ if(TB_ENABLE_UBSAN)
   message(STATUS "Enabling UBSan")
 
   if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    list(APPEND TB_SANITIZER_COMPILE_OPTIONS -fsanitize=undefined)
-    list(APPEND TB_SANITIZER_LINK_OPTIONS -fsanitize=undefined)
+    # Unlike Clang, GCC doesn't include float-cast-overflow in -fsanitize=undefined.
+    list(APPEND TB_SANITIZER_COMPILE_OPTIONS -fsanitize=undefined -fsanitize=float-cast-overflow)
+    list(APPEND TB_SANITIZER_LINK_OPTIONS -fsanitize=undefined -fsanitize=float-cast-overflow)
   else()
     message(WARNING "TB isn't set up to enable UBSan for compiler ${CMAKE_CXX_COMPILER_ID}")
   endif()

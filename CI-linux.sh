@@ -35,8 +35,9 @@ export LANG=C.UTF-8
 export LC_ALL=C.UTF-8
 export QT_QPA_PLATFORM=offscreen
 
-# On Linux, ASan also detects leaks by default. CI doesn't check for leaks.
-export ASAN_OPTIONS=detect_leaks=0
+# On Linux, ASan also detects leaks by default. CI doesn't check for leaks. Stack use after
+# return is compiled in, but only detected if enabled at runtime.
+export ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=1
 
 # UBSan reports errors and continues by default, so tests with undefined behavior would pass.
 export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1:suppressions=$SCRIPT_DIR/cmake/UBSanSuppressions.txt"
