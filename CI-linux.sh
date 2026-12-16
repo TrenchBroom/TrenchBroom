@@ -38,6 +38,9 @@ export QT_QPA_PLATFORM=offscreen
 # On Linux, ASan also detects leaks by default. CI doesn't check for leaks.
 export ASAN_OPTIONS=detect_leaks=0
 
+# UBSan reports errors and continues by default, so tests with undefined behavior would pass.
+export UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1:suppressions=$SCRIPT_DIR/cmake/UBSanSuppressions.txt"
+
 # Normalize ccache keys across ephemeral CI containers and checkout roots.
 export CCACHE_BASEDIR="${CCACHE_BASEDIR:-$SCRIPT_DIR}"
 export CCACHE_NOHASHDIR=1
