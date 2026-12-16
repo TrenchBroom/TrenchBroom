@@ -15,18 +15,6 @@ export MACOSX_DEPLOYMENT_TARGET=13.0
 
 # Build TB
 
-TB_BUILD_TYPE="Release"
-TB_EXE_LINKER_FLAGS="-Wl,-fatal_warnings"
-if [[ $TB_ENABLE_ASAN == "1" || $TB_ENABLE_TSAN == "1" || $TB_ENABLE_UBSAN == "1" ]] ; then
-  TB_BUILD_TYPE="Debug"
-  TB_EXE_LINKER_FLAGS=""
-fi
-
-echo "TB_BUILD_TYPE: $TB_BUILD_TYPE"
-echo "TB_EXE_LINKER_FLAGS: $TB_EXE_LINKER_FLAGS"
-echo "TB_ENABLE_ASAN: $TB_ENABLE_ASAN"
-echo "TB_ENABLE_TSAN: $TB_ENABLE_TSAN"
-echo "TB_ENABLE_UBSAN: $TB_ENABLE_UBSAN"
 echo "TB_SIGN_MAC_BUNDLE: $TB_SIGN_MAC_BUNDLE"
 echo "TB_OSX_ARCHITECTURES: $TB_OSX_ARCHITECTURES"
 
@@ -44,17 +32,14 @@ cd cmakebuild
 cmake .. \
   -GNinja \
   -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
-  -DCMAKE_BUILD_TYPE="$TB_BUILD_TYPE" \
+  -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES="$TB_OSX_ARCHITECTURES" \
   -DCMAKE_CXX_FLAGS="-Werror" \
-  -DCMAKE_EXE_LINKER_FLAGS="$TB_EXE_LINKER_FLAGS" \
+  -DCMAKE_EXE_LINKER_FLAGS="-Wl,-fatal_warnings" \
   -DTB_ENABLE_CCACHE=1 \
   -DTB_ENABLE_PCH=0 \
   -DTB_ENABLE_LTO="${TB_ENABLE_LTO:-0}" \
   -DTB_ENABLE_STDLIB_HARDENING="${TB_ENABLE_STDLIB_HARDENING:-0}" \
-  -DTB_ENABLE_ASAN="$TB_ENABLE_ASAN" \
-  -DTB_ENABLE_TSAN="$TB_ENABLE_TSAN" \
-  -DTB_ENABLE_UBSAN="$TB_ENABLE_UBSAN" \
   -DTB_SERIALIZE_UI_TESTS=1 \
   -DTB_RUN_MACDEPLOYQT=1 \
   -DTB_SIGN_MAC_BUNDLE=$TB_SIGN_MAC_BUNDLE \
@@ -64,30 +49,26 @@ cmake .. \
   -DTB_NOTARIZATION_PASSWORD="$TB_NOTARIZATION_PASSWORD" \
   || exit 1
 
-cmake --build . --config "$TB_BUILD_TYPE" --parallel || exit 1
+cmake --build . --config Release --parallel || exit 1
 
 BUILD_DIR=$(pwd)
 ctest --test-dir "$BUILD_DIR" --output-on-failure -j || exit 1
 
-if [[ $TB_ENABLE_ASAN == "0" && $TB_ENABLE_UBSAN == "0" ]] ; then
-  cd "$BUILD_DIR"
+cd "$BUILD_DIR"
 
-  # see https://github.com/actions/runner-images/issues/7522
-  echo killing...; sudo pkill -9 XProtect >/dev/null || true;
-  echo waiting...; while pgrep XProtect; do sleep 3; done;
+# see https://github.com/actions/runner-images/issues/7522
+echo killing...; sudo pkill -9 XProtect >/dev/null || true;
+echo waiting...; while pgrep XProtect; do sleep 3; done;
 
-  cpack || exit 1
-  ./app/TrenchBroom/sign_macos_archive.sh || exit 1
-  ./app/TrenchBroom/generate_checksum.sh || exit 1
+cpack || exit 1
+./app/TrenchBroom/sign_macos_archive.sh || exit 1
+./app/TrenchBroom/generate_checksum.sh || exit 1
 
-  echo "Deployment target (minos):"
-  otool -l ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom | grep minos
+echo "Deployment target (minos):"
+otool -l ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom | grep minos
 
-  echo "Shared libraries used:"
-  otool -L ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom
+echo "Shared libraries used:"
+otool -L ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom
 
-  echo "Binary type:"
-  file ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom
-else
-    echo "Skipping packaging because this is an ASAN build"
-fi
+echo "Binary type:"
+file ./app/TrenchBroom/TrenchBroom.app/Contents/MacOS/TrenchBroom

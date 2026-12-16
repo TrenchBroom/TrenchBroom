@@ -1,0 +1,3 @@
+# FreeImage's bundled libjpeg shifts negative values and shifts bits out of its signed bit buffer
+# when decoding Huffman codes. Both are long-standing libjpeg idioms that we don't patch.
+shift-base:LibJPEG/jdhuff.c

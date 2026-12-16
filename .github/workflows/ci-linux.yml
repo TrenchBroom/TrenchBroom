@@ -9,13 +9,20 @@ permissions:
 jobs:
   linux:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        tb-build-type: [release, sanitize]
+
     env:
       TB_PULL_REQUEST_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       TB_LINUX_CONTAINER_IMAGE: tb-linux-ci:ubuntu22-gcc13
-      TB_BUILD_TYPE: release
+      TB_BUILD_TYPE: ${{ matrix.tb-build-type }}
       TB_ARCH: default-arch
       TB_ENABLE_LTO: ${{ startsWith(github.ref, 'refs/tags/') && '1' || '0' }}
       TB_ENABLE_STDLIB_HARDENING: ${{ startsWith(github.ref, 'refs/tags/') && '0' || '1' }}
+      TB_ENABLE_ASAN: ${{ matrix.tb-build-type == 'sanitize' && '1' || '0' }}
+      TB_ENABLE_UBSAN: ${{ matrix.tb-build-type == 'sanitize' && '1' || '0' }}
 
     steps:
       - name: Checkout code
@@ -68,6 +75,8 @@ jobs:
             -e CXX=g++-13 \
             -e TB_ENABLE_LTO="${{ env.TB_ENABLE_LTO }}" \
             -e TB_ENABLE_STDLIB_HARDENING="${{ env.TB_ENABLE_STDLIB_HARDENING }}" \
+            -e TB_ENABLE_ASAN="${{ env.TB_ENABLE_ASAN }}" \
+            -e TB_ENABLE_UBSAN="${{ env.TB_ENABLE_UBSAN }}" \
             -v "${{ github.workspace }}:${{ github.workspace }}" \
             -v "${QT_ROOT_DIR}:${QT_ROOT_DIR}:ro" \
             -w "${{ github.workspace }}" \
@@ -98,6 +107,7 @@ jobs:
 
       - name: Upload artifacts
         uses: ./.github/actions/upload-artifacts
+        if: ${{ matrix.tb-build-type != 'sanitize' }}
         with:
           name: ubuntu-24.04
           path: |
@@ -106,7 +116,7 @@ jobs:
 
       - name: Release
         uses: ./.github/actions/create-draft-release
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && matrix.tb-build-type != 'sanitize' }}
         with:
           files: |
             cmakebuild/*.zip
@@ -116,7 +126,7 @@ jobs:
 
       - name: Upload compiled manual
         uses: peaceiris/actions-gh-pages@v3
-        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        if: ${{ startsWith(github.ref, 'refs/tags/') && matrix.tb-build-type != 'sanitize' }}
         with:
           deploy_key: ${{ secrets.ACTIONS_DEPLOY_KEY }}
           external_repository: TrenchBroom/manual

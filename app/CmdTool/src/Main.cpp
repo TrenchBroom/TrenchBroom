@@ -39,6 +39,8 @@ int main(int argc, char* argv[])
 
   if (arguments == std::vector<std::string>{"--crash"})
   {
+    // sanitizers install their own SIGSEGV handler, which may exit without crashing
+    signal(SIGSEGV, SIG_DFL);
     raise(SIGSEGV);
   }
 
