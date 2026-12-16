@@ -68,6 +68,18 @@ std::optional<EntityDefinition> createEntityDefinition(
   return std::nullopt;
 }
 
+std::optional<EntityModel> createEntityModel(const std::optional<PitchType>& pitchType)
+{
+  if (pitchType)
+  {
+    return EntityModel{
+      "",
+      createEntityModelDataResource(EntityModelData{*pitchType, Orientation::Oriented})};
+  }
+
+  return std::nullopt;
+}
+
 } // namespace
 
 TEST_CASE("EntityRotation")
@@ -85,133 +97,128 @@ TEST_CASE("EntityRotation")
     auto targetPropertyDef =
       PropertyDefinition{"target", PropertyValueTypes::LinkSource{}, "", ""};
 
-    auto normalPitch = EntityModel{
-      "",
-      createEntityModelDataResource(
-        EntityModelData{PitchType::Normal, Orientation::Oriented})};
-    auto invertedPitch = EntityModel{
-      "",
-      createEntityModelDataResource(
-        EntityModelData{PitchType::MdlInverted, Orientation::Oriented})};
-
     using T = std::tuple<
       std::vector<EntityProperty>,
       bool,
       std::optional<EntityDefinitionInfo>,
-      EntityModel*,
+      std::optional<PitchType>,
       EntityRotationInfo>;
 
     // clang-format off
     const auto
-    [entityProperties,              point, entityDefinitionInfo,            entityModel,    expectedRotationInfo] = GENERATE_REF(values<T>({
-    {{},                            false, std::nullopt,                    nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+    [entityProperties,              point, entityDefinitionInfo,            modelPitchType,         expectedRotationInfo] = GENERATE_REF(values<T>({
+    {{},                            false, std::nullopt,                    std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
     // a light with a mangle key
     {{{"classname", "light"},
-      {"mangle",    "0 0 0"}},      true,  std::nullopt,                    nullptr,        {EntityRotationType::Mangle, "mangle", EntityRotationUsage::Allowed}},
+      {"mangle",    "0 0 0"}},      true,  std::nullopt,                    std::nullopt,           {EntityRotationType::Mangle, "mangle", EntityRotationUsage::Allowed}},
 
     // a light without a target key and with an angles key, type is controlled by the model's pitch type (default is normal)
     {{{"classname", "light"},
-      {"angles",    "0 0 0"}},      true,  std::nullopt,                    nullptr,        {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
+      {"angles",    "0 0 0"}},      true,  std::nullopt,                    std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
 
     // a light without a target key and with an angle key
     {{{"classname", "light"},
-      {"angle",    "0"}},           true,  std::nullopt,                    nullptr,        {EntityRotationType::Angle, "angle", EntityRotationUsage::Allowed}},
+      {"angle",    "0"}},           true,  std::nullopt,                    std::nullopt,           {EntityRotationType::Angle, "angle", EntityRotationUsage::Allowed}},
 
     // a light without a target key and with an angles key, type is controlled by the model's pitch type (normal)
     {{{"classname", "light"},
-      {"angles",    "0 0 0"}},      true,  std::nullopt,                    &normalPitch,   {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
+      {"angles",    "0 0 0"}},      true,  std::nullopt,                    PitchType::Normal,      {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
 
     // a light without a target key and with an angles key, type is controlled by the model's pitch type (inverted)
     {{{"classname", "light"},
-      {"angles",    "0 0 0"}},      true,  std::nullopt,                    &invertedPitch, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
+      {"angles",    "0 0 0"}},      true,  std::nullopt,                    PitchType::MdlInverted, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
 
     // a light without a target key and without an angles key
-    {{{"classname", "light"}},      true,  std::nullopt,                    nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+    {{{"classname", "light"}},      true,  std::nullopt,                    std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
 
     // a light with a target key
     {{{"classname", "light"},
       {"angles",    "0 0 0"},
-      {"target", "xyz"}},           true,  {{{targetPropertyDef}}},         nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+      {"target", "xyz"}},           true,  {{{targetPropertyDef}}},         std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
 
     // non-light brush entity without additional keys
-    {{{"classname", "other"}},      false, std::nullopt,                    nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+    {{{"classname", "other"}},      false, std::nullopt,                    std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
 
     // non-light brush entity with angles key
     {{{"classname", "other"},
-      {"angles", "0 0 0"}},         false, std::nullopt,                    nullptr,        {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
+      {"angles", "0 0 0"}},         false, std::nullopt,                    std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
 
     // non-light brush entity with mangle key
     {{{"classname", "other"},
-      {"mangle", "0 0 0"}},         false, std::nullopt,                    &invertedPitch, {EntityRotationType::Euler, "mangle", EntityRotationUsage::Allowed}},
+      {"mangle", "0 0 0"}},         false, std::nullopt,                    PitchType::MdlInverted, {EntityRotationType::Euler, "mangle", EntityRotationUsage::Allowed}},
 
     // non-light brush entity with mangle key (model controls the euler type)
     {{{"classname", "other"},
-      {"mangle", "0 0 0"}},         false, std::nullopt,                    nullptr,        {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
+      {"mangle", "0 0 0"}},         false, std::nullopt,                    std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
 
     // non-light brush entity with angle key
     {{{"classname", "other"},
-      {"angle", "0"}},              false, std::nullopt,                    nullptr,        {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
+      {"angle", "0"}},              false, std::nullopt,                    std::nullopt,           {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
 
     // non-light point entity without additional keys
-    {{{"classname", "other"}},      true,  std::nullopt,                    nullptr,        {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
+    {{{"classname", "other"}},      true,  std::nullopt,                    std::nullopt,           {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
 
     // non-light point entity with angles key
     {{{"classname", "other"},
-      {"angles", "0 0 0"}},         true,  std::nullopt,                    nullptr,        {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
+      {"angles", "0 0 0"}},         true,  std::nullopt,                    std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
 
     // non-light point entity with angles key (model controls the euler type)
     {{{"classname", "other"},
-      {"angles", "0 0 0"}},         true,  std::nullopt,                    &invertedPitch, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
+      {"angles", "0 0 0"}},         true,  std::nullopt,                    PitchType::MdlInverted, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
 
     // non-light point entity with mangle key
     {{{"classname", "other"},
-      {"mangle", "0 0 0"}},         true,  std::nullopt,                    nullptr,        {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
+      {"mangle", "0 0 0"}},         true,  std::nullopt,                    std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
 
     // non-light point entity with mangle key and off-center definition bounds
     {{{"classname", "other"},
       {"mangle", "0 0 0"}},         true,  {{{},
-                                             {{0, 0, -16}, {16, 16, 16}}}}, nullptr,        {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::BlockRotation}},
+                                             {{0, 0, -16}, {16, 16, 16}}}}, std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::BlockRotation}},
 
     // a property definition counts as a property even if the property isn't present
-    {{{"classname", "other"}},      true,  {{{manglePropertyDef}}},         nullptr,        {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
+    {{{"classname", "other"}},      true,  {{{manglePropertyDef}}},         std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "mangle", EntityRotationUsage::Allowed}},
 
     // prefer actual existing properties over definitions when determining the rotation type
     {{{"classname", "other"},
-      {"angle", "45"}},             true,  {{{manglePropertyDef}}},         nullptr,        {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
+      {"angle", "45"}},             true,  {{{manglePropertyDef}}},         std::nullopt,           {EntityRotationType::AngleUpDown, "angle", EntityRotationUsage::Allowed}},
 
     // for light entities, a mangle property definition doesn't count because adding mangle would turn the light into a spotlight
-    {{{"classname", "light"}},      true,  {{{manglePropertyDef}}},         nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+    {{{"classname", "light"}},      true,  {{{manglePropertyDef}}},         std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
 
     // and neither does an angle property definition because angle can be the spotlight cone angle
-    {{{"classname", "light"}},      true,  {{{anglePropertyDef}}},          nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+    {{{"classname", "light"}},      true,  {{{anglePropertyDef}}},          std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
 
     // but an angles property definition does, type is controlled by the model's pitch type (default is normal)
-    {{{"classname", "light"}},      true,  {{{anglesPropertyDef}}},         nullptr,        {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
+    {{{"classname", "light"}},      true,  {{{anglesPropertyDef}}},         std::nullopt,           {EntityRotationType::Euler_PositivePitchDown, "angles", EntityRotationUsage::Allowed}},
 
     // a light with an angles property definition, type is controlled by the model's pitch type (inverted)
-    {{{"classname", "light"}},      true,  {{{anglesPropertyDef}}},         &invertedPitch, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
+    {{{"classname", "light"}},      true,  {{{anglesPropertyDef}}},         PitchType::MdlInverted, {EntityRotationType::Euler, "angles", EntityRotationUsage::Allowed}},
 
     // light entities also prefer actual existing properties over definitions
     {{{"classname", "light"},
-      {"angle", "45"}},             true,  {{{anglesPropertyDef}}},         nullptr,        {EntityRotationType::Angle, "angle", EntityRotationUsage::Allowed}},
+      {"angle", "45"}},             true,  {{{anglesPropertyDef}}},         std::nullopt,           {EntityRotationType::Angle, "angle", EntityRotationUsage::Allowed}},
 
     // a light with a target key and an angles property definition
     {{{"classname", "light"},
       {"target", "xyz"}},           true,  {{{anglesPropertyDef,
-                                              targetPropertyDef}}},         nullptr,        {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
+                                              targetPropertyDef}}},         std::nullopt,           {EntityRotationType::None, "", EntityRotationUsage::Allowed}},
     }));
     // clang-format on
 
-    CAPTURE(entityProperties, point, entityDefinitionInfo, entityModel);
+    CAPTURE(entityProperties, point, entityDefinitionInfo, modelPitchType);
 
     const auto entityDefinition = createEntityDefinition(entityDefinitionInfo);
+    const auto entityModel = createEntityModel(modelPitchType);
 
     auto entity = Entity{entityProperties};
     if (entityDefinition)
     {
       entity.setDefinition(&*entityDefinition);
     }
-    entity.setModel(entityModel);
+    if (entityModel)
+    {
+      entity.setModel(&*entityModel);
+    }
     entity.setPointEntity(point);
 
     CHECK(entityRotationInfo(entity) == expectedRotationInfo);
