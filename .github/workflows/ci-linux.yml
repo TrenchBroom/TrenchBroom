@@ -44,7 +44,10 @@ jobs:
           arch: ${{ env.TB_ARCH }}
 
       - name: Build container image
-        run: docker build -f docker/Dockerfile.build-linux -t "${{ env.TB_LINUX_CONTAINER_IMAGE }}" .
+        run: |
+          docker build -f docker/Dockerfile.build-linux \
+            --build-arg UBUNTU_MIRROR=http://azure.archive.ubuntu.com/ubuntu \
+            -t "${{ env.TB_LINUX_CONTAINER_IMAGE }}" .
 
       - name: Initialize ccache
         run: |
