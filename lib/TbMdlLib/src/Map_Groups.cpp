@@ -305,6 +305,34 @@ GroupNode* groupSelectedNodes(Map& map, const std::string& name)
   return group;
 }
 
+void selectAndGroupNodes(
+  Map& map, const std::vector<Node*>& nodes, const std::optional<std::string>& groupName)
+{
+  deselectAll(map);
+
+  auto nodesInEntities = std::vector<Node*>{};
+  auto nodesToGroup = std::vector<Node*>{};
+  std::ranges::partition_copy(
+    nodes,
+    std::back_inserter(nodesInEntities),
+    std::back_inserter(nodesToGroup),
+    [&](const auto* node) {
+      const auto* entity = findContainingEntity(*node);
+      return entity && entity != &map.worldNode();
+    });
+
+  if (groupName && nodesToGroup.size() > 1)
+  {
+    selectNodes(map, nodesToGroup);
+    groupSelectedNodes(map, *groupName);
+    selectNodes(map, nodesInEntities);
+  }
+  else
+  {
+    selectNodes(map, nodes);
+  }
+}
+
 void ungroupSelectedNodes(Map& map)
 {
   if (!map.selection().hasNodes())

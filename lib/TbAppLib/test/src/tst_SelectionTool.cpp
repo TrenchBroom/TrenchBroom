@@ -17,7 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "base/PreferenceManager.h"
+#include "PreferenceOverride.h"
 #include "gl/FontManager.h"
 #include "gl/OrthographicCamera.h"
 #include "gl/ShaderManager.h"
@@ -54,7 +54,6 @@
 #include "ui/PickRequest.h"
 #include "ui/SelectionTool.h"
 
-#include "kd/invoke.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/vector_utils.h"
@@ -1458,11 +1457,8 @@ TEST_CASE("SelectionTool")
 
       AND_GIVEN("The mouse wheel is inverted")
       {
-        setPref(Preferences::CameraMouseWheelInvert, true);
-        auto resetPref = kdl::invoke_later{[] {
-          PreferenceManager::instance().resetToDefault(
-            Preferences::CameraMouseWheelInvert);
-        }};
+        const auto mouseWheelInverted =
+          PreferenceOverride{Preferences::CameraMouseWheelInvert, true};
 
         WHEN("I scroll forward with just CtrlCmd held")
         {

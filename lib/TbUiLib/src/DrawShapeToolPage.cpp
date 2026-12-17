@@ -85,9 +85,9 @@ void DrawShapeToolPage::createGui()
   m_groupButton = createBitmapToggleButton(
     "Group.svg",
     tr("Group the created brushes if the shape consists of more than one brush"));
-  m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByShapeTool));
+  m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByTools));
   connect(m_groupButton, &QToolButton::toggled, this, [](const auto groupCreatedBrushes) {
-    setPref(Preferences::GroupBrushesCreatedByShapeTool, groupCreatedBrushes);
+    setPref(Preferences::GroupBrushesCreatedByTools, groupCreatedBrushes);
   });
 
   auto* layout = new QHBoxLayout();
@@ -112,9 +112,9 @@ void DrawShapeToolPage::currentExtensionDidChange(const size_t index)
 
 void DrawShapeToolPage::preferenceDidChange(const std::filesystem::path& path)
 {
-  if (path == Preferences::GroupBrushesCreatedByShapeTool.path)
+  if (path == Preferences::GroupBrushesCreatedByTools.path)
   {
-    m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByShapeTool));
+    m_groupButton->setChecked(pref(Preferences::GroupBrushesCreatedByTools));
   }
 }
 

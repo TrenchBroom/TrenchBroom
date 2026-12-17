@@ -21,10 +21,15 @@
 
 #include <QWidget>
 
+#include "base/NotifierConnection.h"
+
+#include <filesystem>
+
 class QCheckBox;
 class QComboBox;
 class QPushButton;
 class QSpinBox;
+class QToolButton;
 
 namespace tb::ui
 {
@@ -40,11 +45,14 @@ class SweepToolPage : public QWidget
 private:
   SweepTool& m_tool;
 
+  QToolButton* m_groupButton = nullptr;
   QSpinBox* m_segments = nullptr;
   QComboBox* m_pathMode = nullptr;
   QSpinBox* m_iterations = nullptr;
   QCheckBox* m_snapToInteger = nullptr;
   QPushButton* m_resetButton = nullptr;
+
+  NotifierConnection m_notifierConnection;
 
 public:
   explicit SweepToolPage(SweepTool& tool, QWidget* parent = nullptr);
@@ -57,6 +65,7 @@ private:
   void iterationsChanged(int value);
   void snapToIntegerChanged(bool checked);
   void resetClicked();
+  void preferenceDidChange(const std::filesystem::path& path);
 };
 
 } // namespace tb::ui

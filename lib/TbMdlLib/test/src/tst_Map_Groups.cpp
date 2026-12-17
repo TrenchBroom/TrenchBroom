@@ -371,6 +371,100 @@ TEST_CASE("Map_Groups")
     }
   }
 
+  SECTION("selectAndGroupNodes")
+  {
+    auto* layerNode = &parentForNodes(map);
+    auto* brushNode1 = addNode(map, *layerNode, createBrushNode(map));
+    auto* brushNode2 = addNode(map, *layerNode, createBrushNode(map));
+    auto* otherNode = addNode(map, *layerNode, createBrushNode(map));
+
+    selectNodes(map, {otherNode});
+
+    SECTION("Selects the nodes without a group name")
+    {
+      selectAndGroupNodes(map, {brushNode1, brushNode2}, std::nullopt);
+
+      CHECK(brushNode1->parent() == layerNode);
+      CHECK(brushNode2->parent() == layerNode);
+      CHECK_THAT(
+        map.selection().nodes,
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, brushNode2}));
+    }
+
+    SECTION("Groups the nodes and selects the group")
+    {
+      selectAndGroupNodes(map, {brushNode1, brushNode2}, "test");
+
+      REQUIRE(map.selection().groups.size() == 1);
+
+      auto* groupNode = map.selection().groups.front();
+      CHECK(groupNode->group().name() == "test");
+      CHECK(groupNode->parent() == layerNode);
+      CHECK_THAT(
+        groupNode->children(),
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, brushNode2}));
+      CHECK(otherNode->parent() == layerNode);
+      CHECK_THAT(map.selection().nodes, RangeEquals(std::vector<Node*>{groupNode}));
+    }
+
+    SECTION("Does not group a single node")
+    {
+      selectAndGroupNodes(map, {brushNode1}, "test");
+
+      CHECK(brushNode1->parent() == layerNode);
+      CHECK_THAT(map.selection().nodes, RangeEquals(std::vector<Node*>{brushNode1}));
+    }
+
+    SECTION("Leaves nodes in brush entities ungrouped")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+      auto* entityBrushNode = addNode(map, *entityNode, createBrushNode(map));
+
+      selectAndGroupNodes(map, {brushNode1, entityBrushNode, brushNode2}, "test");
+
+      REQUIRE(map.selection().groups.size() == 1);
+
+      auto* groupNode = map.selection().groups.front();
+      CHECK_THAT(
+        groupNode->children(),
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, brushNode2}));
+      CHECK(entityBrushNode->parent() == entityNode);
+      CHECK(entityNode->parent() == layerNode);
+      CHECK_THAT(
+        map.selection().nodes,
+        UnorderedRangeEquals(std::vector<Node*>{groupNode, entityBrushNode}));
+    }
+
+    SECTION("Does not group a single node outside of brush entities")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+      auto* entityBrushNode = addNode(map, *entityNode, createBrushNode(map));
+
+      selectAndGroupNodes(map, {brushNode1, entityBrushNode}, "test");
+
+      CHECK(brushNode1->parent() == layerNode);
+      CHECK(entityBrushNode->parent() == entityNode);
+      CHECK(map.selection().groups.empty());
+      CHECK_THAT(
+        map.selection().nodes,
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, entityBrushNode}));
+    }
+
+    SECTION("Groups point entities")
+    {
+      auto* entityNode = addNode(map, *layerNode, std::make_unique<EntityNode>(Entity{}));
+
+      selectAndGroupNodes(map, {brushNode1, entityNode}, "test");
+
+      REQUIRE(map.selection().groups.size() == 1);
+
+      auto* groupNode = map.selection().groups.front();
+      CHECK_THAT(
+        groupNode->children(),
+        UnorderedRangeEquals(std::vector<Node*>{brushNode1, entityNode}));
+    }
+  }
+
   SECTION("ungroupSelectedNodes")
   {
     SECTION("Ungroup inner group")
