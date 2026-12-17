@@ -32,6 +32,7 @@
 #include <ranges>
 #include <typeindex>
 #include <unordered_map>
+#include <unordered_set>
 
 #pragma once
 
@@ -197,13 +198,22 @@ private:
       auto iEntry = findHandleEntry(handle);
       contract_assert(iEntry != m_handles.end());
 
-      if (!iEntry->second->selected)
+      toggleHandleClump(*iEntry->second);
+    }
+
+    template <std::ranges::range R>
+    void toggleHandles(const R& handles)
+    {
+      auto toggledHandleClumps = std::unordered_set<const HandleClump*>{};
+      for (const auto& handle : handles)
       {
-        selectHandleClump(*iEntry->second);
-      }
-      else
-      {
-        deselectHandleClump(*iEntry->second);
+        auto iEntry = findHandleEntry(handle);
+        contract_assert(iEntry != m_handles.end());
+
+        if (toggledHandleClumps.insert(iEntry->second).second)
+        {
+          toggleHandleClump(*iEntry->second);
+        }
       }
     }
 
@@ -374,6 +384,18 @@ private:
       {
         contract_assert(selectedHandleCount() > 0);
         --numSelectedHandleClumps;
+      }
+    }
+
+    void toggleHandleClump(HandleClump& handleClump)
+    {
+      if (!handleClump.selected)
+      {
+        selectHandleClump(handleClump);
+      }
+      else
+      {
+        deselectHandleClump(handleClump);
       }
     }
   };
@@ -659,20 +681,18 @@ public:
   }
 
   /**
-   * Toggles all handles in the given range.
+   * Toggles the selection of the clumps containing the handles in the given range.
+   *
+   * Each clump is toggled once, even if the range contains several of its handles.
    *
    * @tparam HandleType the handle type
    * @tparam R a range of HandleType values
-   * @param handles the handles to toggle
+   * @param handles the handles whose clumps to toggle
    */
   template <typename HandleType, std::ranges::range R>
   void toggleHandles(const R& handles)
   {
-    auto& handleMap = getHandleMap<HandleType>();
-    for (const auto& handle : handles)
-    {
-      handleMap.toggleHandle(handle);
-    }
+    getHandleMap<HandleType>().toggleHandles(handles);
   }
 
   /**
