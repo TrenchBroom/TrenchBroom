@@ -36,6 +36,7 @@
 #include "mdl/NodeContents.h"
 #include "mdl/PickResult.h"
 #include "mdl/TransactionScope.h"
+#include "mdl/UvCoordSystem.h"
 #include "mdl/WorldNode.h"
 #include "prefs/Preferences.h"
 #include "ui/MapDocument.h"
@@ -525,9 +526,67 @@ bool splitBrushesInward(
 }
 
 /**
+ * Returns the face of the given drag handle's brush from which the given face of a brush
+ * stamped from the dragged face takes its attributes. The faces parallel to the dragged
+ * face take them from the dragged face itself, and every other face takes them from the
+ * face adjacent to the dragged face across the edge it was stamped from. That is the edge
+ * of the dragged face closest to it, since the convex hull of the stamped brush may merge
+ * nearly coplanar faces so that no edge lies exactly on it.
+ */
+const mdl::BrushFace& findStampAttributesSource(
+  const ExtrudeDragHandle& dragHandle, const mdl::BrushFace& stampedFace)
+{
+  const auto& dragFace = dragHandle.faceAtDragStart();
+  if (vm::is_parallel(stampedFace.normal(), dragFace.normal()))
+  {
+    return dragFace;
+  }
+
+  const auto distanceToStampedFace = [&](const auto* halfEdge) {
+    const auto& plane = stampedFace.boundary();
+    return std::max(
+      vm::abs(plane.point_distance(halfEdge->origin()->position())),
+      vm::abs(plane.point_distance(halfEdge->destination()->position())));
+  };
+
+  const auto* closestHalfEdge = *std::ranges::min_element(
+    dragFace.geometry()->boundary(), std::less{}, distanceToStampedFace);
+  const auto adjacentFaceIndex = closestHalfEdge->twin()->face()->payload();
+  contract_assert(adjacentFaceIndex);
+
+  return dragHandle.brushAtDragStart.face(*adjacentFaceIndex);
+}
+
+/**
+ * Copies the material, UV and surface attributes of the given drag handle's brush to the
+ * faces of the given brush stamped from the dragged face, see findStampAttributesSource.
+ * The UV alignment is wrapped across the edges of the dragged face so that the materials
+ * continue seamlessly from the original brush onto the stamped brush.
+ */
+Result<void> copyStampedFaceAttributes(
+  const ExtrudeDragHandle& dragHandle, mdl::Brush& stampedBrush)
+{
+  return stampedBrush.faces() | std::views::transform([&](auto& stampedFace) {
+           const auto& source = findStampAttributesSource(dragHandle, stampedFace);
+           return stampedFace.copyAttributes(source) | kdl::transform([&]() {
+                    if (const auto snapshot = source.takeUvCoordSystemSnapshot())
+                    {
+                      stampedFace.copyUvCoordSystemFromFace(
+                        *snapshot,
+                        source.uvAttributes(),
+                        source.boundary(),
+                        mdl::WrapStyle::Projection);
+                    }
+                  });
+         })
+         | kdl::fold;
+}
+
+/**
  * Stamps a new brush per drag handle, shaped as the convex hull of the dragged face's
- * vertices at their original position and at the current (dragged) position. The original
- * brushes are left unchanged.
+ * vertices at their original position and at the current (dragged) position. The faces of
+ * each new brush take their attributes from the original brush as described in
+ * copyStampedFaceAttributes. The original brushes are left unchanged.
  *
  * - rolls back the transaction
  * - adds one new brush per drag handle
@@ -566,6 +625,10 @@ bool stampBrushes(mdl::Map& map, const vm::vec3d& delta, ExtrudeDragState& dragS
              auto& brushNode = dragHandle.faceHandle.node();
 
              return brushBuilder.createBrush(points, face.materialName())
+                    | kdl::and_then([&](auto brush) {
+                        return copyStampedFaceAttributes(dragHandle, brush)
+                               | kdl::transform([&]() { return std::move(brush); });
+                      })
                     | kdl::transform([&](auto brush) {
                         auto newBrushNode =
                           std::make_unique<mdl::BrushNode>(std::move(brush));
