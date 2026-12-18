@@ -168,8 +168,15 @@ public:
 
   Result<Brush> createBrush(
     const std::vector<vm::vec3d>& points, const std::string& materialName) const;
+  /**
+   * Creates a brush from the given polyhedron. A face that lies on a plane of a face of
+   * one of the given source brushes takes that face's plane points; see
+   * findPointsOnPlane. The other faces take their points from their vertices.
+   */
   Result<Brush> createBrush(
-    const Polyhedron3& polyhedron, const std::string& materialName) const;
+    const Polyhedron3& polyhedron,
+    const std::string& materialName,
+    const std::vector<const Brush*>& sourceBrushes = {}) const;
 };
 
 } // namespace tb::mdl

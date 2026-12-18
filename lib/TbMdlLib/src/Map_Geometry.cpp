@@ -662,6 +662,7 @@ bool csgConvexMerge(Map& map)
   }
 
   auto points = std::vector<vm::vec3d>{};
+  auto sourceBrushes = std::vector<const Brush*>{};
 
   if (map.selection().hasBrushFaces())
   {
@@ -671,6 +672,7 @@ bool csgConvexMerge(Map& map)
       {
         points.push_back(vertex->position());
       }
+      sourceBrushes.push_back(&handle.node().brush());
     }
   }
   else if (map.selection().hasOnlyBrushes())
@@ -681,6 +683,7 @@ bool csgConvexMerge(Map& map)
       {
         points.push_back(vertex->position());
       }
+      sourceBrushes.push_back(&brushNode->brush());
     }
   }
 
@@ -695,7 +698,7 @@ bool csgConvexMerge(Map& map)
     map.worldBounds(),
     map.gameInfo().gameConfig.faceAttribsConfig.defaultUvAttributes,
     map.gameInfo().gameConfig.faceAttribsConfig.defaultSurfaceAttributes};
-  return builder.createBrush(polyhedron, map.currentMaterialName())
+  return builder.createBrush(polyhedron, map.currentMaterialName(), sourceBrushes)
          | kdl::transform([&](auto b) {
              b.cloneFaceAttributesFrom(
                map.selection().brushes | std::views::transform([](const auto* brushNode) {

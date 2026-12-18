@@ -32,6 +32,7 @@
 #include "mdl/TestUtils.h"
 
 #include "kd/ranges/concat_view.h"
+#include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
@@ -1750,6 +1751,32 @@ TEST_CASE("Brush")
       REQUIRE(newFaceIndex);
       CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
     }
+
+    SECTION("Faces whose plane doesn't change keep their points")
+    {
+      // The vertex at (32, 32, 32) moves within the planes of these faces
+      const auto normal = GENERATE(vm::vec3d{0, 1, 0}, vm::vec3d{0, 0, 1});
+
+      CAPTURE(normal);
+
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+      auto brush = builder.createCube(64.0, "material") | kdl::value();
+
+      const auto oldFaceIndex = brush.findFace(normal);
+      REQUIRE(oldFaceIndex);
+      const auto oldPoints = brush.faces()[*oldFaceIndex].points();
+
+      REQUIRE(brush.transformVertices(
+        worldBounds, {{32, 32, 32}}, vm::translation_matrix(vm::vec3d{-16, 0, 0})));
+
+      const auto newFaceIndex = brush.findFace(normal);
+      REQUIRE(newFaceIndex);
+      REQUIRE(kdl::ranges::contains(
+        brush.faces()[*newFaceIndex].vertexPositions(), vm::vec3d{16, 32, 32}));
+      CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
+    }
   }
 
   SECTION("removeVertices")
@@ -2553,6 +2580,51 @@ TEST_CASE("Brush")
       CHECK(
         right->face(*right->findFace(vm::vec3d{0, 0, -1})).materialName()
         == minuendMaterial);
+    }
+
+    SECTION("Fragment faces keep the points of the faces whose planes they lie on")
+    {
+      const auto worldBounds = vm::bbox3d{4096.0};
+
+      auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+      const auto minuend =
+        builder.createCuboid(vm::bbox3d{{-32, -16, -32}, {32, 16, 32}}, "minuend")
+        | kdl::value();
+      const auto subtrahend =
+        builder.createCuboid(vm::bbox3d{{-16, -32, -64}, {16, 32, 0}}, "subtrahend")
+        | kdl::value();
+
+      const auto fragments =
+        minuend.subtract(MapFormat::Standard, worldBounds, "default", subtrahend)
+        | kdl::fold | kdl::value();
+      REQUIRE(fragments.size() == 3u);
+
+      for (const auto& fragment : fragments)
+      {
+        for (const auto& face : fragment.faces())
+        {
+          CAPTURE(face.boundary());
+
+          if (const auto minuendFaceIndex = minuend.findFace(face.boundary()))
+          {
+            CHECK(face.points() == minuend.face(*minuendFaceIndex).points());
+          }
+          else if (const auto subtrahendFaceIndex = subtrahend.findFace(face.boundary()))
+          {
+            CHECK(face.points() == subtrahend.face(*subtrahendFaceIndex).points());
+          }
+          else if (
+            const auto invertedFaceIndex = subtrahend.findFace(face.boundary().flip()))
+          {
+            const auto& points = subtrahend.face(*invertedFaceIndex).points();
+            CHECK(face.points() == BrushFace::Points{points[0], points[2], points[1]});
+          }
+          else
+          {
+            FAIL("Fragment face doesn't lie on a plane of the minuend or subtrahend");
+          }
+        }
+      }
     }
 
     SECTION("Subtract disjoint brushes")
@@ -4075,6 +4147,45 @@ TEST_CASE("Brush")
 
       REQUIRE(brush.canAddVertex(worldBounds, position));
       CHECK(!brush.addVertex(worldBounds, position));
+    }
+  }
+}
+
+
+TEST_CASE("Brush free functions")
+{
+  SECTION("findPointsOnPlane")
+  {
+    const auto worldBounds = vm::bbox3d{4096.0};
+
+    auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
+    const auto lower = builder.createCube(128.0, "") | kdl::value();
+    const auto upper =
+      builder.createCuboid(vm::bbox3d{{-64, -64, 64}, {64, 64, 192}}, "") | kdl::value();
+
+    const auto& lowerTop = lower.face(*lower.findFace(vm::vec3d{0, 0, 1}));
+    const auto& upperBottom = upper.face(*upper.findFace(vm::vec3d{0, 0, -1}));
+    REQUIRE(lowerTop.boundary() == upperBottom.boundary().flip());
+
+    SECTION("returns the points of a face on the plane")
+    {
+      CHECK(
+        findPointsOnPlane(lowerTop.boundary(), {&upper, &lower}) == lowerTop.points());
+    }
+
+    SECTION("returns the reversed points of a face on the flipped plane")
+    {
+      const auto& points = upperBottom.points();
+      CHECK(
+        findPointsOnPlane(lowerTop.boundary(), {&upper})
+        == BrushFace::Points{points[0], points[2], points[1]});
+    }
+
+    SECTION("returns nullopt if no face is on the plane or the flipped plane")
+    {
+      CHECK(
+        findPointsOnPlane(vm::plane3d{32.0, vm::vec3d{0, 0, 1}}, {&lower, &upper})
+        == std::nullopt);
     }
   }
 }
