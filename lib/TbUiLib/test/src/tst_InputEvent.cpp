@@ -501,6 +501,100 @@ TEST_CASE("InputEventRecorder")
         MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 12, 8},
       });
   }
+
+  SECTION("cancelMouseDown")
+  {
+    SECTION("without a mouse down event")
+    {
+      r.cancelMouseDown();
+      r.recordEvent(
+        makeMouseEvent(QEvent::MouseButtonPress, {2.0f, 5.0f}, Qt::LeftButton));
+      r.recordEvent(
+        makeMouseEvent(QEvent::MouseButtonRelease, {2.0f, 5.0f}, Qt::LeftButton));
+
+      CHECK(
+        getEvents(r)
+        == std::vector<Event>{
+          MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+          MouseEvent{MouseEvent::Type::Click, MouseEvent::Button::Left, 2, 5},
+          MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 2, 5},
+        });
+    }
+
+    SECTION("after a mouse down event")
+    {
+      r.recordEvent(
+        makeMouseEvent(QEvent::MouseButtonPress, {2.0f, 5.0f}, Qt::LeftButton));
+      r.cancelMouseDown();
+
+      SECTION("doesn't synthesize a click")
+      {
+        r.recordEvent(
+          makeMouseEvent(QEvent::MouseButtonRelease, {2.0f, 5.0f}, Qt::LeftButton));
+
+        CHECK(
+          getEvents(r)
+          == std::vector<Event>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 2, 5},
+          });
+      }
+
+      SECTION("doesn't start a drag")
+      {
+        r.recordEvent(makeMouseEvent(QEvent::MouseMove, {12.0f, 8.0f}, Qt::LeftButton));
+        r.recordEvent(
+          makeMouseEvent(QEvent::MouseButtonRelease, {12.0f, 8.0f}, Qt::LeftButton));
+
+        CHECK(
+          getEvents(r)
+          == std::vector<Event>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Motion, MouseEvent::Button::Left, 12, 8},
+            MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 12, 8},
+          });
+      }
+
+      SECTION("synthesizes a click after the next mouse down event")
+      {
+        r.recordEvent(
+          makeMouseEvent(QEvent::MouseButtonPress, {6.0f, 3.0f}, Qt::LeftButton));
+        r.recordEvent(
+          makeMouseEvent(QEvent::MouseButtonRelease, {6.0f, 3.0f}, Qt::LeftButton));
+
+        CHECK(
+          getEvents(r)
+          == std::vector<Event>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 6, 3},
+            MouseEvent{MouseEvent::Type::Click, MouseEvent::Button::Left, 6, 3},
+            MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 6, 3},
+          });
+      }
+    }
+
+    SECTION("during a drag")
+    {
+      r.recordEvent(
+        makeMouseEvent(QEvent::MouseButtonPress, {2.0f, 5.0f}, Qt::LeftButton));
+      r.recordEvent(makeMouseEvent(QEvent::MouseMove, {6.0f, 3.0f}, Qt::LeftButton));
+      r.cancelMouseDown();
+      r.recordEvent(makeMouseEvent(QEvent::MouseMove, {12.0f, 8.0f}, Qt::LeftButton));
+      r.recordEvent(
+        makeMouseEvent(QEvent::MouseButtonRelease, {12.0f, 8.0f}, Qt::LeftButton));
+
+      CHECK(
+        getEvents(r)
+        == std::vector<Event>{
+          MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+          MouseEvent{MouseEvent::Type::DragStart, MouseEvent::Button::Left, 2, 5},
+          MouseEvent{MouseEvent::Type::Drag, MouseEvent::Button::Left, 6, 3},
+          CancelEvent{},
+          MouseEvent{MouseEvent::Type::Motion, MouseEvent::Button::Left, 12, 8},
+          MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 12, 8},
+        });
+    }
+  }
 }
 
 } // namespace tb::ui
