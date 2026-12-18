@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http:www.gnu.org/licenses/>.
  */
 
+#include "mdl/BrushFaceHandle.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/EditorContext.h"
@@ -37,7 +38,10 @@
 #include "mdl/TagMatcher.h"
 #include "mdl/TestFactory.h"
 #include "mdl/TestUtils.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 
+#include "kd/ranges/concat_view.h"
+#include "kd/ranges/to.h"
 #include "kd/vector_utils.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -201,6 +205,87 @@ TEST_CASE("Map_NodeIndex")
           linkedGroupNode->children().front(),
         }));
     }
+  }
+
+  SECTION("Updating nested linked groups updates the index")
+  {
+    auto outerGroupNodePtr = std::make_unique<GroupNode>(Group{"outer"});
+    auto* outerGroupNode = outerGroupNodePtr.get();
+    auto* outerBrushNode = &outerGroupNode->addChild(createBrushNode(map, "before"));
+    auto* innerGroupNode =
+      &outerGroupNode->addChild(std::make_unique<GroupNode>(Group{"inner"}));
+    auto* innerBrushNode = &innerGroupNode->addChild(createBrushNode(map, "before"));
+
+    addNode(map, parentForNodes(map), std::move(outerGroupNodePtr));
+
+    selectNodes(map, {outerGroupNode});
+    auto* linkedOuterGroupNode = createLinkedDuplicate(map);
+    REQUIRE(linkedOuterGroupNode);
+    REQUIRE(linkedOuterGroupNode->childCount() == 2u);
+    auto* linkedOuterBrushNode = linkedOuterGroupNode->children()[0];
+    auto* linkedInnerGroupNode = linkedOuterGroupNode->children()[1];
+    REQUIRE(linkedInnerGroupNode->childCount() == 1u);
+    auto* linkedInnerBrushNode = linkedInnerGroupNode->children().front();
+
+    deselectAll(map);
+
+    /*
+    world
+    +-defaultLayer
+      +-outerGroupNode-------------+
+        +-outerBrushNode           |
+        +-innerGroupNode-----------|--+
+          +-innerBrushNode         |  |
+      +-linkedOuterGroupNode-------+  |
+        +-linkedOuterBrushNode        |
+        +-linkedInnerGroupNode--------+
+          +-linkedInnerBrushNode
+    */
+
+    // Selecting faces in closed groups is possible with "Select Faces with Material".
+    selectBrushFaces(
+      map,
+      kdl::views::concat(toHandles(*outerBrushNode), toHandles(*innerBrushNode))
+        | kdl::ranges::to<std::vector>());
+
+    // Changes outerGroupNode and innerGroupNode, so the changes are propagated to
+    // linkedOuterGroupNode and to linkedInnerGroupNode, which linkedOuterGroupNode
+    // contains.
+    REQUIRE(setBrushFaceAttributes(map, {.materialName = "after"}));
+
+    REQUIRE(linkedOuterGroupNode->childCount() == 2u);
+    auto* newLinkedOuterBrushNode = linkedOuterGroupNode->children()[0];
+    auto* newLinkedInnerGroupNode = linkedOuterGroupNode->children()[1];
+    REQUIRE(newLinkedInnerGroupNode->childCount() == 1u);
+    auto* newLinkedInnerBrushNode = newLinkedInnerGroupNode->children().front();
+
+    CHECK(map.findNodes("before").empty());
+    CHECK_THAT(
+      map.findNodes("after"),
+      UnorderedEquals(std::vector<Node*>{
+        outerBrushNode,
+        innerBrushNode,
+        newLinkedOuterBrushNode,
+        newLinkedInnerBrushNode,
+      }));
+    CHECK_THAT(
+      map.findNodes("inner"),
+      UnorderedEquals(std::vector<Node*>{innerGroupNode, newLinkedInnerGroupNode}));
+
+    map.undoCommand();
+
+    CHECK_THAT(
+      map.findNodes("before"),
+      UnorderedEquals(std::vector<Node*>{
+        outerBrushNode,
+        innerBrushNode,
+        linkedOuterBrushNode,
+        linkedInnerBrushNode,
+      }));
+    CHECK(map.findNodes("after").empty());
+    CHECK_THAT(
+      map.findNodes("inner"),
+      UnorderedEquals(std::vector<Node*>{innerGroupNode, linkedInnerGroupNode}));
   }
 }
 

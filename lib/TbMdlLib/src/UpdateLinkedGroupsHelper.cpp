@@ -24,9 +24,11 @@
 #include "mdl/Map.h"
 #include "mdl/ModelUtils.h"
 
+#include "kd/flat_set.h"
 #include "kd/overload.h"
 #include "kd/ranges/as_rvalue_view.h"
 #include "kd/ranges/contains.h"
+#include "kd/ranges/generate_view.h"
 #include "kd/ranges/to.h"
 #include "kd/ranges/zip_view.h"
 #include "kd/result.h"
@@ -38,7 +40,6 @@
 #include <cassert>
 #include <map>
 #include <ranges>
-#include <unordered_set>
 
 namespace tb::mdl
 {
@@ -51,14 +52,39 @@ auto compareByAncestry(const GroupNode* lhs, const GroupNode* rhs)
   return rhs->isAncestorOf(*lhs);
 }
 
+bool isDescendantOfAny(const Node& node, const kdl::flat_set<const Node*>& nodes)
+{
+  for (const auto* parent = node.parent(); parent; parent = parent->parent())
+  {
+    if (nodes.contains(parent))
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
 std::vector<std::vector<GroupNode*>> collectGroupNodesToUpdate(
   const std::vector<GroupNode*>& changedLinkedGroups, Map& map)
 {
-  return changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
-           return kdl::vec_erase(
-             collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
-         })
-         | kdl::ranges::to<std::vector>();
+  auto result =
+    changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
+      return kdl::vec_erase(
+        collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+    })
+    | kdl::ranges::to<std::vector>();
+
+  const auto allGroupNodesToUpdate =
+    result | std::views::join | kdl::ranges::to<kdl::flat_set<const Node*>>();
+
+  for (auto& groupNodesToUpdate : result)
+  {
+    std::erase_if(groupNodesToUpdate, [&](const auto* groupNode) {
+      return isDescendantOfAny(*groupNode, allGroupNodesToUpdate);
+    });
+  }
+
+  return result;
 }
 
 std::vector<Node*> collectOldChildren(
