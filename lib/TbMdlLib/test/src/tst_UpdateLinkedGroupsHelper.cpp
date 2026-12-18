@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "base/NotifierConnection.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/Entity.h"
@@ -510,8 +511,32 @@ TEST_CASE("UpdateLinkedGroupsHelper")
           std::next_permutation(std::begin(groupNodes), std::end(groupNodes));
         }
 
+        auto* linkedBrushNode = linkedInnerGroupNode->children().front();
+
+        auto removedNodes = std::vector<Node*>{};
+        auto addedNodes = std::vector<Node*>{};
+
+        auto notifierConnection = NotifierConnection{};
+        notifierConnection += map.nodesWillBeRemovedNotifier.connect(
+          [&](const auto& nodes) { kdl::vec_append(removedNodes, nodes); });
+        notifierConnection += map.nodesWereAddedNotifier.connect(
+          [&](const auto& nodes) { kdl::vec_append(addedNodes, nodes); });
+
         auto helper = UpdateLinkedGroupsHelper{groupNodes};
         REQUIRE(helper.applyLinkedGroupUpdates(map));
+
+        // nestedLinkedInnerGroupNode is replaced together with its parent, so its
+        // children are not replaced separately
+        CHECK_THAT(
+          removedNodes,
+          UnorderedRangeEquals(
+            std::vector<Node*>{linkedBrushNode, nestedLinkedInnerGroupNode}));
+        CHECK_THAT(
+          addedNodes,
+          UnorderedRangeEquals(std::vector<Node*>{
+            linkedInnerGroupNode->children().front(),
+            linkedOuterGroupNode->children().front(),
+          }));
       }
 
       /*
