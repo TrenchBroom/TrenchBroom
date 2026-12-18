@@ -28,8 +28,10 @@
 #include "kd/ranges/as_rvalue_view.h"
 #include "kd/ranges/contains.h"
 #include "kd/ranges/to.h"
+#include "kd/ranges/zip_view.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
+#include "kd/unpack.h"
 #include "kd/vector_utils.h"
 
 #include <algorithm>
@@ -175,14 +177,23 @@ Result<UpdateLinkedGroupsHelper::LinkedGroupUpdates> UpdateLinkedGroupsHelper::
     return Error{"Cannot update multiple members of the same link set"};
   }
 
-  const auto& worldBounds = map.worldBounds();
-  return changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
-           const auto groupNodesToUpdate = kdl::vec_erase(
-             collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+  const auto groupNodesToUpdate =
+    changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
+      return kdl::vec_erase(
+        collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+    })
+    | kdl::ranges::to<std::vector>();
 
-           return updateLinkedGroups(
-             *groupNode, groupNodesToUpdate, worldBounds, map.taskManager());
-         })
+  const auto& worldBounds = map.worldBounds();
+  return kdl::views::zip(changedLinkedGroups, groupNodesToUpdate)
+         | std::views::transform(kdl::unpack(
+           [&](const auto& groupNode, const auto& groupNodesToUpdateForGroupNode) {
+             return updateLinkedGroups(
+               *groupNode,
+               groupNodesToUpdateForGroupNode,
+               worldBounds,
+               map.taskManager());
+           }))
          | kdl::fold
          | kdl::and_then([&](auto nestedUpdateLists) -> Result<LinkedGroupUpdates> {
              return nestedUpdateLists | std::views::join | kdl::views::as_rvalue
