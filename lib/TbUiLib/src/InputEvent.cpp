@@ -298,6 +298,7 @@ void InputEventRecorder::recordEvent(const QMouseEvent& qEvent)
     m_lastClickY = posY;
     m_lastClickTime = std::chrono::high_resolution_clock::now();
     m_anyMouseButtonDown = true;
+    m_nextMouseUpIsCancelled = false;
     m_queue.enqueueEvent(MouseEvent{MouseEvent::Type::Down, button, posX, posY});
   }
   else if (type == MouseEvent::Type::Up)
@@ -337,7 +338,7 @@ void InputEventRecorder::recordEvent(const QMouseEvent& qEvent)
         m_dragging = false;
       }
     }
-    else if (!m_nextMouseUpIsDblClick)
+    else if (!m_nextMouseUpIsDblClick && !m_nextMouseUpIsCancelled)
     {
       // Synthesize a click event
       m_queue.enqueueEvent(
@@ -345,6 +346,7 @@ void InputEventRecorder::recordEvent(const QMouseEvent& qEvent)
     }
     m_anyMouseButtonDown = false;
     m_nextMouseUpIsDblClick = false;
+    m_nextMouseUpIsCancelled = false;
     m_queue.enqueueEvent(MouseEvent{MouseEvent::Type::Up, button, posX, posY});
   }
   else if (type == MouseEvent::Type::Motion)
@@ -476,6 +478,21 @@ void InputEventRecorder::recordEvent(const QNativeGestureEvent& qEvent)
     const auto posY = float(qEvent.position().y());
     const auto value = float(qEvent.value());
     m_queue.enqueueEvent(GestureEvent{*type, posX, posY, value});
+  }
+}
+
+void InputEventRecorder::cancelMouseDown()
+{
+  if (m_dragging)
+  {
+    m_queue.enqueueEvent(CancelEvent{});
+    m_dragging = false;
+  }
+
+  if (m_anyMouseButtonDown)
+  {
+    m_anyMouseButtonDown = false;
+    m_nextMouseUpIsCancelled = true;
   }
 }
 
