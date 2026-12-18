@@ -158,6 +158,14 @@ void RenderView::wheelEvent(QWheelEvent* event)
   update();
 }
 
+void RenderView::hideEvent(QHideEvent* event)
+{
+  m_eventRecorder.cancelMouseDown();
+  processInput();
+
+  QOpenGLWidget::hideEvent(event);
+}
+
 bool RenderView::event(QEvent* event)
 {
   // Unfortunately, QWidget doesn't define a specialized handler for QNativeGestureEvent,
