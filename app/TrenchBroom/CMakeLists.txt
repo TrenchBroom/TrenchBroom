@@ -167,6 +167,12 @@ if(APPLE)
     # Set the path to the plist template
     set_target_properties(TrenchBroom PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${TB_RESOURCE_DIR}/mac/TrenchBroom-Info.plist")
 
+    # macOS only reloads the bundle's icons when the bundle's modification time changes
+    set_target_properties(TrenchBroom PROPERTIES LINK_DEPENDS "${MACOSX_ICON_FILES}")
+    add_custom_command(TARGET TrenchBroom POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_BUNDLE_DIR:TrenchBroom>"
+        VERBATIM)
+
     # If requested, run macdeployqt which copies the Qt frameworks into the
     # TrenchBroom.app bundle and modifies the TrenchBroom executable to refer to these
     # private copies of the framework instead of the ones in /usr/local. This is slow so
