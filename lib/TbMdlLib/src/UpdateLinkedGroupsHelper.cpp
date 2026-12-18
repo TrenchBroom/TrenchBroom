@@ -51,6 +51,16 @@ auto compareByAncestry(const GroupNode* lhs, const GroupNode* rhs)
   return rhs->isAncestorOf(*lhs);
 }
 
+std::vector<std::vector<GroupNode*>> collectGroupNodesToUpdate(
+  const std::vector<GroupNode*>& changedLinkedGroups, Map& map)
+{
+  return changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
+           return kdl::vec_erase(
+             collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+         })
+         | kdl::ranges::to<std::vector>();
+}
+
 std::vector<Node*> collectOldChildren(
   const std::vector<std::pair<Node*, std::vector<std::unique_ptr<Node>>>>& nodes)
 {
@@ -177,12 +187,7 @@ Result<UpdateLinkedGroupsHelper::LinkedGroupUpdates> UpdateLinkedGroupsHelper::
     return Error{"Cannot update multiple members of the same link set"};
   }
 
-  const auto groupNodesToUpdate =
-    changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
-      return kdl::vec_erase(
-        collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
-    })
-    | kdl::ranges::to<std::vector>();
+  const auto groupNodesToUpdate = collectGroupNodesToUpdate(changedLinkedGroups, map);
 
   const auto& worldBounds = map.worldBounds();
   return kdl::views::zip(changedLinkedGroups, groupNodesToUpdate)
