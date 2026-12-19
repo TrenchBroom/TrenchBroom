@@ -27,6 +27,8 @@
 #include "mdl/DecalDefinition.h"
 #include "mdl/EditorContext.h"
 #include "mdl/EntityNode.h"
+#include "mdl/GroupNode.h"
+#include "mdl/LayerNode.h"
 #include "mdl/Map.h"
 #include "mdl/MaterialManager.h"
 #include "mdl/ModelUtils.h"
@@ -160,10 +162,7 @@ EntityDecalRenderer::EntityDecalRenderer(mdl::Map& map)
 
 void EntityDecalRenderer::invalidate()
 {
-  for (auto& [ent, data] : m_entities)
-  {
-    invalidateDecalData(data);
-  }
+  m_valid = false;
 }
 
 void EntityDecalRenderer::invalidateMaterials(
@@ -328,6 +327,36 @@ void EntityDecalRenderer::invalidateDecalData(EntityDecalData& data) const
   data.faceIndicesKey = nullptr;
 }
 
+void EntityDecalRenderer::validate()
+{
+  if (!m_valid)
+  {
+    clear();
+
+    m_map.worldNode().accept(kdl::overload(
+      [](auto&& thisLambda, mdl::WorldNode& worldNode) {
+        worldNode.visitChildren(thisLambda);
+      },
+      [](auto&& thisLambda, mdl::LayerNode& layerNode) {
+        layerNode.visitChildren(thisLambda);
+      },
+      [](auto&& thisLambda, mdl::GroupNode& groupNode) {
+        groupNode.visitChildren(thisLambda);
+      },
+      [&](const mdl::EntityNode& entityNode) { updateEntity(entityNode); },
+      [](mdl::BrushNode&) {},
+      [](mdl::PatchNode&) {}));
+
+    m_valid = true;
+  }
+
+  // update any invalidated entities if required
+  for (auto& [ent, data] : m_entities)
+  {
+    validateDecalData(*ent, data);
+  }
+}
+
 void EntityDecalRenderer::validateDecalData(
   const mdl::EntityNode& entityNode, EntityDecalData& data) const
 {
@@ -442,12 +471,7 @@ void EntityDecalRenderer::validateDecalData(
 
 void EntityDecalRenderer::render(RenderContext&, RenderBatch& renderBatch)
 {
-  // update any invalidated entities if required
-  for (auto& [ent, data] : m_entities)
-  {
-    validateDecalData(*ent, data);
-  }
-
+  validate();
   m_faceRenderer.render(renderBatch);
 }
 
