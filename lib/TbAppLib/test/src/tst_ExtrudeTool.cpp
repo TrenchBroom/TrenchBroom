@@ -982,13 +982,197 @@ TEST_CASE("ExtrudeTool")
       CHECK(newBrushNode != brushNode1);
       CHECK(newBrushNode->logicalBounds() == vm::bbox3d{{-16, -16, 16}, {16, 16, 32}});
 
-      // stamped from the top face, so every face of the new brush carries its material
+      // stamped from the top face, so the faces parallel to it carry its material and
+      // every other face carries the material of the adjacent face of the original brush
       CHECK_THAT(
         newBrushNode->brush().faces() | std::views::transform([](const auto& face) {
-          return face.materialName();
+          return std::pair{face.normal(), face.materialName()};
         }) | kdl::ranges::to<std::vector>(),
-        RangeEquals(std::vector<std::string>(newBrushNode->brush().faceCount(), "top")));
+        UnorderedRangeEquals(std::vector<std::pair<vm::vec3d, std::string>>{
+          {{-1, 0, 0}, "left"},
+          {{1, 0, 0}, "right"},
+          {{0, -1, 0}, "front"},
+          {{0, 1, 0}, "back"},
+          {{0, 0, 1}, "top"},
+          {{0, 0, -1}, "top"},
+        }));
     }
+  }
+
+  SECTION("stamp continues the UV alignment of the original brush")
+  {
+    auto& document = fixture.create({.mapFormat = mdl::MapFormat::Valve});
+    auto& map = document.map();
+
+    auto tool = ExtrudeTool{document};
+
+    auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+
+    // A frustum whose side faces slope towards its top face, so that the side faces of a
+    // brush stamped from the top face are not coplanar with them.
+    auto brush = builder.createBrush(
+                   std::vector<vm::vec3d>{
+                     {-16, -16, -16},
+                     {16, -16, -16},
+                     {16, 16, -16},
+                     {-16, 16, -16},
+                     {-8, -8, 16},
+                     {8, -8, 16},
+                     {8, 8, 16},
+                     {-8, 8, 16},
+                   },
+                   "material")
+                 | kdl::value();
+    for (auto& face : brush.faces())
+    {
+      REQUIRE(face.setUvAttributes({
+        .offset = {0.25f, 0.5f},
+        .scale = {0.5f, 2.0f},
+        .rotation = 30.0f,
+      }));
+    }
+
+    auto* brushNode = addNode(
+      map,
+      *map.editorContext().currentLayer(),
+      std::make_unique<mdl::BrushNode>(std::move(brush)));
+    selectNodes(map, {brushNode});
+
+    // shoot straight down at the top face (+Z)
+    const auto pickRay = vm::ray3d{{0, 0, 32}, {0, 0, -1}};
+    const auto pickResult = performPick(map, tool, pickRay);
+
+    auto dragState = ExtrudeDragState{
+      tool.proposedDragHandles(),
+      ExtrudeTool::getDragFaces(tool.proposedDragHandles()),
+      false,
+      vm::vec3d{0, 0, 0}};
+
+    const auto delta = vm::vec3d{0, 0, 16};
+
+    tool.beginStamp();
+    REQUIRE(tool.stamp(delta, dragState));
+    tool.commit(dragState);
+
+    REQUIRE(map.selection().brushes.size() == 1);
+
+    const auto& originalBrush = brushNode->brush();
+    const auto& stampedBrush = map.selection().brushes.front()->brush();
+
+    SECTION("across the edges of the dragged face")
+    {
+      const auto direction = GENERATE(
+        vm::vec3d{-1, 0, 0}, vm::vec3d{1, 0, 0}, vm::vec3d{0, -1, 0}, vm::vec3d{0, 1, 0});
+
+      const auto originalFace =
+        std::ranges::find_if(originalBrush.faces(), [&](const auto& face) {
+          return vm::get_abs_max_component_axis(face.normal()) == direction;
+        });
+      REQUIRE(originalFace != originalBrush.faces().end());
+
+      const auto stampedFaceIndex = stampedBrush.findFace(direction);
+      REQUIRE(stampedFaceIndex);
+      const auto& stampedFace = stampedBrush.face(*stampedFaceIndex);
+
+      const auto seam = originalFace->vertexPositions()
+                        | std::views::filter([](const auto& p) { return p.z() == 16.0; })
+                        | kdl::ranges::to<std::vector>();
+      REQUIRE(seam.size() == 2);
+
+      CHECK(stampedFace.uvCoords(seam[0]) == vm::approx{originalFace->uvCoords(seam[0])});
+      CHECK(stampedFace.uvCoords(seam[1]) == vm::approx{originalFace->uvCoords(seam[1])});
+    }
+
+    SECTION("onto the face parallel to the dragged face")
+    {
+      const auto originalFaceIndex = originalBrush.findFace(vm::vec3d{0, 0, 1});
+      REQUIRE(originalFaceIndex);
+      const auto& originalFace = originalBrush.face(*originalFaceIndex);
+
+      const auto stampedFaceIndex = stampedBrush.findFace(vm::vec3d{0, 0, 1});
+      REQUIRE(stampedFaceIndex);
+      const auto& stampedFace = stampedBrush.face(*stampedFaceIndex);
+
+      CHECK_THAT(
+        originalFace.vertexPositions() | std::views::transform([&](const auto& p) {
+          return stampedFace.uvCoords(p + delta);
+        }) | kdl::ranges::to<std::vector>(),
+        RangeEquals(
+          originalFace.vertexPositions() | std::views::transform([&](const auto& p) {
+            return originalFace.uvCoords(p);
+          }) | kdl::ranges::to<std::vector>(),
+          [](const auto& lhs, const auto& rhs) { return lhs == vm::approx{rhs}; }));
+    }
+  }
+
+  SECTION("stamp from a face with a nearly collinear vertex")
+  {
+    auto& document = fixture.create();
+    auto& map = document.map();
+
+    auto tool = ExtrudeTool{document};
+
+    auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+
+    // The top face has a fifth vertex at (0, -4.005, 4) that is nearly collinear with its
+    // neighbours. Stamping far enough widens the epsilon of the stamped brush's convex
+    // hull so that it merges the two side faces at that vertex into one face on which
+    // neither of the top face's edges at that vertex lies exactly.
+    auto points = std::vector<vm::vec3d>{};
+    for (const auto z : {-4.0, 4.0})
+    {
+      points.push_back({-4, -4, z});
+      points.push_back({0, -4.005, z});
+      points.push_back({4, -4, z});
+      points.push_back({4, 4, z});
+      points.push_back({-4, 4, z});
+    }
+
+    auto brush = builder.createBrush(points, "side") | kdl::value();
+    for (auto& face : brush.faces())
+    {
+      if (face.normal().z() > 0.9)
+      {
+        face.setMaterialName("top");
+      }
+    }
+
+    auto* brushNode = addNode(
+      map,
+      *map.editorContext().currentLayer(),
+      std::make_unique<mdl::BrushNode>(std::move(brush)));
+    selectNodes(map, {brushNode});
+
+    // shoot straight down at the top face (+Z)
+    const auto pickRay = vm::ray3d{{0, 0, 32}, {0, 0, -1}};
+    const auto pickResult = performPick(map, tool, pickRay);
+    REQUIRE(tool.proposedDragHandles().size() == 1);
+    REQUIRE(tool.proposedDragHandles().front().faceAtDragStart().vertexCount() == 5);
+
+    auto dragState = ExtrudeDragState{
+      tool.proposedDragHandles(),
+      ExtrudeTool::getDragFaces(tool.proposedDragHandles()),
+      false,
+      vm::vec3d{0, 0, 0}};
+
+    const auto delta = vm::vec3d{0, 0, 4000};
+
+    tool.beginStamp();
+    REQUIRE(tool.stamp(delta, dragState));
+    tool.commit(dragState);
+
+    REQUIRE(map.selection().brushes.size() == 1);
+
+    const auto& stampedBrush = map.selection().brushes.front()->brush();
+    REQUIRE(stampedBrush.faceCount() == 6);
+
+    // the merged face still carries the material of an adjacent face
+    CHECK_THAT(
+      stampedBrush.faces() | std::views::filter([](const auto& face) {
+        return !vm::is_parallel(face.normal(), vm::vec3d{0, 0, 1});
+      }) | std::views::transform([](const auto& face) { return face.materialName(); })
+        | kdl::ranges::to<std::vector>(),
+      RangeEquals(std::vector<std::string>(4, "side")));
   }
 
   SECTION("stamp is denied when dragged inward")
