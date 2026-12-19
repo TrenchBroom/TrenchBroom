@@ -798,6 +798,7 @@ void MapRenderer::assetsDidChange()
 {
   reloadEntityModels();
   invalidateRenderers(Renderer::All);
+  invalidateEntityDecalRenderer();
   invalidateEntityLinkRenderer();
 }
 

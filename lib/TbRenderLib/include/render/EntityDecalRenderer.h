@@ -71,6 +71,7 @@ private:
 
   mdl::Map& m_map;
   EntityWithDependenciesMap m_entities;
+  bool m_valid = true;
 
   using Vertex = gl::VertexTypes::P3NT2::Vertex;
   using MaterialToBrushIndicesMap =
@@ -85,7 +86,8 @@ public:
   explicit EntityDecalRenderer(mdl::Map& map);
 
   /**
-   * Equivalent to updateNode() on all added nodes.
+   * Collects the decals of all entities of the map again when the decals are rendered
+   * next. Call this when the entity definitions or the materials have changed.
    */
   void invalidate();
 
@@ -118,6 +120,7 @@ private:
 
   void invalidateDecalData(EntityDecalData& data) const;
 
+  void validate();
   void validateDecalData(const mdl::EntityNode& entityNode, EntityDecalData& data) const;
 
 public: // rendering
