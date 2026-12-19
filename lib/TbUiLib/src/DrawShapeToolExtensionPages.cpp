@@ -39,6 +39,7 @@
 #include "ui/ViewConstants.h"
 
 #include "kd/ranges/to.h"
+#include <qobject.h>
 
 #include <algorithm>
 #include <array>
@@ -308,6 +309,8 @@ DrawShapeToolCylinderShapeExtensionPage::DrawShapeToolCylinderShapeExtensionPage
   addApplyButton(document);
 
   m_notifierConnection += m_parameters.parametersDidChangeNotifier.connect([=, this]() {
+    const auto thicknessSignalBlocker = QSignalBlocker(thicknessBox);
+
     hollowCheckBox->setChecked(m_parameters.hollow());
     thicknessBox->setEnabled(m_parameters.hollow());
     thicknessBox->setValue(m_parameters.thickness());
@@ -446,6 +449,8 @@ DrawShapeToolArchShapeExtensionPage::DrawShapeToolArchShapeExtensionPage(
   addApplyButton(document);
 
   m_notifierConnection += m_parameters.parametersDidChangeNotifier.connect([=, this]() {
+    const auto thicknessSignalBlocker = QSignalBlocker(thicknessBox);
+
     spandrelCheckBox->setChecked(m_parameters.createSpandrel());
     thicknessBox->setValue(m_parameters.thickness());
   });
