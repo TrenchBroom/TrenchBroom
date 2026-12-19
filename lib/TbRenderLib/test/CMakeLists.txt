@@ -2,6 +2,8 @@ add_executable(TbRenderLibTest)
 EMBED_UTF8_MANIFEST(TbRenderLibTest)
 
 target_sources(TbRenderLibTest PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/FaceRenderFixture.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/FaceRenderFixture.h
   ${CMAKE_CURRENT_SOURCE_DIR}/src/TestUtils.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/TestUtils.h
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_AllocationTracker.cpp
