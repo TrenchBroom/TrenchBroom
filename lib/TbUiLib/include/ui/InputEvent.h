@@ -343,6 +343,11 @@ private:
    */
   bool m_nextMouseUpIsDblClick = false;
   /**
+   * Used to suppress a click event for the mouse up event that follows a cancelled mouse
+   * down event.
+   */
+  bool m_nextMouseUpIsCancelled = false;
+  /**
    * The number of active gestures. Used to send start / end events when the first gesture
    * starts and the last gesture ends.
    */
@@ -373,6 +378,16 @@ public:
    * @param event the event to record
    */
   void recordEvent(const QNativeGestureEvent& event);
+
+  /**
+   * Cancels the current mouse down event, e.g. because the mouse up event won't be
+   * recorded. If a drag is in progress, a cancel event is recorded. Afterwards, mouse
+   * motion doesn't start a drag and the next mouse up event doesn't synthesize a click
+   * until the next mouse down event is recorded.
+   *
+   * Events that were recorded earlier are kept.
+   */
+  void cancelMouseDown();
 
   /**
    * Processes all recorded events using the given event processor.
