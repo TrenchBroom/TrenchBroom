@@ -162,6 +162,22 @@ QPixmap loadSVGPixmap(const std::filesystem::path& imagePath)
   return QPixmap{};
 }
 
+QPixmap loadSVGPixmap(const std::filesystem::path& imagePath, const QSize& size)
+{
+  contract_pre(isMainThread());
+
+  const auto imagePathString = imagePathToString(imagePath);
+  auto renderer = QSvgRenderer{imagePathString};
+  if (!renderer.isValid())
+  {
+    qWarning() << "Failed to load SVG " << imagePathString;
+  }
+
+  const auto imageSize = renderer.defaultSize().scaled(size, Qt::KeepAspectRatio);
+  return QPixmap::fromImage(
+    renderSvgToImage(renderer, imageSize, isDarkTheme(), qApp->devicePixelRatio()));
+}
+
 QIcon loadSVGIcon(const std::filesystem::path& imagePath)
 {
   // Simple caching layer.
