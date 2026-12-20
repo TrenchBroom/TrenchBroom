@@ -25,6 +25,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPalette>
+#include <QSize>
 #include <QString>
 #include <QWidget>
 #include <QtSystemDetection>
@@ -107,7 +108,12 @@ void setWindowIconTB(QWidget* window)
 {
   contract_pre(window != nullptr);
 
-  window->setWindowIcon(QIcon{loadPixmap("AppIcon.png")});
+  auto icon = QIcon{};
+  for (const auto size : {16, 24, 32, 48, 64, 128, 256})
+  {
+    icon.addPixmap(loadSVGPixmap("AppIcon.svg", QSize{size, size}));
+  }
+  window->setWindowIcon(icon);
 }
 
 void setDefaultWindowColor(QWidget* widget)
