@@ -1,0 +1,138 @@
+name: Cherry-pick
+on:
+  push:
+    branches:
+      - master
+  # For PRs that were labelled after they were merged.
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Number of the merged PR
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  cherry-pick:
+    runs-on: ubuntu-latest
+    steps:
+      # GitHub blocks pull_request_target in public repositories, and pull_request gets a read-only
+      # token for PRs from forks. So run on the push to master and look up the PR that was merged.
+      - name: Find merged PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+        run: |
+          set -euo pipefail
+          if [ -z "${PR}" ]; then
+            PR=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/pulls" \
+              --jq "[.[] | select(.merge_commit_sha == \"${GITHUB_SHA}\") | .number][0] // empty")
+            if [ -z "${PR}" ]; then
+              echo "${GITHUB_SHA} is not the merge commit of a PR."
+              exit 0
+            fi
+          fi
+
+          PR_JSON=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR}")
+          MERGE_COMMIT=$(jq -r 'select(.merged_at) | .merge_commit_sha' <<< "${PR_JSON}")
+          if [ -z "${MERGE_COMMIT}" ]; then
+            echo "::error::PR #${PR} is not merged."
+            exit 1
+          fi
+
+          # The label <version>-cherrypick requests a cherry-pick onto the branch releases/<version>.
+          VERSIONS=$(jq -r '.labels[].name | select(endswith("-cherrypick")) | rtrimstr("-cherrypick")' \
+            <<< "${PR_JSON}" | tr '\n' ' ')
+          if [ -z "${VERSIONS}" ]; then
+            echo "PR #${PR} has no cherrypick label."
+            exit 0
+          fi
+
+          {
+            echo "number=${PR}"
+            echo "merge_commit=${MERGE_COMMIT}"
+            echo "versions=${VERSIONS}"
+            echo "title=$(jq -r '.title' <<< "${PR_JSON}")"
+          } >> "${GITHUB_OUTPUT}"
+
+      # PRs created with github.token need their workflows approved, and comments made with it
+      # don't trigger pr-bot.yml, so push and create the PRs with the bot's token.
+      - name: Checkout code
+        if: ${{ steps.pr.outputs.versions != '' }}
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.AUTOSQUASH_PUSH_TOKEN }}
+
+      - name: Create cherry-pick PRs
+        if: ${{ steps.pr.outputs.versions != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.AUTOSQUASH_PUSH_TOKEN }}
+          STATUS_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          MERGE_COMMIT: ${{ steps.pr.outputs.merge_commit }}
+          VERSIONS: ${{ steps.pr.outputs.versions }}
+          TITLE: ${{ steps.pr.outputs.title }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          comment_on_pr() {
+            GH_TOKEN="${STATUS_TOKEN}" gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" \
+              -f body="$1" > /dev/null
+          }
+
+          # The second parent of a merge commit is the PR's head. A squash merge has one parent.
+          if git rev-parse -q --verify "${MERGE_COMMIT}^2" > /dev/null; then
+            COMMITS=$(git rev-list --reverse "${MERGE_COMMIT}^1..${MERGE_COMMIT}^2")
+          else
+            COMMITS="${MERGE_COMMIT}"
+          fi
+
+          FAILED=0
+          for VERSION in ${VERSIONS}; do
+            RELEASE_BRANCH="releases/${VERSION}"
+            BRANCH="cherrypick-${PR}-${VERSION}"
+            if git rev-parse -q --verify "refs/remotes/origin/${BRANCH}" > /dev/null; then
+              echo "${BRANCH} already exists."
+              continue
+            fi
+
+            if ! git rev-parse -q --verify "refs/remotes/origin/${RELEASE_BRANCH}" > /dev/null; then
+              comment_on_pr "Cannot cherry-pick onto \`${RELEASE_BRANCH}\`, there is no such branch."
+              FAILED=1
+              continue
+            fi
+
+            git switch -c "${BRANCH}" "origin/${RELEASE_BRANCH}"
+            # shellcheck disable=SC2086 # Split COMMITS into one argument per commit.
+            if ! git cherry-pick -x ${COMMITS}; then
+              git cherry-pick --abort || true
+              comment_on_pr "Could not cherry-pick onto \`${RELEASE_BRANCH}\`. Please cherry-pick manually. Logs: ${RUN_URL}"
+              FAILED=1
+              continue
+            fi
+
+            if ! git push origin "${BRANCH}"; then
+              comment_on_pr "Could not push \`${BRANCH}\`. Please cherry-pick manually. Logs: ${RUN_URL}"
+              FAILED=1
+              continue
+            fi
+
+            NEW_PR=$(gh api "repos/${GITHUB_REPOSITORY}/pulls" \
+              -f base="${RELEASE_BRANCH}" \
+              -f head="${BRANCH}" \
+              -f title="Cherry Pick #${PR}: ${TITLE}" \
+              -f body="- #${PR}" \
+              --jq .number)
+            gh api "repos/${GITHUB_REPOSITORY}/issues/${NEW_PR}/comments" -f body="@bot runci" > /dev/null
+            comment_on_pr "Cherry-picked onto \`${RELEASE_BRANCH}\` in #${NEW_PR}."
+          done
+
+          exit "${FAILED}"
