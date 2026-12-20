@@ -39,7 +39,7 @@ jobs:
 
       - name: Set up signing environment
         run: |
-          if [[ "${{ github.ref }}" == "refs/heads/master" || "${{ github.ref }}" == refs/tags/* ]] && \
+          if [[ "${{ github.ref }}" == refs/tags/* ]] && \
              [[ -n "${{ secrets.ACTIONS_MAC_SIGN_CERTIFICATES_P12 }}" ]] && \
              [[ -n "${{ secrets.ACTIONS_MAC_SIGN_CERTIFICATES_P12_PASSWORD }}" ]] && \
              [[ -n "${{ secrets.ACTIONS_MAC_SIGN_IDENTITY }}" ]] && \

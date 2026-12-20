@@ -76,11 +76,11 @@ jobs:
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
         run: |
-          # Only sign master/tag builds (not PRs) and only when the SignPath
+          # Only sign tag builds (not master or PRs) and only when the SignPath
           # secret is configured, e.g. on forks or before setup is complete.
-          $isMasterOrTag = ($env:GITHUB_REF -eq 'refs/heads/master') -or ($env:GITHUB_REF -like 'refs/tags/*')
+          $isTag = $env:GITHUB_REF -like 'refs/tags/*'
           $hasToken = -not [string]::IsNullOrEmpty($env:SIGNPATH_API_TOKEN)
-          $shouldSign = $isMasterOrTag -and $hasToken
+          $shouldSign = $isTag -and $hasToken
           "TB_SIGN_WINDOWS=$($shouldSign.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload unsigned artifact for signing
