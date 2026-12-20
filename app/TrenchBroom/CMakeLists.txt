@@ -12,9 +12,8 @@ set(APP_SOURCE
 # OS X app bundle configuration, must happen before the executable is added
 if(APPLE)
     # Configure icons
-    set(MACOSX_ICON_FILES "${TB_RESOURCE_DIR}/mac/icons/AppIcon.icns" "${TB_RESOURCE_DIR}/mac/icons/DocIcon.icns")
-    set(APP_SOURCE ${APP_SOURCE} ${MACOSX_ICON_FILES})
-    set_source_files_properties(${MACOSX_ICON_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set(APP_SOURCE ${APP_SOURCE} ${ICON_TARGET_FILES})
+    set_source_files_properties(${ICON_TARGET_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
     # Configure button bitmaps etc.
     file(GLOB_RECURSE MACOSX_IMAGE_FILES CONFIGURE_DEPENDS "${TB_RESOURCE_DIR}/graphics/images/*")
@@ -171,7 +170,7 @@ if(APPLE)
     set_target_properties(TrenchBroom PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${TB_RESOURCE_DIR}/mac/TrenchBroom-Info.plist")
 
     # macOS only reloads the bundle's icons when the bundle's modification time changes
-    set_target_properties(TrenchBroom PROPERTIES LINK_DEPENDS "${MACOSX_ICON_FILES}")
+    set_target_properties(TrenchBroom PROPERTIES LINK_DEPENDS "${ICON_TARGET_FILES}")
     add_custom_command(TARGET TrenchBroom POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_BUNDLE_DIR:TrenchBroom>"
         VERBATIM)

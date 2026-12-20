@@ -128,7 +128,8 @@ In order to develop, debug and compile TrenchBroom, you need to install tools li
 
 #### Xcode
 
-Download Xcode from the App Store.
+Download Xcode 26 or later from the App Store. Older versions cannot compile the app icon. You also need macOS 26 or
+later, because the icon compiler often crashes on older versions of macOS.
 
 #### Homebrew
 
