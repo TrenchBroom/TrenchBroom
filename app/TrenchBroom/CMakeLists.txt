@@ -467,6 +467,10 @@ elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
     # add mime type definitions
     install(FILES "${TB_RESOURCE_DIR}/linux/trenchbroom.xml" DESTINATION "share/mime/packages/" COMPONENT TrenchBroom)
 
+    # add desktop file and icon, the icon name must match the Icon entry in the desktop file
+    install(FILES "${TB_RESOURCE_DIR}/linux/trenchbroom.desktop" DESTINATION "share/applications" COMPONENT TrenchBroom)
+    install(FILES "${TB_RESOURCE_DIR}/graphics/images/AppIcon.svg" DESTINATION "share/icons/hicolor/scalable/apps" RENAME trenchbroom.svg COMPONENT TrenchBroom)
+
     # configure install scripts
     configure_file(${TB_RESOURCE_DIR}/linux/postinst ${CMAKE_CURRENT_BINARY_DIR}/linux/postinst @ONLY)
     configure_file(${TB_RESOURCE_DIR}/linux/prerm ${CMAKE_CURRENT_BINARY_DIR}/linux/prerm @ONLY)
