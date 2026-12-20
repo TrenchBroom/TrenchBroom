@@ -3,6 +3,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateManual.cmake)
 set(APP_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(TB_RESOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateIcons.cmake)
+
 set(APP_SOURCE
     "${APP_SOURCE_DIR}/Main.cpp"
     "${TB_RESOURCE_DIR}/qrc/resources.qrc")
@@ -94,6 +96,7 @@ if(WIN32)
 
     # Create the windows resource file
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TrenchBroom.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc" @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc" PROPERTIES OBJECT_DEPENDS "${ICON_TARGET_FILES}")
 
     if(COMPILER_IS_MSVC)
         set(APP_SOURCE ${APP_SOURCE} "${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc")
