@@ -439,6 +439,38 @@ TEST_CASE("ResourceManager")
         });
       CHECK(resourceManager.resources().empty());
     }
+
+    SECTION("timeout")
+    {
+      using namespace std::chrono_literals;
+
+      auto resource1 = std::make_shared<ResourceT>(
+        MockResource{[](auto&) { std::this_thread::sleep_for(2ms); }});
+      auto resource2 = std::make_shared<ResourceT>(MockResource{});
+      resourceManager.addResource(resource1);
+      resourceManager.addResource(resource2);
+
+      SECTION("without a timeout")
+      {
+        CHECK(resourceManager.process(taskRunner, processContext));
+        CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
+        CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource2->state()));
+      }
+
+      SECTION("every resource is processed before the timeout expires")
+      {
+        CHECK(resourceManager.process(taskRunner, processContext, 1s));
+        CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
+        CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource2->state()));
+      }
+
+      SECTION("timeout expires before every resource is processed")
+      {
+        CHECK(!resourceManager.process(taskRunner, processContext, 1ms));
+        CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
+        CHECK(std::holds_alternative<ResourceLoaded<MockResource>>(resource2->state()));
+      }
+    }
   }
 }
 

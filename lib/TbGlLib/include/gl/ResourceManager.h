@@ -189,7 +189,14 @@ public:
       std::make_unique<ResourceWrapper<ResourceT>>(std::move(resource)));
   }
 
-  void process(
+  /**
+   * Processes the resources in the order they were added until the given timeout
+   * expires.
+   *
+   * Returns false if the timeout expired before every resource was processed, and true
+   * otherwise.
+   */
+  bool process(
     TaskRunner taskRunner,
     const ProcessContext& processContext,
     std::optional<std::chrono::milliseconds> timeout = std::nullopt)
@@ -203,7 +210,8 @@ public:
 
     auto processedResources = ProcessedResources{};
 
-    for (auto it = m_resources.begin(); it != m_resources.end() && checkTimeout();)
+    auto it = m_resources.begin();
+    while (it != m_resources.end() && checkTimeout())
     {
       auto& resourceWrapper = *it;
       const auto previousStateKind = resourceWrapper->stateKind();
@@ -229,10 +237,14 @@ public:
              : std::next(it);
     }
 
+    const auto processedAll = it == m_resources.end();
+
     if (!processedResources.empty())
     {
       resourcesWereProcessedNotifier(processedResources);
     }
+
+    return processedAll;
   }
 };
 

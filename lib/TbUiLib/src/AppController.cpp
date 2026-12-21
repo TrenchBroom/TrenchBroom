@@ -81,6 +81,9 @@ namespace tb::ui
 namespace
 {
 
+constexpr auto ProcessResourcesInterval = std::chrono::milliseconds{20};
+constexpr auto ProcessResourcesBacklogInterval = std::chrono::milliseconds{1};
+
 auto createEnvironmentConfig()
 {
   return std::make_unique<mdl::EnvironmentConfig>(mdl::EnvironmentConfig{
@@ -240,7 +243,7 @@ AppController::AppController(
   connectObservers();
 
   m_reloadRecentDocumentsTimer->start(1s);
-  m_processResourcesTimer->start(20ms);
+  m_processResourcesTimer->start(ProcessResourcesInterval);
 }
 
 Result<std::unique_ptr<AppController>> AppController::create()
@@ -524,12 +527,16 @@ void AppController::processGlResources()
     auto gl = GlQt{glFunctions};
     auto processContext = tb::gl::ProcessContext{gl, errorHandler};
 
-    m_glManager->resourceManager().process(taskRunner, processContext, 4ms);
+    const auto processedAll =
+      m_glManager->resourceManager().process(taskRunner, processContext, 4ms);
     m_glManager->vboManager().destroyPendingVbos(gl);
     m_glManager->fontManager().destroyPendingFonts(gl);
 
     gl.flush();
     m_glContext->doneCurrent();
+
+    m_processResourcesTimer->start(
+      processedAll ? ProcessResourcesInterval : ProcessResourcesBacklogInterval);
   }
 }
 
