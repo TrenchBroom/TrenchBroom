@@ -128,7 +128,7 @@ jobs:
             NEW_PR=$(gh api "repos/${GITHUB_REPOSITORY}/pulls" \
               -f base="${RELEASE_BRANCH}" \
               -f head="${BRANCH}" \
-              -f title="Cherry Pick #${PR}: ${TITLE}" \
+              -f title="${TITLE}" \
               -f body="- #${PR}" \
               --jq .number)
             gh api "repos/${GITHUB_REPOSITORY}/issues/${NEW_PR}/comments" -f body="@bot runci" > /dev/null
