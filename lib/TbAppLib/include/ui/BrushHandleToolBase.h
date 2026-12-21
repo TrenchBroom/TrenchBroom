@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "base/Logger.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushNode.h"
 #include "mdl/GameConfig.h" // IWYU pragma: keep
@@ -30,9 +31,12 @@
 #include "mdl/WorldNode.h" // IWYU pragma: keep
 #include "ui/NodeHandleToolBase.h"
 
+#include "kd/ranges/to.h"
 #include "kd/result.h"
 
 #include <memory>
+#include <ranges>
+#include <vector>
 
 namespace tb::ui
 {
@@ -69,7 +73,12 @@ public:
       map.worldBounds(),
       map.gameInfo().gameConfig.faceAttribsConfig.defaultUvAttributes,
       map.gameInfo().gameConfig.faceAttribsConfig.defaultSurfaceAttributes};
-    builder.createBrush(polyhedron, map.currentMaterialName())
+    const auto sourceBrushes =
+      map.selection().brushes
+      | std::views::transform([](const auto* brushNode) { return &brushNode->brush(); })
+      | kdl::ranges::to<std::vector<const mdl::Brush*>>();
+
+    builder.createBrush(polyhedron, map.currentMaterialName(), sourceBrushes)
       | kdl::transform([&](auto b) {
           for (const auto* selectedBrushNode : map.selection().brushes)
           {
