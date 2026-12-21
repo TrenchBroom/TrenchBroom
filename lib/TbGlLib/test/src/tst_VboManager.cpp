@@ -104,6 +104,20 @@ TEST_CASE("VboManager")
     vboManager.destroyPendingVbos(gl);
     CHECK(deletedIds.size() == 2u);
   }
+
+  SECTION("hasPendingVbos reports whether Vbos passed to destroyVbo wait to be freed")
+  {
+    CHECK(!vboManager.hasPendingVbos());
+
+    auto vbo = vboManager.allocateVbo(gl, VboType::ArrayBuffer, 100u);
+    CHECK(!vboManager.hasPendingVbos());
+
+    vboManager.destroyVbo(std::move(vbo));
+    CHECK(vboManager.hasPendingVbos());
+
+    vboManager.destroyPendingVbos(gl);
+    CHECK(!vboManager.hasPendingVbos());
+  }
 }
 
 } // namespace tb::gl
