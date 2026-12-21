@@ -84,6 +84,13 @@ namespace
 constexpr auto ProcessResourcesInterval = std::chrono::milliseconds{20};
 constexpr auto ProcessResourcesBacklogInterval = std::chrono::milliseconds{1};
 
+bool needsProcessing(gl::GlManager& glManager)
+{
+  return glManager.resourceManager().needsProcessing()
+         || glManager.vboManager().hasPendingVbos()
+         || glManager.fontManager().hasPendingFonts();
+}
+
 auto createEnvironmentConfig()
 {
   return std::make_unique<mdl::EnvironmentConfig>(mdl::EnvironmentConfig{
@@ -489,7 +496,7 @@ void AppController::processGlResources()
 {
   using namespace std::chrono_literals;
 
-  if (m_glManager->initialized())
+  if (m_glManager->initialized() && needsProcessing(*m_glManager))
   {
     auto taskRunner = [&](auto task) { return taskManager().run_task(std::move(task)); };
 
@@ -537,6 +544,10 @@ void AppController::processGlResources()
 
     m_processResourcesTimer->start(
       processedAll ? ProcessResourcesInterval : ProcessResourcesBacklogInterval);
+  }
+  else
+  {
+    m_processResourcesTimer->start(ProcessResourcesInterval);
   }
 }
 
