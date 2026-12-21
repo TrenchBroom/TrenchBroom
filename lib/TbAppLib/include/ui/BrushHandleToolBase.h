@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "base/Logger.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushNode.h"
 #include "mdl/GameConfig.h" // IWYU pragma: keep
