@@ -213,6 +213,8 @@ public:
   void multiDrawArrays(
     GLenum mode, const GLint* first, const GLsizei* count, GLsizei primcount) override;
 
+  void flush() override;
+
   const GLubyte* getString(GLenum name) override;
   GLenum getError() override;
 };

@@ -179,6 +179,8 @@ void TestGl::drawArrays(GLenum, GLint, GLsizei) {}
 void TestGl::drawElements(GLenum, GLsizei, GLenum, const void*) {}
 void TestGl::multiDrawArrays(GLenum, const GLint*, const GLsizei*, GLsizei) {}
 
+void TestGl::flush() {}
+
 const GLubyte* TestGl::getString(GLenum)
 {
   return nullptr;

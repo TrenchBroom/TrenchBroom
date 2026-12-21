@@ -187,6 +187,8 @@ public:
   std::function<void(GLenum, GLsizei, GLenum, const void*)> onDrawElements;
   std::function<void(GLenum, const GLint*, const GLsizei*, GLsizei)> onMultiDrawArrays;
 
+  std::function<void()> onFlush;
+
   std::function<const GLubyte*(GLenum)> onGetString;
   std::function<GLenum()> onGetError;
 
@@ -368,6 +370,8 @@ public:
     GLenum mode, GLsizei count, GLenum type, const void* indices) override;
   void multiDrawArrays(
     GLenum mode, const GLint* first, const GLsizei* count, GLsizei primcount) override;
+
+  void flush() override;
 
   const GLubyte* getString(GLenum name) override;
   GLenum getError() override;

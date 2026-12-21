@@ -959,6 +959,15 @@ void MockGl::multiDrawArrays(
   onMultiDrawArrays(mode, first, count, primcount);
 }
 
+void MockGl::flush()
+{
+  if (!onFlush)
+  {
+    throw MockGlUnexpectedCall{"flush"};
+  }
+  onFlush();
+}
+
 const GLubyte* MockGl::getString(const GLenum name)
 {
   if (!onGetString)

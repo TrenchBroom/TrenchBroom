@@ -165,6 +165,8 @@ public:
   void drawElements(GLenum, GLsizei, GLenum, const void*) override;
   void multiDrawArrays(GLenum, const GLint*, const GLsizei*, GLsizei) override;
 
+  void flush() override;
+
   const GLubyte* getString(GLenum name) override;
   GLenum getError() override;
 };
