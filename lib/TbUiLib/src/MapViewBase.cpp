@@ -879,16 +879,6 @@ void MapViewBase::hideAllEntityLinks()
   setPref(Preferences::FaceRenderMode, Preferences::EntityLinkModeNone);
 }
 
-bool MapViewBase::event(QEvent* event)
-{
-  if (event->type() == QEvent::WindowDeactivate)
-  {
-    cancelMouseDrag();
-  }
-
-  return RenderView::event(event);
-}
-
 void MapViewBase::focusInEvent(QFocusEvent* event)
 {
   updateActionStates(); // enable/disable QShortcut's to reflect whether we have focus
