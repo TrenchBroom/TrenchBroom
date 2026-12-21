@@ -76,8 +76,6 @@ public:
 
   void setSubDivisions(const vm::vec2i& subDivisions);
 
-  bool event(QEvent* event) override;
-
 private:
   void createTools();
 

@@ -177,6 +177,11 @@ bool RenderView::event(QEvent* event)
     return true;
   }
 
+  if (event->type() == QEvent::WindowDeactivate)
+  {
+    cancelMouseDown();
+  }
+
   // Let the base class handle all other events normally
   return QOpenGLWidget::event(event);
 }

@@ -18,6 +18,7 @@
  */
 
 #include <QApplication>
+#include <QEvent>
 #include <QHideEvent>
 #include <QMouseEvent>
 
@@ -99,6 +100,12 @@ void sendHideEvent(QWidget& widget)
   QApplication::sendEvent(&widget, &event);
 }
 
+void sendWindowDeactivateEvent(QWidget& widget)
+{
+  auto event = QEvent{QEvent::WindowDeactivate};
+  QApplication::sendEvent(&widget, &event);
+}
+
 } // namespace
 
 TEST_CASE("RenderView")
@@ -141,6 +148,87 @@ TEST_CASE("RenderView")
           MouseEvent{MouseEvent::Type::Drag, MouseEvent::Button::Left, 12, 8},
           CancelEvent{},
         });
+    }
+  }
+
+  SECTION("event")
+  {
+    SECTION("WindowDeactivate")
+    {
+      SECTION("processes recorded events")
+      {
+        sendMouseEvent(view, QEvent::MouseButtonPress, {2, 5}, Qt::LeftButton);
+        sendMouseEvent(view, QEvent::MouseButtonRelease, {2, 5}, Qt::LeftButton);
+        REQUIRE(view.processedEvents.empty());
+
+        sendWindowDeactivateEvent(view);
+
+        CHECK(
+          view.processedEvents
+          == std::vector<InputEvent>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Click, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Up, MouseEvent::Button::Left, 2, 5},
+          });
+      }
+
+      SECTION("cancels a drag in progress")
+      {
+        sendMouseEvent(view, QEvent::MouseButtonPress, {2, 5}, Qt::LeftButton);
+        sendMouseEvent(view, QEvent::MouseMove, {12, 8}, Qt::LeftButton);
+        REQUIRE(view.processedEvents.empty());
+
+        sendWindowDeactivateEvent(view);
+
+        CHECK(
+          view.processedEvents
+          == std::vector<InputEvent>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::DragStart, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Drag, MouseEvent::Button::Left, 12, 8},
+            CancelEvent{},
+          });
+      }
+
+      SECTION("starts the next drag if the mouse up of the cancelled drag is lost")
+      {
+        sendMouseEvent(view, QEvent::MouseButtonPress, {2, 5}, Qt::LeftButton);
+        sendMouseEvent(view, QEvent::MouseMove, {12, 8}, Qt::LeftButton);
+        sendWindowDeactivateEvent(view);
+
+        sendMouseEvent(view, QEvent::MouseButtonPress, {20, 5}, Qt::LeftButton);
+        sendMouseEvent(view, QEvent::MouseMove, {30, 8}, Qt::LeftButton);
+        sendWindowDeactivateEvent(view);
+
+        CHECK(
+          view.processedEvents
+          == std::vector<InputEvent>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::DragStart, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Drag, MouseEvent::Button::Left, 12, 8},
+            CancelEvent{},
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 20, 5},
+            MouseEvent{MouseEvent::Type::DragStart, MouseEvent::Button::Left, 20, 5},
+            MouseEvent{MouseEvent::Type::Drag, MouseEvent::Button::Left, 30, 8},
+            CancelEvent{},
+          });
+      }
+
+      SECTION("doesn't start a drag on mouse motion if the mouse up is lost")
+      {
+        sendMouseEvent(view, QEvent::MouseButtonPress, {2, 5}, Qt::LeftButton);
+        sendWindowDeactivateEvent(view);
+
+        sendMouseEvent(view, QEvent::MouseMove, {12, 8}, Qt::NoButton);
+        sendWindowDeactivateEvent(view);
+
+        CHECK(
+          view.processedEvents
+          == std::vector<InputEvent>{
+            MouseEvent{MouseEvent::Type::Down, MouseEvent::Button::Left, 2, 5},
+            MouseEvent{MouseEvent::Type::Motion, MouseEvent::Button::None, 12, 8},
+          });
+      }
     }
   }
 }
