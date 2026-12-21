@@ -32,6 +32,7 @@ target_sources(TbGlLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/OrthographicCamera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PerspectiveCamera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PrimType.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ProcessedResources.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ResourceId.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Shader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ShaderManager.cpp

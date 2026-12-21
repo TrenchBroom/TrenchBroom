@@ -44,8 +44,9 @@ class LoggingHub;
 
 namespace gl
 {
-class ResourceId;
 class ResourceManager;
+
+struct ProcessedResources;
 } // namespace gl
 
 namespace mdl
@@ -117,7 +118,7 @@ public:
   Notifier<> groupWasOpenedNotifier;
   Notifier<> groupWasClosedNotifier;
 
-  Notifier<const std::vector<gl::ResourceId>&> resourcesWereProcessedNotifier;
+  Notifier<const gl::ProcessedResources&> resourcesWereProcessedNotifier;
 
   Notifier<> assetsWillChangeNotifier;
   Notifier<> assetsDidChangeNotifier;

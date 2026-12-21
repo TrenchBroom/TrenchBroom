@@ -34,7 +34,8 @@ namespace gl
 {
 class Material;
 class MaterialCollection;
-class ResourceId;
+
+struct ProcessedResources;
 } // namespace gl
 
 namespace ui
@@ -80,7 +81,7 @@ public:
   void revealMaterial(const gl::Material* material);
 
 private:
-  void resourcesWereProcessed(const std::vector<gl::ResourceId>& resources);
+  void resourcesWereProcessed(const gl::ProcessedResources& processedResources);
 
   void reloadMaterials();
 

@@ -41,7 +41,8 @@ class Logger;
 namespace gl
 {
 class MaterialRenderer;
-class ResourceId;
+
+struct ProcessedResources;
 } // namespace gl
 
 namespace mdl
@@ -122,7 +123,7 @@ private:
   bool dndEnabled() override;
   QString dndData(const Cell& cell) override;
 
-  void resourcesWereProcessed(const std::vector<gl::ResourceId>& resources);
+  void resourcesWereProcessed(const gl::ProcessedResources& processedResources);
 
   void addEntitiesToLayout(
     Layout& layout,

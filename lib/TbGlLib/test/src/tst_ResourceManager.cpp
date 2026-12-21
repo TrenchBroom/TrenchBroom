@@ -20,6 +20,7 @@
 #include "Observer.h"
 #include "base/Result.h"
 #include "gl/MockTaskRunner.h"
+#include "gl/ProcessedResources.h"
 #include "gl/Resource.h"
 #include "gl/ResourceManager.h"
 #include "gl/TestGl.h"
@@ -201,7 +202,7 @@ TEST_CASE("ResourceManager")
   SECTION("process")
   {
     auto resourcesWereProcessed =
-      Observer<std::vector<ResourceId>>{resourceManager.resourcesWereProcessedNotifier};
+      Observer<ProcessedResources>{resourceManager.resourcesWereProcessedNotifier};
 
     SECTION("resource loading")
     {
@@ -213,7 +214,9 @@ TEST_CASE("ResourceManager")
       resourceManager.process(taskRunner, processContext);
       CHECK(
         resourcesWereProcessed.notifications
-        == std::vector<std::vector<ResourceId>>{{{resource1->id(), resource2->id()}}});
+        == std::vector<ProcessedResources>{
+          {.loading = {resource1->id(), resource2->id()}},
+        });
       CHECK(std::holds_alternative<ResourceLoading<MockResource>>(resource1->state()));
       CHECK(std::holds_alternative<ResourceLoading<MockResource>>(resource2->state()));
 
@@ -225,7 +228,9 @@ TEST_CASE("ResourceManager")
 
         CHECK(
           resourcesWereProcessed.notifications
-          == std::vector<std::vector<ResourceId>>{{resource1->id()}});
+          == std::vector<ProcessedResources>{
+            {.loaded = {resource1->id()}},
+          });
         CHECK(std::holds_alternative<ResourceLoaded<MockResource>>(resource1->state()));
         CHECK(std::holds_alternative<ResourceLoading<MockResource>>(resource2->state()));
 
@@ -237,7 +242,9 @@ TEST_CASE("ResourceManager")
 
           CHECK(
             resourcesWereProcessed.notifications
-            == std::vector<std::vector<ResourceId>>{{resource1->id(), resource2->id()}});
+            == std::vector<ProcessedResources>{
+              {.loaded = {resource2->id()}, .ready = {resource1->id()}},
+            });
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
           CHECK(std::holds_alternative<ResourceLoaded<MockResource>>(resource2->state()));
 
@@ -246,7 +253,9 @@ TEST_CASE("ResourceManager")
 
           CHECK(
             resourcesWereProcessed.notifications
-            == std::vector<std::vector<ResourceId>>{{resource2->id()}});
+            == std::vector<ProcessedResources>{
+              {.ready = {resource2->id()}},
+            });
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource2->state()));
         }
@@ -260,7 +269,9 @@ TEST_CASE("ResourceManager")
 
         CHECK(
           resourcesWereProcessed.notifications
-          == std::vector<std::vector<ResourceId>>{{resource2->id()}});
+          == std::vector<ProcessedResources>{
+            {.loaded = {resource2->id()}},
+          });
         CHECK(std::holds_alternative<ResourceLoading<MockResource>>(resource1->state()));
         CHECK(std::holds_alternative<ResourceLoaded<MockResource>>(resource2->state()));
 
@@ -272,7 +283,9 @@ TEST_CASE("ResourceManager")
 
           CHECK(
             resourcesWereProcessed.notifications
-            == std::vector<std::vector<ResourceId>>{{resource1->id(), resource2->id()}});
+            == std::vector<ProcessedResources>{
+              {.loaded = {resource1->id()}, .ready = {resource2->id()}},
+            });
           CHECK(std::holds_alternative<ResourceLoaded<MockResource>>(resource1->state()));
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource2->state()));
 
@@ -281,11 +294,34 @@ TEST_CASE("ResourceManager")
 
           CHECK(
             resourcesWereProcessed.notifications
-            == std::vector<std::vector<ResourceId>>{{resource1->id()}});
+            == std::vector<ProcessedResources>{
+              {.ready = {resource1->id()}},
+            });
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource1->state()));
           CHECK(std::holds_alternative<ResourceReady<MockResource>>(resource2->state()));
         }
       }
+    }
+
+    SECTION("resource fails to load")
+    {
+      auto resource = std::make_shared<ResourceT>(
+        []() { return Result<MockResource>{Error{"MockResource failed"}}; });
+      resourceManager.addResource(resource);
+
+      resourceManager.process(taskRunner, processContext);
+      REQUIRE(std::holds_alternative<ResourceLoading<MockResource>>(resource->state()));
+
+      resourcesWereProcessed.reset();
+      mockTaskRunner.resolveNextPromise();
+      resourceManager.process(taskRunner, processContext);
+
+      CHECK(
+        resourcesWereProcessed.notifications
+        == std::vector<ProcessedResources>{
+          {.failed = {resource->id()}},
+        });
+      CHECK(std::holds_alternative<ResourceFailed>(resource->state()));
     }
 
     SECTION("dropping resources")
@@ -332,7 +368,9 @@ TEST_CASE("ResourceManager")
 
       CHECK(
         resourcesWereProcessed.notifications
-        == std::vector<std::vector<ResourceId>>{{resourceIds[0]}});
+        == std::vector<ProcessedResources>{
+          {.dropped = {resourceIds[0]}},
+        });
       CHECK(resourceManager.resources() == std::vector{sharedResources[1]});
       CHECK(mockDropCalls[0]);
 
@@ -344,7 +382,9 @@ TEST_CASE("ResourceManager")
 
       CHECK(
         resourcesWereProcessed.notifications
-        == std::vector<std::vector<ResourceId>>{{resourceIds[1]}});
+        == std::vector<ProcessedResources>{
+          {.dropped = {resourceIds[1]}},
+        });
       CHECK(resourceManager.resources().empty());
       CHECK(mockDropCalls[1]);
     }

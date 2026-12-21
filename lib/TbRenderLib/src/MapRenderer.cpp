@@ -20,7 +20,7 @@
 #include "render/MapRenderer.h"
 
 #include "base/PreferenceManager.h"
-#include "gl/ResourceId.h"
+#include "gl/ProcessedResources.h"
 #include "gl/ResourceManager.h"
 #include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
@@ -771,10 +771,11 @@ void MapRenderer::selectionDidChange(const mdl::SelectionChange& selectionChange
   invalidateGroupLinkRenderer();
 }
 
-void MapRenderer::resourcesWereProcessed(const std::vector<gl::ResourceId>& resourceIds)
+void MapRenderer::resourcesWereProcessed(const gl::ProcessedResources& processedResources)
 {
   const auto& materialManager = m_map.assetManager().materialManager();
-  const auto materials = materialManager.findMaterialsByTextureResourceId(resourceIds);
+  const auto materials =
+    materialManager.findMaterialsByTextureResourceId(processedResources.loaded);
 
   m_defaultRenderer->invalidateMaterials(materials);
   m_selectionRenderer->invalidateMaterials(materials);
@@ -783,7 +784,7 @@ void MapRenderer::resourcesWereProcessed(const std::vector<gl::ResourceId>& reso
 
   const auto& entityModelManager = m_map.assetManager().entityModelManager();
   const auto entityModels =
-    entityModelManager.findEntityModelsByTextureResourceId(resourceIds);
+    entityModelManager.findEntityModelsByTextureResourceId(processedResources.loaded);
   m_defaultRenderer->invalidateEntityModels(entityModels);
   m_selectionRenderer->invalidateEntityModels(entityModels);
   m_lockedRenderer->invalidateEntityModels(entityModels);

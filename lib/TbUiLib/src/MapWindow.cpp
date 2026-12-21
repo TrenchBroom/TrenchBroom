@@ -878,7 +878,7 @@ void MapWindow::preferenceDidChange(const std::filesystem::path& path)
   updateShortcuts();
 }
 
-void MapWindow::resourcesWereProcessed(const std::vector<gl::ResourceId>&)
+void MapWindow::resourcesWereProcessed(const gl::ProcessedResources&)
 {
   updateActionState();
 }

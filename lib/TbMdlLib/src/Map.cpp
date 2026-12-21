@@ -23,6 +23,7 @@
 #include "base/SimpleParserStatus.h"
 #include "fs/DiskIO.h"
 #include "fs/PathInfo.h"
+#include "gl/ProcessedResources.h"
 #include "gl/ResourceManager.h"
 #include "mdl/AssetManager.h"
 #include "mdl/AssetUtils.h"
@@ -1520,9 +1521,9 @@ void Map::brushFacesDidChange(const std::vector<BrushFaceHandle>& brushFaces)
   updateFaceTags(brushFaces);
 }
 
-void Map::resourcesWereProcessed(const std::vector<gl::ResourceId>& resourceIds)
+void Map::resourcesWereProcessed(const gl::ProcessedResources& processedResources)
 {
-  updateFaceTagsAfterResourcesWhereProcessed(resourceIds);
+  updateFaceTagsAfterResourcesWhereProcessed(processedResources.loaded);
 }
 
 void Map::selectionWillChange()
