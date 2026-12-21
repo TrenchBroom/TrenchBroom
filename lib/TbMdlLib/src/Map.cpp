@@ -1097,6 +1097,11 @@ void Map::updateFaceTagsAfterResourcesWhereProcessed(
 
   const auto materials =
     m_assetManager->materialManager().findMaterialsByTextureResourceId(resourceIds);
+  if (materials.empty())
+  {
+    return;
+  }
+
   const auto materialSet =
     std::unordered_set<const gl::Material*>{materials.begin(), materials.end()};
 

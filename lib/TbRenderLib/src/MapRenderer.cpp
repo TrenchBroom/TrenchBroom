@@ -777,17 +777,23 @@ void MapRenderer::resourcesWereProcessed(const gl::ProcessedResources& processed
   const auto materials =
     materialManager.findMaterialsByTextureResourceId(processedResources.loaded);
 
-  m_defaultRenderer->invalidateMaterials(materials);
-  m_selectionRenderer->invalidateMaterials(materials);
-  m_lockedRenderer->invalidateMaterials(materials);
-  m_entityDecalRenderer->invalidateMaterials(materials);
+  if (!materials.empty())
+  {
+    m_defaultRenderer->invalidateMaterials(materials);
+    m_selectionRenderer->invalidateMaterials(materials);
+    m_lockedRenderer->invalidateMaterials(materials);
+    m_entityDecalRenderer->invalidateMaterials(materials);
+  }
 
   const auto& entityModelManager = m_map.assetManager().entityModelManager();
   const auto entityModels =
     entityModelManager.findEntityModelsByTextureResourceId(processedResources.loaded);
-  m_defaultRenderer->invalidateEntityModels(entityModels);
-  m_selectionRenderer->invalidateEntityModels(entityModels);
-  m_lockedRenderer->invalidateEntityModels(entityModels);
+  if (!entityModels.empty())
+  {
+    m_defaultRenderer->invalidateEntityModels(entityModels);
+    m_selectionRenderer->invalidateEntityModels(entityModels);
+    m_lockedRenderer->invalidateEntityModels(entityModels);
+  }
 }
 
 void MapRenderer::assetsWillChange()
