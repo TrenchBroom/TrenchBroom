@@ -55,8 +55,6 @@ std::vector<Preference<Color>*> colorPreferences()
     &CameraFrustumColor,
     &DefaultGroupColor,
     &LinkedGroupColor,
-    &TutorialOverlayTextColor,
-    &TutorialOverlayBackgroundColor,
     &FaceColor,
     &SelectedFaceColor,
     &LockedFaceColor,
