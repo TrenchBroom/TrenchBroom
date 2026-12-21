@@ -98,6 +98,7 @@ protected: // QOpenGLWidget overrides
 private:
   void render();
   void processInput();
+  void cancelMouseDown();
   void clearBackground(gl::Gl& gl);
   void renderFocusIndicator(gl::Gl& gl);
 

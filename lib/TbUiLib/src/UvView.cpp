@@ -191,16 +191,6 @@ void UvView::setSubDivisions(const vm::vec2i& subDivisions)
   update();
 }
 
-bool UvView::event(QEvent* event)
-{
-  if (event->type() == QEvent::WindowDeactivate)
-  {
-    cancelDrag();
-  }
-
-  return RenderView::event(event);
-}
-
 void UvView::createTools()
 {
   addToolController(std::make_unique<UvRotateTool>(m_document, m_helper));
