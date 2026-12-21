@@ -98,11 +98,6 @@ inline auto DefaultGroupColor =
 inline auto LinkedGroupColor =
   Preference<Color>{"render/Colors/Linked Groups", RgbF{1.0f, 0.35f, 0.87f}};
 
-inline auto TutorialOverlayTextColor =
-  Preference<Color>{"render/Colors/Tutorial overlay text", RgbF{1.0f, 1.0f, 1.0f}};
-inline auto TutorialOverlayBackgroundColor = Preference<Color>{
-  "render/Colors/Tutorial overlay background", RgbaF{1.0f, 0.5f, 0.0f, 0.6f}};
-
 inline auto FaceColor = Preference<Color>{"render/Colors/Faces", RgbF{0.2f, 0.2f, 0.2f}};
 inline auto SelectedFaceColor =
   Preference<Color>{"render/Colors/Selected faces", RgbF{1.0f, 0.85f, 0.85f}};
