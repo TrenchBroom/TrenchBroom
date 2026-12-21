@@ -137,8 +137,6 @@ void EntityBrowser::connectObservers()
     m_document.documentWasLoadedNotifier.connect([&]() { reload(); });
   m_notifierConnection +=
     m_document.documentDidChangeNotifier.connect([&]() { reload(); });
-  m_notifierConnection +=
-    m_document.resourcesWereProcessedNotifier.connect([&](const auto&) { reload(); });
   m_notifierConnection += m_document.assetsDidChangeNotifier.connect([&]() { reload(); });
 
   auto& prefs = PreferenceManager::instance();
