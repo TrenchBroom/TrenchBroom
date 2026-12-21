@@ -388,6 +388,57 @@ TEST_CASE("ResourceManager")
       CHECK(resourceManager.resources().empty());
       CHECK(mockDropCalls[1]);
     }
+
+    SECTION("dropping resources that are not ready")
+    {
+      auto failLoading = false;
+      auto resource = std::make_shared<ResourceT>([&]() {
+        return failLoading ? Result<MockResource>{Error{"MockResource failed"}}
+                           : Result<MockResource>{MockResource{}};
+      });
+      const auto resourceId = resource->id();
+      resourceManager.addResource(resource);
+
+      SECTION("unloaded")
+      {
+        REQUIRE(
+          std::holds_alternative<ResourceUnloaded<MockResource>>(resource->state()));
+      }
+
+      SECTION("loading")
+      {
+        resourceManager.process(taskRunner, processContext);
+        REQUIRE(std::holds_alternative<ResourceLoading<MockResource>>(resource->state()));
+      }
+
+      SECTION("loaded")
+      {
+        resourceManager.process(taskRunner, processContext);
+        mockTaskRunner.resolveNextPromise();
+        resourceManager.process(taskRunner, processContext);
+        REQUIRE(std::holds_alternative<ResourceLoaded<MockResource>>(resource->state()));
+      }
+
+      SECTION("failed")
+      {
+        failLoading = true;
+        resourceManager.process(taskRunner, processContext);
+        mockTaskRunner.resolveNextPromise();
+        resourceManager.process(taskRunner, processContext);
+        REQUIRE(std::holds_alternative<ResourceFailed>(resource->state()));
+      }
+
+      resource.reset();
+      resourcesWereProcessed.reset();
+      resourceManager.process(taskRunner, processContext);
+
+      CHECK(
+        resourcesWereProcessed.notifications
+        == std::vector<ProcessedResources>{
+          {.dropped = {resourceId}},
+        });
+      CHECK(resourceManager.resources().empty());
+    }
   }
 }
 

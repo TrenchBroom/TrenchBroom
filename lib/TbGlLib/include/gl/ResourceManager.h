@@ -206,12 +206,12 @@ public:
     for (auto it = m_resources.begin(); it != m_resources.end() && checkTimeout();)
     {
       auto& resourceWrapper = *it;
+      const auto previousStateKind = resourceWrapper->stateKind();
       if (resourceWrapper->useCount() == 1 && !resourceWrapper->isDropped())
       {
         resourceWrapper->drop();
       }
 
-      const auto previousStateKind = resourceWrapper->stateKind();
       if (resourceWrapper->needsProcessing())
       {
         resourceWrapper->process(taskRunner, processContext);
