@@ -524,7 +524,7 @@ void AppController::processGlResources()
     auto gl = GlQt{glFunctions};
     auto processContext = tb::gl::ProcessContext{gl, errorHandler};
 
-    m_glManager->resourceManager().process(taskRunner, processContext, 20ms);
+    m_glManager->resourceManager().process(taskRunner, processContext, 4ms);
     m_glManager->vboManager().destroyPendingVbos(gl);
     m_glManager->fontManager().destroyPendingFonts(gl);
 
