@@ -24,19 +24,22 @@
 #include "mdl/Map.h"
 #include "mdl/ModelUtils.h"
 
+#include "kd/flat_set.h"
 #include "kd/overload.h"
 #include "kd/ranges/as_rvalue_view.h"
 #include "kd/ranges/contains.h"
+#include "kd/ranges/generate_view.h"
 #include "kd/ranges/to.h"
+#include "kd/ranges/zip_view.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
+#include "kd/unpack.h"
 #include "kd/vector_utils.h"
 
 #include <algorithm>
 #include <cassert>
 #include <map>
 #include <ranges>
-#include <unordered_set>
 
 namespace tb::mdl
 {
@@ -47,6 +50,41 @@ namespace
 auto compareByAncestry(const GroupNode* lhs, const GroupNode* rhs)
 {
   return rhs->isAncestorOf(*lhs);
+}
+
+bool isDescendantOfAny(const Node& node, const kdl::flat_set<const Node*>& nodes)
+{
+  for (const auto* parent = node.parent(); parent; parent = parent->parent())
+  {
+    if (nodes.contains(parent))
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<std::vector<GroupNode*>> collectGroupNodesToUpdate(
+  const std::vector<GroupNode*>& changedLinkedGroups, Map& map)
+{
+  auto result =
+    changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
+      return kdl::vec_erase(
+        collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+    })
+    | kdl::ranges::to<std::vector>();
+
+  const auto allGroupNodesToUpdate =
+    result | std::views::join | kdl::ranges::to<kdl::flat_set<const Node*>>();
+
+  for (auto& groupNodesToUpdate : result)
+  {
+    std::erase_if(groupNodesToUpdate, [&](const auto* groupNode) {
+      return isDescendantOfAny(*groupNode, allGroupNodesToUpdate);
+    });
+  }
+
+  return result;
 }
 
 std::vector<Node*> collectOldChildren(
@@ -175,14 +213,18 @@ Result<UpdateLinkedGroupsHelper::LinkedGroupUpdates> UpdateLinkedGroupsHelper::
     return Error{"Cannot update multiple members of the same link set"};
   }
 
-  const auto& worldBounds = map.worldBounds();
-  return changedLinkedGroups | std::views::transform([&](const auto* groupNode) {
-           const auto groupNodesToUpdate = kdl::vec_erase(
-             collectGroupsWithLinkId({&map.worldNode()}, groupNode->linkId()), groupNode);
+  const auto groupNodesToUpdate = collectGroupNodesToUpdate(changedLinkedGroups, map);
 
-           return updateLinkedGroups(
-             *groupNode, groupNodesToUpdate, worldBounds, map.taskManager());
-         })
+  const auto& worldBounds = map.worldBounds();
+  return kdl::views::zip(changedLinkedGroups, groupNodesToUpdate)
+         | std::views::transform(kdl::unpack(
+           [&](const auto& groupNode, const auto& groupNodesToUpdateForGroupNode) {
+             return updateLinkedGroups(
+               *groupNode,
+               groupNodesToUpdateForGroupNode,
+               worldBounds,
+               map.taskManager());
+           }))
          | kdl::fold
          | kdl::and_then([&](auto nestedUpdateLists) -> Result<LinkedGroupUpdates> {
              return nestedUpdateLists | std::views::join | kdl::views::as_rvalue
