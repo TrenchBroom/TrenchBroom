@@ -880,7 +880,7 @@ void MapWindow::preferenceDidChange(const std::filesystem::path& path)
 
 void MapWindow::resourcesWereProcessed(const gl::ProcessedResources&)
 {
-  updateActionState();
+  updateActionStateDelayed();
 }
 
 void MapWindow::gridDidChange()
