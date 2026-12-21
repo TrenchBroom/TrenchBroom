@@ -23,8 +23,10 @@
 #include "base/SimpleParserStatus.h"
 #include "fs/DiskIO.h"
 #include "fs/PathInfo.h"
+#include "gl/Material.h"
 #include "gl/ProcessedResources.h"
 #include "gl/ResourceManager.h"
+#include "gl/Texture.h"
 #include "mdl/AssetManager.h"
 #include "mdl/AssetUtils.h"
 #include "mdl/BrushBuilder.h"
@@ -113,6 +115,7 @@
 #include <memory>
 #include <ranges>
 #include <string>
+#include <variant>
 #include <vector>
 
 
@@ -567,6 +570,13 @@ private:
   bool doPerformDo(Map&) override { throw std::exception{}; }
   bool doPerformUndo(Map&) override { return true; }
 };
+
+bool hasEmbeddedDefaults(const gl::Material* material)
+{
+  const auto* texture = material->texture();
+  return texture
+         && !std::holds_alternative<gl::NoEmbeddedDefaults>(texture->embeddedDefaults());
+}
 
 } // namespace
 
@@ -1095,8 +1105,10 @@ void Map::updateFaceTagsAfterResourcesWhereProcessed(
   // Some textures contain embedded default values for surface flags and such, so we
   // must update the face tags after the resources have been processed.
 
-  const auto materials =
+  const auto loadedMaterials =
     m_assetManager->materialManager().findMaterialsByTextureResourceId(resourceIds);
+  const auto materials = loadedMaterials | std::views::filter(hasEmbeddedDefaults)
+                         | kdl::ranges::to<std::vector>();
   if (materials.empty())
   {
     return;
