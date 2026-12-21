@@ -573,6 +573,11 @@ void GlQt::multiDrawArrays(
   m_gl.glMultiDrawArrays(mode, first, count, primcount);
 }
 
+void GlQt::flush()
+{
+  m_gl.glFlush();
+}
+
 const GLubyte* GlQt::getString(const GLenum name)
 {
   return m_gl.glGetString(name);

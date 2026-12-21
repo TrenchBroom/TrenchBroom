@@ -101,6 +101,11 @@ size_t VboManager::currentVboSize() const
   return m_currentVboSize;
 }
 
+bool VboManager::hasPendingVbos() const
+{
+  return !m_vbosToDestroy.empty();
+}
+
 void VboManager::destroyPendingVbos(Gl& gl)
 {
   for (auto& vbo : m_vbosToDestroy)

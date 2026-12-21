@@ -20,9 +20,11 @@
 #pragma once
 
 #include "base/Notifier.h"
+#include "gl/ProcessedResources.h"
 #include "gl/Resource.h"
 #include "gl/ResourceId.h"
 
+#include "kd/contracts.h"
 #include "kd/ranges/to.h"
 #include "kd/reflection_impl.h"
 
@@ -35,6 +37,20 @@
 namespace tb::gl
 {
 
+/**
+ * The state of a resource, independently of its type.
+ */
+enum class ResourceStateKind
+{
+  Unloaded,
+  Loading,
+  Loaded,
+  Ready,
+  Dropping,
+  Dropped,
+  Failed,
+};
+
 class ResourceWrapperBase
 {
 public:
@@ -44,12 +60,13 @@ public:
 
   virtual long useCount() const = 0;
 
+  virtual ResourceStateKind stateKind() const = 0;
   virtual bool isDropped() const = 0;
   virtual bool needsProcessing() const = 0;
   virtual void waitForLoading() const = 0;
 
   virtual void drop() = 0;
-  virtual bool process(TaskRunner taskRunner, const ProcessContext& processContext) = 0;
+  virtual void process(TaskRunner taskRunner, const ProcessContext& processContext) = 0;
 };
 
 template <typename T>
@@ -68,13 +85,26 @@ public:
 
   const ResourceId& id() const override { return m_resource->id(); }
   long useCount() const override { return m_resource.use_count(); }
+  ResourceStateKind stateKind() const override
+  {
+    return std::visit(
+      kdl::overload(
+        [](const ResourceUnloaded<T>&) { return ResourceStateKind::Unloaded; },
+        [](const ResourceLoading<T>&) { return ResourceStateKind::Loading; },
+        [](const ResourceLoaded<T>&) { return ResourceStateKind::Loaded; },
+        [](const ResourceReady<T>&) { return ResourceStateKind::Ready; },
+        [](const ResourceDropping<T>&) { return ResourceStateKind::Dropping; },
+        [](const ResourceDropped&) { return ResourceStateKind::Dropped; },
+        [](const ResourceFailed&) { return ResourceStateKind::Failed; }),
+      m_resource->state());
+  }
   bool isDropped() const override { return m_resource->isDropped(); }
   bool needsProcessing() const override { return m_resource->needsProcessing(); }
   void waitForLoading() const override { m_resource->waitForLoading(); }
   void drop() override { m_resource->drop(); }
-  bool process(TaskRunner taskRunner, const ProcessContext& processContext) override
+  void process(TaskRunner taskRunner, const ProcessContext& processContext) override
   {
-    return m_resource->process(taskRunner, processContext);
+    m_resource->process(taskRunner, processContext);
   }
   std::optional<std::string> error() const
   {
@@ -86,10 +116,44 @@ public:
   };
 };
 
+namespace detail
+{
+
+inline void addProcessedResource(
+  ProcessedResources& processedResources,
+  const ResourceId& resourceId,
+  const ResourceStateKind stateKind)
+{
+  switch (stateKind)
+  {
+  case ResourceStateKind::Loading:
+    processedResources.loading.push_back(resourceId);
+    break;
+  case ResourceStateKind::Loaded:
+    processedResources.loaded.push_back(resourceId);
+    break;
+  case ResourceStateKind::Ready:
+    processedResources.ready.push_back(resourceId);
+    break;
+  case ResourceStateKind::Failed:
+    processedResources.failed.push_back(resourceId);
+    break;
+  case ResourceStateKind::Dropped:
+    processedResources.dropped.push_back(resourceId);
+    break;
+  case ResourceStateKind::Unloaded:
+  case ResourceStateKind::Dropping:
+    contract_assert(false);
+    break;
+  }
+}
+
+} // namespace detail
+
 class ResourceManager
 {
 public:
-  Notifier<const std::vector<ResourceId>&> resourcesWereProcessedNotifier;
+  Notifier<const ProcessedResources&> resourcesWereProcessedNotifier;
 
 private:
   std::vector<std::unique_ptr<ResourceWrapperBase>> m_resources;
@@ -125,7 +189,14 @@ public:
       std::make_unique<ResourceWrapper<ResourceT>>(std::move(resource)));
   }
 
-  void process(
+  /**
+   * Processes the resources in the order they were added until the given timeout
+   * expires.
+   *
+   * Returns false if the timeout expired before every resource was processed, and true
+   * otherwise.
+   */
+  bool process(
     TaskRunner taskRunner,
     const ProcessContext& processContext,
     std::optional<std::chrono::milliseconds> timeout = std::nullopt)
@@ -137,11 +208,13 @@ public:
       }}
               : std::function{[]() { return true; }};
 
-    auto processedResourceIds = std::vector<ResourceId>{};
+    auto processedResources = ProcessedResources{};
 
-    for (auto it = m_resources.begin(); it != m_resources.end() && checkTimeout();)
+    auto it = m_resources.begin();
+    while (it != m_resources.end() && checkTimeout())
     {
       auto& resourceWrapper = *it;
+      const auto previousStateKind = resourceWrapper->stateKind();
       if (resourceWrapper->useCount() == 1 && !resourceWrapper->isDropped())
       {
         resourceWrapper->drop();
@@ -149,10 +222,14 @@ public:
 
       if (resourceWrapper->needsProcessing())
       {
-        if (resourceWrapper->process(taskRunner, processContext))
-        {
-          processedResourceIds.push_back(resourceWrapper->id());
-        }
+        resourceWrapper->process(taskRunner, processContext);
+      }
+
+      if (const auto stateKind = resourceWrapper->stateKind();
+          stateKind != previousStateKind)
+      {
+        detail::addProcessedResource(
+          processedResources, resourceWrapper->id(), stateKind);
       }
 
       it = resourceWrapper->useCount() == 1 && resourceWrapper->isDropped()
@@ -160,10 +237,14 @@ public:
              : std::next(it);
     }
 
-    if (!processedResourceIds.empty())
+    const auto processedAll = it == m_resources.end();
+
+    if (!processedResources.empty())
     {
-      resourcesWereProcessedNotifier(processedResourceIds);
+      resourcesWereProcessedNotifier(processedResources);
     }
+
+    return processedAll;
   }
 };
 

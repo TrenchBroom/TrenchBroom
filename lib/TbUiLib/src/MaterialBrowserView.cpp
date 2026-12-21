@@ -31,7 +31,7 @@
 #include "gl/MaterialCollection.h"
 #include "gl/MaterialRenderFunc.h"
 #include "gl/PrimType.h"
-#include "gl/ResourceId.h"
+#include "gl/ProcessedResources.h"
 #include "gl/Shaders.h"
 #include "gl/Texture.h"
 #include "gl/TextureFont.h"
@@ -139,9 +139,13 @@ void MaterialBrowserView::revealMaterial(const gl::Material* material)
   });
 }
 
-void MaterialBrowserView::resourcesWereProcessed(const std::vector<gl::ResourceId>&)
+void MaterialBrowserView::resourcesWereProcessed(
+  const gl::ProcessedResources& processedResources)
 {
-  reloadMaterials();
+  if (!processedResources.loaded.empty())
+  {
+    reloadMaterials();
+  }
 }
 
 void MaterialBrowserView::reloadMaterials()
