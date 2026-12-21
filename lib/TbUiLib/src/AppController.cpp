@@ -528,6 +528,7 @@ void AppController::processGlResources()
     m_glManager->vboManager().destroyPendingVbos(gl);
     m_glManager->fontManager().destroyPendingFonts(gl);
 
+    gl.flush();
     m_glContext->doneCurrent();
   }
 }
