@@ -132,7 +132,7 @@ void selectTouchingNodes(Map& map, const vm::axis::type cameraAxis, const bool d
     auto tallVertices = std::vector<vm::vec3d>{};
     tallVertices.reserve(2 * selectionBrush.vertexCount());
 
-    for (const auto& position : selectionBrush.vertexPositions())
+    for (const auto& position : selectionBrush.vertices())
     {
       tallVertices.push_back(minPlane.project_point(position));
       tallVertices.push_back(maxPlane.project_point(position));

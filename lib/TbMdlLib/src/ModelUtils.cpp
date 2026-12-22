@@ -387,7 +387,7 @@ std::vector<BrushFaceHandle> collectConnectedCoplanarFaces(
   };
 
   const auto makeCandidate = [&](const BrushFaceHandle& handle) {
-    const auto vertices = handle.face().vertexPositions();
+    const auto vertices = handle.face().vertices();
     contract_pre(!vertices.empty());
 
     return Candidate{

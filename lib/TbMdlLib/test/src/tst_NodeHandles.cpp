@@ -76,9 +76,9 @@ TEST_CASE("VertexHandle")
     CHECK_THAT(
       VertexHandle::getHandles(brushNode),
       UnorderedRangeEquals(
-        brushNode.brush().vertexPositions()
-        | std::views::transform(
-          [](const auto& position) { return VertexHandle{position}; })));
+        brushNode.brush().vertices() | std::views::transform([](const auto& position) {
+          return VertexHandle{position};
+        })));
   }
 
   SECTION("distance")

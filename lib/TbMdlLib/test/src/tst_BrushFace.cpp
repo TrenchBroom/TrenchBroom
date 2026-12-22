@@ -1046,7 +1046,7 @@ TEST_CASE("BrushFace")
         worldBounds, vm::rotation_matrix(0.0, 0.0, vm::to_radians(45.0)), false));
 
       const auto& face = brush.faces().front();
-      const auto vertexPositions = face.vertexPositions();
+      const auto vertexPositions = face.vertices();
 
       auto expectedCenter = vm::vec3d{0, 0, 0};
       for (const auto& position : vertexPositions)
@@ -1627,7 +1627,7 @@ TEST_CASE("BrushFace")
     auto& face = cube.face(*faceIndex);
 
     const auto boundary = face.boundary();
-    const auto vertexPositions = face.vertexPositions();
+    const auto vertexPositions = face.vertices() | kdl::ranges::to<std::vector>();
     REQUIRE(!kdl::ranges::contains(vertexPositions, face.points()[1]));
 
     REQUIRE(face.updatePointsFromVertices().is_success());

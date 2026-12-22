@@ -630,8 +630,8 @@ bool stampBrushes(mdl::Map& map, const vm::vec3d& delta, ExtrudeDragState& dragS
              const auto& face = dragHandle.faceAtDragStart();
              const auto points =
                kdl::views::concat(
-                 face.vertexPositions(),
-                 face.vertexPositions()
+                 face.vertices(),
+                 face.vertices()
                    | std::views::transform([&](const auto& p) { return p + delta; }))
                | kdl::ranges::to<std::vector>();
 

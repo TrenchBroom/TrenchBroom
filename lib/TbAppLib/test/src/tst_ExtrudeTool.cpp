@@ -1074,7 +1074,7 @@ TEST_CASE("ExtrudeTool")
       REQUIRE(stampedFaceIndex);
       const auto& stampedFace = stampedBrush.face(*stampedFaceIndex);
 
-      const auto seam = originalFace->vertexPositions()
+      const auto seam = originalFace->vertices()
                         | std::views::filter([](const auto& p) { return p.z() == 16.0; })
                         | kdl::ranges::to<std::vector>();
       REQUIRE(seam.size() == 2);
@@ -1094,11 +1094,11 @@ TEST_CASE("ExtrudeTool")
       const auto& stampedFace = stampedBrush.face(*stampedFaceIndex);
 
       CHECK_THAT(
-        originalFace.vertexPositions() | std::views::transform([&](const auto& p) {
+        originalFace.vertices() | std::views::transform([&](const auto& p) {
           return stampedFace.uvCoords(p + delta);
         }) | kdl::ranges::to<std::vector>(),
         RangeEquals(
-          originalFace.vertexPositions() | std::views::transform([&](const auto& p) {
+          originalFace.vertices() | std::views::transform([&](const auto& p) {
             return originalFace.uvCoords(p);
           }) | kdl::ranges::to<std::vector>(),
           [](const auto& lhs, const auto& rhs) { return lhs == vm::approx{rhs}; }));

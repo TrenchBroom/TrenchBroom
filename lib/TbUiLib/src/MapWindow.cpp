@@ -2268,7 +2268,7 @@ void MapWindow::debugPrintVertices()
 
       auto str = std::stringstream{};
       str.precision(17);
-      for (const auto& position : brush.vertexPositions())
+      for (const auto& position : brush.vertices())
       {
         str << position << " ";
       }

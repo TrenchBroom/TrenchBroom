@@ -71,9 +71,9 @@ bool checkPlanePointsIntegral(const auto* brushNode)
 
 bool checkVerticesIntegral(const auto* brushNode)
 {
-  return std::ranges::all_of(
-    brushNode->brush().vertexPositions(),
-    [](const auto& position) { return pointExactlyIntegral(position); });
+  return std::ranges::all_of(brushNode->brush().vertices(), [](const auto& position) {
+    return pointExactlyIntegral(position);
+  });
 }
 
 bool checkBoundsIntegral(const auto* brush)
@@ -261,7 +261,7 @@ TEST_CASE("Map_Geometry")
             [](auto* brushNode, const vm::vec3d& normal) -> std::vector<vm::vec2f> {
             const BrushFace& face =
               brushNode->brush().face(*brushNode->brush().findFace(normal));
-            return face.vertexPositions()
+            return face.vertices()
                    | std::views::transform([&](auto x) { return face.uvCoords(x); })
                    | kdl::ranges::to<std::vector>();
           };
@@ -601,7 +601,7 @@ TEST_CASE("Map_Geometry")
       selectNodes(map, {brushNode});
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           // bottom face
           {100, 100, 100},
@@ -620,7 +620,7 @@ TEST_CASE("Map_Geometry")
       CHECK(shearSelection(map, initialBBox, vm::vec3d{0, -1, 0}, vm::vec3d{50, 0, 0}));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           // bottom face
           {150, 100, 100},
@@ -648,7 +648,7 @@ TEST_CASE("Map_Geometry")
       selectNodes(map, {brushNode});
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           // bottom face
           {0, 0, 0},
@@ -667,7 +667,7 @@ TEST_CASE("Map_Geometry")
       CHECK(shearSelection(map, initialBBox, vm::vec3d{0, 0, 1}, vm::vec3d{50, 0, 0}));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           // bottom face
           {0, 0, 0},
@@ -1336,8 +1336,8 @@ TEST_CASE("Map_Geometry")
       REQUIRE(brushNode3 != brushNode1);
       REQUIRE(brushNode3 != brushNode2);
 
-      const auto face1Verts = brushNode1->brush().face(*oFace1Index).vertexPositions();
-      const auto face2Verts = brushNode2->brush().face(*oFace2Index).vertexPositions();
+      const auto face1Verts = brushNode1->brush().face(*oFace1Index).vertices();
+      const auto face2Verts = brushNode2->brush().face(*oFace2Index).vertices();
 
       const auto bounds =
         vm::merge(*vm::bbox3d::build(face1Verts), *vm::bbox3d::build(face2Verts));
@@ -1615,7 +1615,7 @@ TEST_CASE("Map_Geometry")
         dynamic_cast<BrushNode*>(map.editorContext().currentLayer()->children()[0]);
 
       CHECK_THAT(
-        result->brush().vertexPositions(),
+        result->brush().vertices(),
         UnorderedApproxVecMatches(
           std::vector<vm::vec3d>{
             {-2852, 372, 248},

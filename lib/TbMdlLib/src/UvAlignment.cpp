@@ -136,7 +136,7 @@ std::tuple<vm::vec2d, bool> findEdgeToAlignTo(
   const auto toUv =
     brushFace.toUvCoordSystemMatrix(brushFace.uvAttributes().offset, vm::vec2f{1, 1});
 
-  const auto edgeVecs = brushFace.vertexPositions()
+  const auto edgeVecs = brushFace.vertices()
                         | kdl::views::cyclic_pairwise_transform(
                           [&](const auto& origin, const auto& destination) {
                             const auto start = vm::vec2d{toUv * origin};

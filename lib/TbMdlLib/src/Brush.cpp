@@ -112,14 +112,14 @@ bool isPlaneUnchanged(
 }
 
 BrushGeometry removeVerticesFromGeometry(
-  const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertexPositions)
+  const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertices)
 {
   auto points = std::vector<vm::vec3d>{};
   points.reserve(geometry.vertexCount());
 
   for (const auto& position : geometry.vertices())
   {
-    if (!kdl::ranges::contains(vertexPositions, position))
+    if (!kdl::ranges::contains(vertices, position))
     {
       points.push_back(position);
     }
@@ -440,7 +440,7 @@ size_t Brush::vertexCount() const
   return m_geometry->vertexCount();
 }
 
-const std::vector<vm::vec3d>& Brush::vertexPositions() const
+const std::vector<vm::vec3d>& Brush::vertices() const
 {
   contract_pre(m_geometry != nullptr);
 
@@ -454,14 +454,14 @@ bool Brush::hasVertex(const vm::vec3d& position, const double epsilon) const
   return m_geometry->findVertexByPosition(position, epsilon) != std::nullopt;
 }
 
-vm::vec3d Brush::findClosestVertexPosition(const vm::vec3d& position) const
+vm::vec3d Brush::findClosestVertex(const vm::vec3d& position) const
 {
   contract_pre(m_geometry != nullptr);
 
   return m_geometry->vertex(*m_geometry->findClosestVertex(position));
 }
 
-std::vector<vm::vec3d> Brush::findClosestVertexPositions(
+std::vector<vm::vec3d> Brush::findClosestVertices(
   const std::vector<vm::vec3d>& positions) const
 {
   contract_pre(m_geometry != nullptr);
@@ -572,12 +572,12 @@ bool Brush::containsPoint(const vm::vec3d& point) const
   });
 }
 
-std::vector<const BrushFace*> Brush::incidentFaces(const vm::vec3d& vertexPosition) const
+std::vector<const BrushFace*> Brush::incidentFaces(const vm::vec3d& vertex) const
 {
   contract_pre(m_geometry != nullptr);
 
   auto result = std::vector<const BrushFace*>{};
-  if (const auto vertexIndex = m_geometry->findVertexByPosition(vertexPosition))
+  if (const auto vertexIndex = m_geometry->findVertexByPosition(vertex))
   {
     for (const auto faceIndex : m_geometry->incidentFaces(*vertexIndex))
     {
@@ -600,11 +600,11 @@ bool Brush::canTransformVertices(
 
 Result<void> Brush::transformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   const vm::mat4x4d& transform,
   const bool uvLock)
 {
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 bool Brush::canAddVertex(const vm::bbox3d& worldBounds, const vm::vec3d& position) const
@@ -641,23 +641,22 @@ Result<void> Brush::addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& po
 }
 
 bool Brush::canRemoveVertices(
-  const vm::bbox3d& /* worldBounds */,
-  const std::vector<vm::vec3d>& vertexPositions) const
+  const vm::bbox3d& /* worldBounds */, const std::vector<vm::vec3d>& vertices) const
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
+  contract_pre(!vertices.empty());
 
-  return removeVerticesFromGeometry(*m_geometry, vertexPositions).polyhedron();
+  return removeVerticesFromGeometry(*m_geometry, vertices).polyhedron();
 }
 
 Result<void> Brush::removeVertices(
-  const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertexPositions)
+  const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertices)
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
-  contract_pre(canRemoveVertices(worldBounds, vertexPositions));
+  contract_pre(!vertices.empty());
+  contract_pre(canRemoveVertices(worldBounds, vertices));
 
-  const auto newGeometry = removeVerticesFromGeometry(*m_geometry, vertexPositions);
+  const auto newGeometry = removeVerticesFromGeometry(*m_geometry, vertices);
   const auto matcher = PolyhedronMatcher{*m_geometry, newGeometry};
 
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry);
@@ -701,13 +700,10 @@ bool Brush::canTransformEdges(
   contract_pre(m_geometry != nullptr);
   contract_pre(!edgePositions.empty());
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::segment3d::get_vertices(
-    std::begin(edgePositions),
-    std::end(edgePositions),
-    std::back_inserter(vertexPositions));
-  const auto result =
-    doCanTransformVertices(worldBounds, vertexPositions, transform, false);
+    std::begin(edgePositions), std::end(edgePositions), std::back_inserter(vertices));
+  const auto result = doCanTransformVertices(worldBounds, vertices, transform, false);
 
   if (!result.success)
   {
@@ -728,12 +724,10 @@ Result<void> Brush::transformEdges(
   // too expensive for contract_pre
   assert(canTransformEdges(worldBounds, edgePositions, transform));
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::segment3d::get_vertices(
-    std::begin(edgePositions),
-    std::end(edgePositions),
-    std::back_inserter(vertexPositions));
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+    std::begin(edgePositions), std::end(edgePositions), std::back_inserter(vertices));
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 bool Brush::canTransformFaces(
@@ -744,13 +738,10 @@ bool Brush::canTransformFaces(
   contract_pre(m_geometry != nullptr);
   contract_pre(!facePositions.empty());
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::polygon3d::get_vertices(
-    std::begin(facePositions),
-    std::end(facePositions),
-    std::back_inserter(vertexPositions));
-  const auto result =
-    doCanTransformVertices(worldBounds, vertexPositions, transform, false);
+    std::begin(facePositions), std::end(facePositions), std::back_inserter(vertices));
+  const auto result = doCanTransformVertices(worldBounds, vertices, transform, false);
 
   if (!result.success)
   {
@@ -771,12 +762,10 @@ Result<void> Brush::transformFaces(
   // too expensive for contract_pre
   assert(canTransformFaces(worldBounds, facePositions, transform));
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::polygon3d::get_vertices(
-    std::begin(facePositions),
-    std::end(facePositions),
-    std::back_inserter(vertexPositions));
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+    std::begin(facePositions), std::end(facePositions), std::back_inserter(vertices));
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 Brush::CanTransformVerticesResult::CanTransformVerticesResult(
@@ -832,20 +821,20 @@ Brush::CanTransformVerticesResult Brush::CanTransformVerticesResult::accept(
  */
 Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   vm::mat4x4d transform,
   const bool allowVertexRemoval) const
 {
   // Should never occur, takes care of the first row.
   if (
-    vertexPositions.empty()
+    vertices.empty()
     || vm::is_equal(transform, vm::mat4x4d::identity(), vm::Cd::almost_zero()))
   {
     return CanTransformVerticesResult::reject();
   }
 
   const auto vertexSet =
-    kdl::flat_set<vm::vec3d>{std::begin(vertexPositions), std::end(vertexPositions)};
+    kdl::flat_set<vm::vec3d>{std::begin(vertices), std::end(vertices)};
 
   auto remainingPoints = std::vector<vm::vec3d>{};
   remainingPoints.reserve(vertexCount());
@@ -960,22 +949,22 @@ Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
 
 Result<void> Brush::doTransformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   const vm::mat4x4d& transform,
   const bool uvLock)
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
+  contract_pre(!vertices.empty());
 
   // too expensive for contract_pre
-  assert(canTransformVertices(worldBounds, vertexPositions, transform));
+  assert(canTransformVertices(worldBounds, vertices, transform));
 
   auto newVertices = std::vector<vm::vec3d>{};
   newVertices.reserve(vertexCount());
 
   for (const auto& position : m_geometry->vertices())
   {
-    if (kdl::ranges::contains(vertexPositions, position))
+    if (kdl::ranges::contains(vertices, position))
     {
       newVertices.push_back(transform * position);
     }
@@ -990,7 +979,7 @@ Result<void> Brush::doTransformVertices(
   auto vertexMapping = kdl::flat_map<vm::vec3d, vm::vec3d>{};
   for (const auto& oldPosition : m_geometry->vertices())
   {
-    const auto transformed = kdl::ranges::contains(vertexPositions, oldPosition);
+    const auto transformed = kdl::ranges::contains(vertices, oldPosition);
     const auto newPosition = transformed ? transform * oldPosition : oldPosition;
     if (
       const auto newVertex =

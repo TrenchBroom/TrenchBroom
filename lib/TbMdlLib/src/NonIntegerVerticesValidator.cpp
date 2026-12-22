@@ -52,7 +52,7 @@ NonIntegerVerticesValidator::NonIntegerVerticesValidator()
 void NonIntegerVerticesValidator::doValidate(
   BrushNode& brushNode, std::vector<std::unique_ptr<Issue>>& issues) const
 {
-  if (!std::ranges::all_of(brushNode.brush().vertexPositions(), [](const auto& position) {
+  if (!std::ranges::all_of(brushNode.brush().vertices(), [](const auto& position) {
         return vm::is_integral(position);
       }))
   {

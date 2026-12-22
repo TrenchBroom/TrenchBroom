@@ -63,7 +63,7 @@ std::vector<VertexHandle> VertexHandle::getHandles(const Node& node)
     [](const GroupNode&) {},
     [](const EntityNode&) {},
     [&](const BrushNode& brushNode) {
-      for (const auto& vertexPosition : brushNode.brush().vertexPositions())
+      for (const auto& vertexPosition : brushNode.brush().vertices())
       {
         result.emplace_back(vertexPosition);
       }

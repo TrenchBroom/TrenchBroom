@@ -273,8 +273,6 @@ public:
    */
   auto vertices() const { return m_geometry->faceVertices(m_geometryFaceIndex); }
 
-  std::vector<vm::vec3d> vertexPositions() const;
-
   bool hasVertices(
     const vm::polygon3d& vertices, double epsilon = static_cast<double>(0.0)) const;
   vm::polygon3d polygon() const;

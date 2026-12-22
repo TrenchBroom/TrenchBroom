@@ -868,7 +868,7 @@ TEST_CASE("BrushBuilder")
       const auto source =
         builder.createCuboid(vm::bbox3d{{-64, -32, -16}, {64, 32, 16}}, "someName")
         | kdl::value();
-      const auto polyhedron = Polyhedron{source.vertexPositions()};
+      const auto polyhedron = Polyhedron{source.vertices()};
 
       const auto brush =
         builder.createBrush(polyhedron, "someName", {&source}) | kdl::value();

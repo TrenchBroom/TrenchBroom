@@ -383,7 +383,7 @@ double BrushFace::projectedArea(const vm::axis::type axis) const
 {
   auto c1 = 0.0;
   auto c2 = 0.0;
-  for (const auto& [start, end] : vertexPositions() | kdl::views::cyclic_pairwise)
+  for (const auto& [start, end] : vertices() | kdl::views::cyclic_pairwise)
   {
     const auto origin = vm::swizzle(start, axis);
     const auto destination = vm::swizzle(end, axis);
@@ -775,13 +775,6 @@ size_t BrushFace::vertexCount() const
   return m_geometry->face(m_geometryFaceIndex).vertices.size();
 }
 
-std::vector<vm::vec3d> BrushFace::vertexPositions() const
-{
-  contract_pre(m_geometry != nullptr);
-
-  return vertices() | kdl::ranges::to<std::vector>();
-}
-
 bool BrushFace::hasVertices(const vm::polygon3d& vertices, const double epsilon) const
 {
   contract_pre(m_geometry != nullptr);
@@ -793,7 +786,7 @@ vm::polygon3d BrushFace::polygon() const
 {
   contract_pre(m_geometry != nullptr);
 
-  return vm::polygon3d(vertexPositions());
+  return vm::polygon3d(vertices() | kdl::ranges::to<std::vector>());
 }
 
 const BrushGeometry* BrushFace::geometry() const

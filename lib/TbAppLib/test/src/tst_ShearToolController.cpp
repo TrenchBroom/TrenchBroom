@@ -106,7 +106,7 @@ TEST_CASE("ShearToolController")
       tracker->end(inputStateAt({16, 16, 0}));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           {-16, -16, -16},
           {-16, -16, 16},
@@ -129,7 +129,7 @@ TEST_CASE("ShearToolController")
       tracker->end(inputStateAt({16, 0, 16}, ModifierKeys::Alt));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           {-16, -16, -16},
           {-16, -16, 16},
@@ -153,7 +153,7 @@ TEST_CASE("ShearToolController")
       tracker->end(inputStateAt({16, 16, 0}));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           {-16, -16, -16},
           {-16, -16, 16},
@@ -176,7 +176,7 @@ TEST_CASE("ShearToolController")
       tracker->end(inputStateAt({16, 0, 16}, ModifierKeys::Alt));
 
       CHECK_THAT(
-        brushNode->brush().vertexPositions(),
+        brushNode->brush().vertices(),
         UnorderedEquals(std::vector<vm::vec3d>{
           {-16, -16, -16},
           {-16, 16, -16},

@@ -311,7 +311,7 @@ TransformVerticesResult transformVertices(
                  map.editorContext().uvLock())
                | kdl::transform([&]() {
                    auto newPositions =
-                     brush.findClosestVertexPositions(transform * verticesToMove);
+                     brush.findClosestVertices(transform * verticesToMove);
                    kdl::vec_append(newVertexPositions, std::move(newPositions));
                  })
                | kdl::if_error([&](auto e) {
@@ -679,7 +679,7 @@ bool csgConvexMerge(Map& map)
   {
     for (const auto* brushNode : map.selection().brushes)
     {
-      kdl::vec_append(points, brushNode->brush().vertexPositions());
+      kdl::vec_append(points, brushNode->brush().vertices());
       sourceBrushes.push_back(&brushNode->brush());
     }
   }
