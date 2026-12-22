@@ -10,6 +10,7 @@ target_sources(KdLibTest PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_chunk_view.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_concat_view.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_contains.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_cyclic_adjacent_transform_view.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_cyclic_adjacent_view.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_enumerate_view.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/ranges/tst_fold.cpp"
