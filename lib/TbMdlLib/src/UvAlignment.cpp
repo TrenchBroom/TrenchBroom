@@ -25,6 +25,7 @@
 
 #include "kd/contracts.h"
 #include "kd/range_utils.h"
+#include "kd/ranges/cyclic_adjacent_transform_view.h"
 #include "kd/ranges/to.h"
 
 #include "vm/scalar.h"
@@ -132,16 +133,17 @@ std::tuple<vm::vec2d, bool> findEdgeToAlignTo(
 
   const auto dot = [&](const auto& v) { return vm::dot(v, uAxis); };
 
-  const auto edgeVecs =
-    brushFace.geometry()->boundary()
-    | std::views::transform(
-      [toUv = brushFace.toUvCoordSystemMatrix(
-         brushFace.uvAttributes().offset, vm::vec2f{1, 1})](const auto* halfEdge) {
-        const auto start = vm::vec2d{toUv * halfEdge->origin()->position()};
-        const auto end = vm::vec2d{toUv * halfEdge->next()->origin()->position()};
-        return vm::normalize(end - start);
-      })
-    | kdl::ranges::to<std::vector>();
+  const auto toUv =
+    brushFace.toUvCoordSystemMatrix(brushFace.uvAttributes().offset, vm::vec2f{1, 1});
+
+  const auto edgeVecs = brushFace.vertexPositions()
+                        | kdl::views::cyclic_pairwise_transform(
+                          [&](const auto& origin, const auto& destination) {
+                            const auto start = vm::vec2d{toUv * origin};
+                            const auto end = vm::vec2d{toUv * destination};
+                            return vm::normalize(end - start);
+                          })
+                        | kdl::ranges::to<std::vector>();
 
   // find the edge vec that is closest to the U axis
   const auto iBestMatch = std::ranges::max_element(edgeVecs, std::less<double>{}, dot);
