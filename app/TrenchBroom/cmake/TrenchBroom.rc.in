@@ -1,7 +1,7 @@
 #include "@CMAKE_BINARY_DIR@/lib/TbVersionLib/generated/version/Version.h"
 
-AAAAAAAA                ICON                    "@TB_RESOURCE_DIR@/win32/icons/AppIcon.ico"
-APPICON                 ICON                    "@TB_RESOURCE_DIR@/win32/icons/DocIcon.ico"
+AAAAAAAA                ICON                    "@ICON_TARGET_DIR@/AppIcon.ico"
+APPICON                 ICON                    "@ICON_TARGET_DIR@/DocIcon.ico"
 
 // Embed the application manifest (sets the process active code page to UTF-8; see
 // cmake/Utf8CodePage.manifest.in). 1 = CREATEPROCESS_MANIFEST_RESOURCE_ID, 24 = RT_MANIFEST.

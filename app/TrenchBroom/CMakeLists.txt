@@ -3,6 +3,8 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateManual.cmake)
 set(APP_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set(TB_RESOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/resources")
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateIcons.cmake)
+
 set(APP_SOURCE
     "${APP_SOURCE_DIR}/Main.cpp"
     "${TB_RESOURCE_DIR}/qrc/resources.qrc")
@@ -10,9 +12,8 @@ set(APP_SOURCE
 # OS X app bundle configuration, must happen before the executable is added
 if(APPLE)
     # Configure icons
-    set(MACOSX_ICON_FILES "${TB_RESOURCE_DIR}/mac/icons/AppIcon.icns" "${TB_RESOURCE_DIR}/mac/icons/DocIcon.icns")
-    set(APP_SOURCE ${APP_SOURCE} ${MACOSX_ICON_FILES})
-    set_source_files_properties(${MACOSX_ICON_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set(APP_SOURCE ${APP_SOURCE} ${ICON_TARGET_FILES})
+    set_source_files_properties(${ICON_TARGET_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 
     # Configure button bitmaps etc.
     file(GLOB_RECURSE MACOSX_IMAGE_FILES CONFIGURE_DEPENDS "${TB_RESOURCE_DIR}/graphics/images/*")
@@ -94,6 +95,7 @@ if(WIN32)
 
     # Create the windows resource file
     configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/TrenchBroom.rc.in" "${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc" @ONLY)
+    set_source_files_properties("${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc" PROPERTIES OBJECT_DEPENDS "${ICON_TARGET_FILES}")
 
     if(COMPILER_IS_MSVC)
         set(APP_SOURCE ${APP_SOURCE} "${CMAKE_CURRENT_BINARY_DIR}/TrenchBroom.rc")
@@ -167,6 +169,12 @@ if(APPLE)
     # Set the path to the plist template
     set_target_properties(TrenchBroom PROPERTIES MACOSX_BUNDLE_INFO_PLIST "${TB_RESOURCE_DIR}/mac/TrenchBroom-Info.plist")
 
+    # macOS only reloads the bundle's icons when the bundle's modification time changes
+    set_target_properties(TrenchBroom PROPERTIES LINK_DEPENDS "${ICON_TARGET_FILES}")
+    add_custom_command(TARGET TrenchBroom POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_BUNDLE_DIR:TrenchBroom>"
+        VERBATIM)
+
     # If requested, run macdeployqt which copies the Qt frameworks into the
     # TrenchBroom.app bundle and modifies the TrenchBroom executable to refer to these
     # private copies of the framework instead of the ones in /usr/local. This is slow so
@@ -214,14 +222,7 @@ if(APPLE)
     endif()
 endif()
 
-# Copy some Windows-specific resources
 if(WIN32)
-    # Copy icons to target dir
-    add_custom_command(TARGET TrenchBroom PRE_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy "${TB_RESOURCE_DIR}/win32/icons/AppIcon.ico"    "${CMAKE_CURRENT_BINARY_DIR}"
-            COMMAND ${CMAKE_COMMAND} -E copy "${TB_RESOURCE_DIR}/win32/icons/DocIcon.ico"    "${CMAKE_CURRENT_BINARY_DIR}"
-            COMMAND ${CMAKE_COMMAND} -E copy "${TB_RESOURCE_DIR}/win32/icons/WindowIcon.ico" "${CMAKE_CURRENT_BINARY_DIR}")
-
     # Run windeployqt which copies the Qt dlls into the deployable folder, along with necessary runtime dlls by the compiler
     # Only copy translations on release builds, as deploying them takes significantly longer
     if(NOT TB_SKIP_WINDEPLOYQT)
@@ -465,6 +466,10 @@ elseif(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
 
     # add mime type definitions
     install(FILES "${TB_RESOURCE_DIR}/linux/trenchbroom.xml" DESTINATION "share/mime/packages/" COMPONENT TrenchBroom)
+
+    # add desktop file and icon, the icon name must match the Icon entry in the desktop file
+    install(FILES "${TB_RESOURCE_DIR}/linux/trenchbroom.desktop" DESTINATION "share/applications" COMPONENT TrenchBroom)
+    install(FILES "${TB_RESOURCE_DIR}/graphics/images/AppIcon.svg" DESTINATION "share/icons/hicolor/scalable/apps" RENAME trenchbroom.svg COMPONENT TrenchBroom)
 
     # configure install scripts
     configure_file(${TB_RESOURCE_DIR}/linux/postinst ${CMAKE_CURRENT_BINARY_DIR}/linux/postinst @ONLY)

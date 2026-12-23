@@ -21,6 +21,7 @@
 
 #include <QIcon>
 #include <QPixmap>
+#include <QSize>
 
 #include <filesystem>
 
@@ -29,6 +30,9 @@ namespace tb::ui
 
 QPixmap loadPixmap(const std::filesystem::path& imagePath);
 QPixmap loadSVGPixmap(const std::filesystem::path& imagePath);
+// Scales the image to fit into the given size, keeping its aspect ratio, and renders it
+// for the highest device pixel ratio of all screens.
+QPixmap loadSVGPixmap(const std::filesystem::path& imagePath, const QSize& size);
 QIcon loadSVGIcon(const std::filesystem::path& imagePath);
 
 } // namespace tb::ui

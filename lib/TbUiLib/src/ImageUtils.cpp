@@ -48,6 +48,13 @@ QString imagePathToString(const std::filesystem::path& imagePath)
   return pathAsQPath(fullPath);
 }
 
+bool isDarkTheme()
+{
+  const auto palette = QPalette{};
+  const auto windowColor = palette.color(QPalette::Active, QPalette::Window);
+  return windowColor.lightness() <= 127;
+}
+
 QImage createDisabledState(const QImage& image)
 {
   // Convert to greyscale, divide the opacity by 3
@@ -70,7 +77,10 @@ QImage createDisabledState(const QImage& image)
 }
 
 QImage renderSvgToImage(
-  QSvgRenderer& svgSource, const bool invert, const qreal devicePixelRatio)
+  QSvgRenderer& svgSource,
+  const QSize& size,
+  const bool invert,
+  const qreal devicePixelRatio)
 {
   if (!svgSource.isValid())
   {
@@ -78,8 +88,8 @@ QImage renderSvgToImage(
   }
 
   auto image = QImage{
-    int(svgSource.defaultSize().width() * devicePixelRatio),
-    int(svgSource.defaultSize().height() * devicePixelRatio),
+    int(size.width() * devicePixelRatio),
+    int(size.height() * devicePixelRatio),
     QImage::Format_ARGB32_Premultiplied};
   image.fill(Qt::transparent);
 
@@ -107,7 +117,8 @@ void renderSvgToIcon(
     return;
   }
 
-  auto image = renderSvgToImage(svgSource, invert, devicePixelRatio);
+  auto image =
+    renderSvgToImage(svgSource, svgSource.defaultSize(), invert, devicePixelRatio);
   icon.addPixmap(QPixmap::fromImage(image), QIcon::Normal, state);
   icon.addPixmap(QPixmap::fromImage(createDisabledState(image)), QIcon::Disabled, state);
 }
@@ -129,9 +140,7 @@ QPixmap loadSVGPixmap(const std::filesystem::path& imagePath)
     return it->second;
   }
 
-  const auto palette = QPalette{};
-  const auto windowColor = palette.color(QPalette::Active, QPalette::Window);
-  const auto darkTheme = windowColor.lightness() <= 127;
+  const auto darkTheme = isDarkTheme();
 
   // Cache miss, load the image
   if (!imagePath.empty())
@@ -143,13 +152,30 @@ QPixmap loadSVGPixmap(const std::filesystem::path& imagePath)
       qWarning() << "Failed to load SVG " << imagePathString;
     }
 
-    auto pixmap = QPixmap::fromImage(renderSvgToImage(renderer, darkTheme, 1.0));
+    auto pixmap = QPixmap::fromImage(
+      renderSvgToImage(renderer, renderer.defaultSize(), darkTheme, 1.0));
     cache[imagePath] = pixmap;
     return pixmap;
   }
 
   cache[imagePath] = QPixmap{};
   return QPixmap{};
+}
+
+QPixmap loadSVGPixmap(const std::filesystem::path& imagePath, const QSize& size)
+{
+  contract_pre(isMainThread());
+
+  const auto imagePathString = imagePathToString(imagePath);
+  auto renderer = QSvgRenderer{imagePathString};
+  if (!renderer.isValid())
+  {
+    qWarning() << "Failed to load SVG " << imagePathString;
+  }
+
+  const auto imageSize = renderer.defaultSize().scaled(size, Qt::KeepAspectRatio);
+  return QPixmap::fromImage(
+    renderSvgToImage(renderer, imageSize, isDarkTheme(), qApp->devicePixelRatio()));
 }
 
 QIcon loadSVGIcon(const std::filesystem::path& imagePath)
@@ -167,9 +193,7 @@ QIcon loadSVGIcon(const std::filesystem::path& imagePath)
     return it->second;
   }
 
-  const auto palette = QPalette{};
-  const auto windowColor = palette.color(QPalette::Active, QPalette::Window);
-  const auto darkTheme = windowColor.lightness() <= 127;
+  const auto darkTheme = isDarkTheme();
 
   // Cache miss, load the icon
   auto result = QIcon{};

@@ -27,6 +27,8 @@
     <string>${MACOSX_BUNDLE_EXECUTABLE_NAME}</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
+    <key>CFBundleIconName</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.kristianduske.TrenchBroom</string>
     <key>CFBundleInfoDictionaryVersion</key>

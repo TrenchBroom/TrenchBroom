@@ -1669,6 +1669,10 @@ Note that if you assign a keyboard shortcut to different actions in the same con
 
 # Advanced Topics
 
+## Desktop Integration on Linux {#linux_desktop_integration}
+
+On Linux, TrenchBroom comes as an AppImage, a single file that you can run without installing it. Because it isn't installed, TrenchBroom doesn't appear in your application menu, and some desktops, such as the default Ubuntu desktop, show a generic icon for it in the dock. To fix this, add the AppImage to your desktop with a tool such as [Gear Lever](https://flathub.org/apps/it.mijorus.gearlever) or [AppImageLauncher](https://github.com/TheAssassin/AppImageLauncher). Afterwards, start TrenchBroom from the application menu.
+
 ## Automatic Updates
 
 TrenchBroom can check for updates. If an update is available, it can be downloaded and installed from within TrenchBroom. If "Check for updates on startup" is enabled in the preferences, TrenchBroom will perform an update check when it starts.
