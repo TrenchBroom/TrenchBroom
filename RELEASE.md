@@ -98,7 +98,7 @@ When the PR is merged, the cherry-pick workflow (`.github/workflows/cherry-pick.
 
 1. It creates the branch `cherrypick-<PR>-<version>` from the release branch, for example `cherrypick-5655-2026.3`.
 2. It cherry-picks the commits of the PR onto it with `git cherry-pick -x`, so each commit records where it came from. A squash-merged PR is cherry-picked as its single commit.
-3. It opens the PR `Cherry Pick #<PR>: <title>` against the release branch.
+3. It opens a PR against the release branch with the same title as the original PR, so that the generated release notes list the fix under its own title.
 4. It comments `@bot runci` on the new PR, which starts the builds.
 5. It comments on the original PR with a link to the new one.
 
@@ -133,7 +133,7 @@ git switch -c cherrypick-5655-2026.3 origin/releases/2026.3
 git cherry-pick -x <merge commit>^1..<merge commit>^2
 # resolve the conflicts, then: git cherry-pick --continue
 git push origin cherrypick-5655-2026.3
-gh pr create --base releases/2026.3 --title "Cherry Pick #5655: <title>" --body "- #5655"
+gh pr create --base releases/2026.3 --title "<title of #5655>" --body "- #5655"
 ```
 
 Then comment `@bot runci` on the new PR to start the builds.
