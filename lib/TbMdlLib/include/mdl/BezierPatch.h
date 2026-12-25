@@ -121,6 +121,18 @@ public: // control points:
   void transformPositions(
     const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation);
 
+  /**
+   * Transforms the UV coordinates of the control points with the given indices into
+   * controlPoints(). The UV coordinates are transformed as the point (u, v, 0), and the
+   * resulting z component is dropped.
+   *
+   * @param indices the indices of the control points to transform, must be less than
+   * controlPoints().size()
+   * @param transformation the transformation to apply
+   */
+  void transformUvs(
+    const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation);
+
   std::vector<Point> evaluate(size_t subdivisionsPerSurface) const;
 
   /**

@@ -234,6 +234,19 @@ void BezierPatch::transformPositions(
   }
 }
 
+void BezierPatch::transformUvs(
+  const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation)
+{
+  contract_pre(std::ranges::all_of(
+    indices, [&](const auto index) { return index < m_controlPoints.size(); }));
+
+  for (const auto index : indices)
+  {
+    auto& uvCoords = m_controlPoints[index].uvCoords;
+    uvCoords = (transformation * vm::vec3d{uvCoords, 0.0}).xy();
+  }
+}
+
 using SurfaceControlPoints = std::array<std::array<BezierPatch::Point, 3u>, 3u>;
 static SurfaceControlPoints collectSurfaceControlPoints(
   const std::vector<BezierPatch::Point>& controlPoints,

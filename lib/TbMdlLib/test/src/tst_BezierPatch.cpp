@@ -25,6 +25,7 @@
 
 #include "vm/approx.h" // IWYU pragma: keep
 #include "vm/mat_ext.h"
+#include "vm/scalar.h"
 #include "vm/util.h"
 #include "vm/vec.h"
 
@@ -250,6 +251,92 @@ TEST_CASE("BezierPatch")
 
       CHECK(patch.controlPoints() == originalControlPoints);
       CHECK(patch.bounds() == originalBounds);
+    }
+  }
+
+  SECTION("transformUvs")
+  {
+    // clang-format off
+    auto patch = BezierPatch{3, 3, {
+      {{0, 0, 0}, {0, 0  }}, {{1, 0, 1}, {0.5,  0   }}, {{2, 0, 0}, {1, 0  }},
+      {{0, 1, 1}, {0, 0.5}}, {{1, 1, 2}, {0.75, 0.25}}, {{2, 1, 1}, {1, 0.5}},
+      {{0, 2, 0}, {0, 1  }}, {{1, 2, 1}, {0.5,  1   }}, {{2, 2, 0}, {1, 1  }},
+    }, ""};
+    // clang-format on
+
+    SECTION("transforms the UV coordinates of the given control points")
+    {
+      patch.transformUvs(
+        kdl::flat_set<size_t>{0, 4}, vm::translation_matrix(vm::vec3d{0.25, 0.5, 0}));
+
+      // clang-format off
+      CHECK(patch.controlPoints() == std::vector<BezierPatch::Point>{
+        {{0, 0, 0}, {0.25, 0.5}}, {{1, 0, 1}, {0.5, 0   }}, {{2, 0, 0}, {1, 0  }},
+        {{0, 1, 1}, {0,    0.5}}, {{1, 1, 2}, {1,   0.75}}, {{2, 1, 1}, {1, 0.5}},
+        {{0, 2, 0}, {0,    1  }}, {{1, 2, 1}, {0.5, 1   }}, {{2, 2, 0}, {1, 1  }},
+      });
+      // clang-format on
+    }
+
+    SECTION("transforms control points at the same position independently")
+    {
+      // clang-format off
+      auto seamPatch = BezierPatch{3, 3, {
+        {{0, 0, 0}, {0, 0  }}, {{1, 1, 0}, {0.5, 0  }}, {{0, 0, 0}, {1, 0  }},
+        {{0, 0, 1}, {0, 0.5}}, {{1, 1, 1}, {0.5, 0.5}}, {{0, 0, 1}, {1, 0.5}},
+        {{0, 0, 2}, {0, 1  }}, {{1, 1, 2}, {0.5, 1  }}, {{0, 0, 2}, {1, 1  }},
+      }, ""};
+      // clang-format on
+
+      seamPatch.transformUvs(
+        kdl::flat_set<size_t>{2}, vm::translation_matrix(vm::vec3d{0.25, 0, 0}));
+
+      CHECK(seamPatch.controlPoint(0, 0).uvCoords == vm::vec2d{0, 0});
+      CHECK(seamPatch.controlPoint(0, 2).uvCoords == vm::vec2d{1.25, 0});
+    }
+
+    SECTION("drops the z component of the transformed UV coordinates")
+    {
+      patch.transformUvs(
+        kdl::flat_set<size_t>{0}, vm::translation_matrix(vm::vec3d{0.25, 0.5, 1}));
+
+      CHECK(patch.controlPoint(0, 0).uvCoords == vm::vec2d{0.25, 0.5});
+    }
+
+    SECTION("does nothing when the given index set is empty")
+    {
+      const auto originalControlPoints = patch.controlPoints();
+
+      patch.transformUvs(
+        kdl::flat_set<size_t>{}, vm::translation_matrix(vm::vec3d{0.25, 0.5, 0}));
+
+      CHECK(patch.controlPoints() == originalControlPoints);
+    }
+
+    SECTION("transforming all control points transforms the evaluated UV coordinates")
+    {
+      const auto transformation =
+        vm::translation_matrix(vm::vec3d{0.25, -0.5, 0})
+        * vm::rotation_matrix(vm::vec3d{0, 0, 1}, vm::to_radians(30.0))
+        * vm::scaling_matrix(vm::vec3d{2, 3, 1});
+
+      const auto subdiv = size_t{2};
+      auto expectedGrid = patch.evaluate(subdiv);
+      for (auto& point : expectedGrid)
+      {
+        point.uvCoords = (transformation * vm::vec3d{point.uvCoords, 0}).xy();
+      }
+
+      patch.transformUvs(
+        kdl::flat_set<size_t>{0, 1, 2, 3, 4, 5, 6, 7, 8}, transformation);
+
+      const auto grid = patch.evaluate(subdiv);
+      REQUIRE(grid.size() == expectedGrid.size());
+      for (size_t i = 0; i < grid.size(); ++i)
+      {
+        CAPTURE(i);
+        CHECK(vm::approx{grid[i], 1e-9} == expectedGrid[i]);
+      }
     }
   }
 }
