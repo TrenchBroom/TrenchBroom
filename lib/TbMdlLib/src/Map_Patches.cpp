@@ -207,6 +207,56 @@ bool transformControlPointPositions(
   return transaction.commit();
 }
 
+bool transformControlPointUvs(
+  Map& map,
+  const kdl::flat_set<size_t>& controlPointIndices,
+  const vm::mat4x4d& transform)
+{
+  contract_pre(map.selection().patches.size() == 1u);
+
+  const auto selectedHandlePositions = ControlPointHandle::getPositions(
+    map.nodeHandles().selectedHandles<ControlPointHandle>());
+
+  auto newNodes = applyToNodeContents(
+    map.selection().patches,
+    kdl::overload(
+      [](Layer&) { return true; },
+      [](Group&) { return true; },
+      [](Entity&) { return true; },
+      [](Brush&) { return true; },
+      [&](BezierPatch& patch) {
+        patch.transformUvs(controlPointIndices, transform);
+        return true;
+      }));
+
+  if (!newNodes)
+  {
+    return false;
+  }
+
+  auto transaction = Transaction{map, "Transform UVs"};
+
+  const auto changedLinkedGroups = collectContainingGroups(
+    *newNodes | std::views::keys | kdl::ranges::to<std::vector>());
+
+  // The control point positions don't change, so the selected handles stay selected.
+  auto command = std::make_unique<ControlPointCommand>(
+    "Transform UVs",
+    std::move(*newNodes),
+    selectedHandlePositions,
+    selectedHandlePositions);
+
+  if (!map.executeAndStore(std::move(command)))
+  {
+    transaction.cancel();
+    return false;
+  }
+
+  setHasPendingChanges(changedLinkedGroups, true);
+
+  return transaction.commit();
+}
+
 bool setPatchMaterial(Map& map, const std::string& materialName)
 {
   const auto patchNodes = map.selection().allPatches();

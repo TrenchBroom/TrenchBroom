@@ -23,6 +23,7 @@
 #include "mdl/Hit.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Nodes.h"
+#include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/NodeHandles.h"
 #include "mdl/PatchNode.h"
@@ -34,6 +35,7 @@
 
 #include "kd/vector_utils.h"
 
+#include "vm/mat_ext.h"
 #include "vm/ray.h"
 #include "vm/vec.h"
 
@@ -267,6 +269,43 @@ TEST_CASE("ControlPointTool")
               CHECK(tool.selected(finalHit));
             }
           }
+        }
+      }
+    }
+  }
+
+  SECTION("keeps its handle selection when control point UVs change")
+  {
+    auto* patchNode = mdl::addNode(map, mdl::parentForNodes(map), mdl::createPatchNode());
+    mdl::selectNodes(map, {patchNode});
+
+    auto tool = ControlPointTool{document};
+    REQUIRE(tool.activate());
+
+    const auto selectedHandles = std::vector<mdl::ControlPointHandle>{{{1, 1, 2}}};
+    map.nodeHandles().selectHandles<mdl::ControlPointHandle>(selectedHandles);
+
+    WHEN("The UVs of a control point are transformed")
+    {
+      REQUIRE(mdl::transformControlPointUvs(
+        map, {4}, vm::translation_matrix(vm::vec3d{0.5, 0, 0})));
+
+      THEN("The selected handles stay selected")
+      {
+        CHECK_THAT(
+          map.nodeHandles().selectedHandles<mdl::ControlPointHandle>(),
+          RangeEquals(selectedHandles));
+      }
+
+      AND_WHEN("The transformation is undone")
+      {
+        map.undoCommand();
+
+        THEN("The selected handles stay selected")
+        {
+          CHECK_THAT(
+            map.nodeHandles().selectedHandles<mdl::ControlPointHandle>(),
+            RangeEquals(selectedHandles));
         }
       }
     }

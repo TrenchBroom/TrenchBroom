@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include "kd/flat_set.h"
+
 #include "vm/mat.h"
 #include "vm/vec.h"
 
@@ -36,9 +38,38 @@ void convertSelectionToPatches(Map& map, size_t pointRowCount, size_t pointColum
 
 bool resamplePatches(Map& map, size_t pointRowCount, size_t pointColumnCount);
 
+/**
+ * Transforms the positions of the control points at the given positions in all selected
+ * patches.
+ *
+ * Control points are addressed by position so that coincident control points, even in
+ * different patches, move together.
+ *
+ * @param map the map
+ * @param controlPointPositions the positions of the control points to transform
+ * @param transform the transformation to apply
+ * @return true if the control points were transformed
+ */
 bool transformControlPointPositions(
   Map& map,
   const std::vector<vm::vec3d>& controlPointPositions,
+  const vm::mat4x4d& transform);
+
+/**
+ * Transforms the UV coordinates of the control points with the given indices into the
+ * control points of the selected patch. Exactly one patch must be selected.
+ *
+ * Control points are addressed by index because coincident control points can have
+ * different UV coordinates.
+ *
+ * @param map the map
+ * @param controlPointIndices the indices of the control points to transform
+ * @param transform the transformation to apply
+ * @return true if the UV coordinates were transformed
+ */
+bool transformControlPointUvs(
+  Map& map,
+  const kdl::flat_set<size_t>& controlPointIndices,
   const vm::mat4x4d& transform);
 
 bool setPatchMaterial(Map& map, const std::string& materialName);
