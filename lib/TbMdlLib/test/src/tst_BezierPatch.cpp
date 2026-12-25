@@ -214,7 +214,7 @@ TEST_CASE("BezierPatch")
     }
   }
 
-  SECTION("transformControlPoints")
+  SECTION("transformPositions")
   {
     // clang-format off
     auto patch = BezierPatch{3, 3, {
@@ -224,10 +224,10 @@ TEST_CASE("BezierPatch")
     }, ""};
     // clang-format on
 
-    SECTION("updates matching control points and recomputes bounds")
+    SECTION("updates the given control points and recomputes bounds")
     {
-      patch.transformControlPoints(
-        kdl::flat_set<vm::vec3d>{{1, 1, 2}}, vm::translation_matrix(vm::vec3d{2, 0, 0}));
+      patch.transformPositions(
+        kdl::flat_set<size_t>{2}, vm::translation_matrix(vm::vec3d{2, 0, 0}));
 
       // clang-format off
       CHECK(patch.controlPoints() == std::vector<BezierPatch::Point>{
@@ -240,26 +240,13 @@ TEST_CASE("BezierPatch")
       CHECK(patch.bounds() == vm::bbox3d{{-1, -1, -2}, {3, 1, 2}});
     }
 
-    SECTION("does nothing when no control point has the given position")
+    SECTION("does nothing when the given index set is empty")
     {
       const auto originalControlPoints = patch.controlPoints();
       const auto originalBounds = patch.bounds();
 
-      patch.transformControlPoints(
-        kdl::flat_set<vm::vec3d>{{100, 100, 100}},
-        vm::translation_matrix(vm::vec3d{2, 0, 0}));
-
-      CHECK(patch.controlPoints() == originalControlPoints);
-      CHECK(patch.bounds() == originalBounds);
-    }
-
-    SECTION("does nothing when the given position set is empty")
-    {
-      const auto originalControlPoints = patch.controlPoints();
-      const auto originalBounds = patch.bounds();
-
-      patch.transformControlPoints(
-        kdl::flat_set<vm::vec3d>{}, vm::translation_matrix(vm::vec3d{2, 0, 0}));
+      patch.transformPositions(
+        kdl::flat_set<size_t>{}, vm::translation_matrix(vm::vec3d{2, 0, 0}));
 
       CHECK(patch.controlPoints() == originalControlPoints);
       CHECK(patch.bounds() == originalBounds);

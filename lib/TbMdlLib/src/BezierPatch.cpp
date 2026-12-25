@@ -30,6 +30,7 @@
 #include "vm/mat_ext.h"
 #include "vm/vec_io.h" // IWYU pragma: keep
 
+#include <algorithm>
 #include <ranges>
 
 namespace tb::mdl
@@ -214,21 +215,19 @@ void BezierPatch::transform(const vm::mat4x4d& transformation)
   m_bounds = computeBounds(m_controlPoints);
 }
 
-void BezierPatch::transformControlPoints(
-  const kdl::flat_set<vm::vec3d>& positions, const vm::mat4x4d& transformation)
+void BezierPatch::transformPositions(
+  const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation)
 {
   contract_pre(vm::is_orientation_preserving_transform(transformation));
+  contract_pre(std::ranges::all_of(
+    indices, [&](const auto index) { return index < m_controlPoints.size(); }));
 
-  auto matchingControlPoints =
-    m_controlPoints | std::views::filter([&](const auto& controlPoint) {
-      return positions.contains(controlPoint.position);
-    });
-
-  if (!std::ranges::empty(matchingControlPoints))
+  if (!indices.empty())
   {
-    for (auto& controlPoint : matchingControlPoints)
+    for (const auto index : indices)
     {
-      controlPoint.position = transformation * controlPoint.position;
+      auto& position = m_controlPoints[index].position;
+      position = transformation * position;
     }
 
     m_bounds = computeBounds(m_controlPoints);

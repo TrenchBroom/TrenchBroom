@@ -37,6 +37,7 @@
 #include "kd/overload.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
+#include "kd/sorted_unique.h"
 #include "kd/string_format.h"
 #include "kd/vector_utils.h"
 
@@ -47,6 +48,19 @@ namespace tb::mdl
 {
 namespace
 {
+
+kdl::flat_set<size_t> findControlPointIndices(
+  const BezierPatch& patch, const kdl::flat_set<vm::vec3d>& positions)
+{
+  const auto& controlPoints = patch.controlPoints();
+  return kdl::flat_set<size_t>{
+    kdl::sorted_unique,
+    std::views::iota(size_t{0}, controlPoints.size())
+      | std::views::filter([&](const auto index) {
+          return positions.contains(controlPoints[index].position);
+        })
+      | kdl::ranges::to<std::vector>()};
+}
 
 bool updatePatchUv(Map& map, const auto& updatePatch)
 {
@@ -156,7 +170,8 @@ bool transformControlPoints(
       [](Entity&) { return true; },
       [](Brush&) { return true; },
       [&](BezierPatch& patch) {
-        patch.transformControlPoints(controlPointPositionSet, transform);
+        patch.transformPositions(
+          findControlPointIndices(patch, controlPointPositionSet), transform);
         return true;
       }));
 

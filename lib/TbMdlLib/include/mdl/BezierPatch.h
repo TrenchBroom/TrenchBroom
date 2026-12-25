@@ -110,8 +110,16 @@ public: // control points:
   bool setMaterial(gl::Material* material);
 
   void transform(const vm::mat4x4d& transformation);
-  void transformControlPoints(
-    const kdl::flat_set<vm::vec3d>& positions, const vm::mat4x4d& transformation);
+  /**
+   * Transforms the positions of the control points with the given indices into
+   * controlPoints().
+   *
+   * @param indices the indices of the control points to transform, must be less than
+   * controlPoints().size()
+   * @param transformation the transformation to apply, must preserve orientation
+   */
+  void transformPositions(
+    const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation);
 
   std::vector<Point> evaluate(size_t subdivisionsPerSurface) const;
 
