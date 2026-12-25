@@ -67,9 +67,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &layerNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -99,9 +99,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -131,13 +131,13 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* structuralPatchNode = &groupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     auto* entityPatchNode = &entityNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -169,9 +169,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -229,15 +229,15 @@ TEST_CASE("ModelUtils")
     auto patchNode = PatchNode{BezierPatch{
       3,
       3,
-      {{0, 0, 0},
-       {1, 0, 1},
-       {2, 0, 0},
-       {0, 1, 1},
-       {1, 1, 2},
-       {2, 1, 1},
-       {0, 2, 0},
-       {1, 2, 1},
-       {2, 2, 0}},
+      {{{0, 0, 0}},
+       {{1, 0, 1}},
+       {{2, 0, 0}},
+       {{0, 1, 1}},
+       {{1, 1, 2}},
+       {{2, 1, 1}},
+       {{0, 2, 0}},
+       {{1, 2, 1}},
+       {{2, 2, 0}}},
       "material"}};
 
     groupNode.addChild(std::make_unique<EntityNode>(Entity{}));
@@ -304,15 +304,15 @@ TEST_CASE("ModelUtils")
     auto patchNode = PatchNode{BezierPatch{
       3,
       3,
-      {{0, 0, 0},
-       {1, 0, 1},
-       {2, 0, 0},
-       {0, 1, 1},
-       {1, 1, 2},
-       {2, 1, 1},
-       {0, 2, 0},
-       {1, 2, 1},
-       {2, 2, 0}},
+      {{{0, 0, 0}},
+       {{1, 0, 1}},
+       {{2, 0, 0}},
+       {{0, 1, 1}},
+       {{1, 1, 2}},
+       {{2, 1, 1}},
+       {{0, 2, 0}},
+       {{1, 2, 1}},
+       {{2, 2, 0}}},
       "material"}};
 
     groupNode.addChild(std::make_unique<EntityNode>(Entity{}));
@@ -382,9 +382,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -447,9 +447,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -556,9 +556,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -598,9 +598,9 @@ TEST_CASE("ModelUtils")
 
     // clang-format off
     auto* patchNode = &outerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
 
@@ -637,15 +637,15 @@ TEST_CASE("ModelUtils")
     auto patchNode = PatchNode{BezierPatch{
       3,
       3,
-      {{0, 0, 0},
-       {1, 0, 1},
-       {2, 0, 0},
-       {0, 1, 1},
-       {1, 1, 2},
-       {2, 1, 1},
-       {0, 2, 0},
-       {1, 2, 1},
-       {2, 2, 0}},
+      {{{0, 0, 0}},
+       {{1, 0, 1}},
+       {{2, 0, 0}},
+       {{0, 1, 1}},
+       {{1, 1, 2}},
+       {{2, 1, 1}},
+       {{0, 2, 0}},
+       {{1, 2, 1}},
+       {{2, 2, 0}}},
       "material"}};
 
     SECTION("Filter brush nodes")

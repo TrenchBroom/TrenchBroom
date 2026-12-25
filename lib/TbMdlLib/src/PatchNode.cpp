@@ -101,7 +101,7 @@ std::vector<vm::vec3d> computeGridNormals(
 
   /* Returns the grid point with the given coordinates. */
   const auto gridPoint = [&](const size_t row, const size_t col) {
-    return patchGrid[index(row, col)].xyz();
+    return patchGrid[index(row, col)].position;
   };
 
   enum class RowOffset
@@ -289,9 +289,7 @@ PatchGrid makePatchGrid(const BezierPatch& patch, const size_t subdivisionsPerSu
   auto points = std::vector<PatchGrid::Point>{};
   for (const auto [point, normal] : kdl::views::zip(patchGrid, normals))
   {
-    const auto position = vm::slice<3>(point, 0);
-    const auto uvCoords = vm::slice<2>(point, 3);
-    points.push_back(PatchGrid::Point{position, uvCoords, normal});
+    points.push_back(PatchGrid::Point{point.position, point.uvCoords, normal});
   }
   contract_pre(!points.empty());
 

@@ -35,7 +35,32 @@
 namespace tb::mdl
 {
 
+kdl_reflect_impl(BezierPatch::Point);
 kdl_reflect_impl(BezierPatch);
+
+BezierPatch::Point operator+(const BezierPatch::Point& lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs.position + rhs.position,
+    .uvCoords = lhs.uvCoords + rhs.uvCoords,
+  };
+}
+
+BezierPatch::Point operator-(const BezierPatch::Point& lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs.position - rhs.position,
+    .uvCoords = lhs.uvCoords - rhs.uvCoords,
+  };
+}
+
+BezierPatch::Point operator*(const double lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs * rhs.position,
+    .uvCoords = lhs * rhs.uvCoords,
+  };
+}
 
 namespace
 {
@@ -44,7 +69,8 @@ vm::bbox3d computeBounds(const std::vector<BezierPatch::Point>& points)
 {
   contract_pre(!points.empty());
 
-  return *vm::bbox3d::build(points | std::views::transform(&BezierPatch::Point::xyz));
+  return *vm::bbox3d::build(
+    points | std::views::transform(&BezierPatch::Point::position));
 }
 
 } // namespace
@@ -166,8 +192,7 @@ void BezierPatch::transform(const vm::mat4x4d& transformation)
 {
   for (auto& controlPoint : m_controlPoints)
   {
-    controlPoint =
-      Point{transformation * controlPoint.xyz(), controlPoint[3], controlPoint[4]};
+    controlPoint.position = transformation * controlPoint.position;
   }
 
   using std::swap;
@@ -196,15 +221,14 @@ void BezierPatch::transformControlPoints(
 
   auto matchingControlPoints =
     m_controlPoints | std::views::filter([&](const auto& controlPoint) {
-      return positions.contains(controlPoint.xyz());
+      return positions.contains(controlPoint.position);
     });
 
   if (!std::ranges::empty(matchingControlPoints))
   {
     for (auto& controlPoint : matchingControlPoints)
     {
-      controlPoint =
-        Point{transformation * controlPoint.xyz(), controlPoint[3], controlPoint[4]};
+      controlPoint.position = transformation * controlPoint.position;
     }
 
     m_bounds = computeBounds(m_controlPoints);

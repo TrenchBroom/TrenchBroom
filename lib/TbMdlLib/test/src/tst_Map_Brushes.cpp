@@ -563,7 +563,7 @@ TEST_CASE("Map_Brushes")
         // NOLINTNEXTLINE(misc-const-correctness)
         for (size_t col = 0; col < patch.pointColumnCount(); ++col)
         {
-          patch.controlPoint(row, col)[3] = 0.0;
+          patch.controlPoint(row, col).uvCoords[0] = 0.0;
         }
       }
 

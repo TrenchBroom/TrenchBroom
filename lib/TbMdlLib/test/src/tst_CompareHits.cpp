@@ -118,9 +118,9 @@ TEST_CASE("CompareHitsBySize")
   {
     // clang-format off
     auto patchNode = PatchNode{BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}};
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}};
     // clang-format on
 
     const auto patchHit = makeHit(PatchNode::PatchHitType, 1.0, &patchNode);

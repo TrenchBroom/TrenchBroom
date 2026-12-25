@@ -57,9 +57,9 @@ std::unique_ptr<mdl::PatchNode> createOffsetPatchNode()
 {
   // clang-format off
   return std::make_unique<mdl::PatchNode>(mdl::BezierPatch{3, 3, {
-    {10, 0, 0}, {11, 0, 1}, {12, 0, 0},
-    {10, 1, 1}, {11, 1, 2}, {12, 1, 1},
-    {10, 2, 0}, {11, 2, 1}, {12, 2, 0},
+    {{10, 0, 0}}, {{11, 0, 1}}, {{12, 0, 0}},
+    {{10, 1, 1}}, {{11, 1, 2}}, {{12, 1, 1}},
+    {{10, 2, 0}}, {{11, 2, 1}}, {{12, 2, 0}},
   }, "material"});
   // clang-format on
 }
@@ -239,7 +239,7 @@ TEST_CASE("ControlPointTool")
 
         THEN("The patch reflects the final position")
         {
-          CHECK(patchNode->patch().controlPoint(0, 0).xyz() == finalPosition);
+          CHECK(patchNode->patch().controlPoint(0, 0).position == finalPosition);
         }
 
         AND_WHEN("The move is undone")
@@ -248,7 +248,7 @@ TEST_CASE("ControlPointTool")
 
           THEN("The patch is restored to its original position")
           {
-            CHECK(patchNode->patch().controlPoint(0, 0).xyz() == originalPosition);
+            CHECK(patchNode->patch().controlPoint(0, 0).position == originalPosition);
           }
 
           AND_WHEN("The move is redone")
@@ -257,7 +257,7 @@ TEST_CASE("ControlPointTool")
 
             THEN("The patch reflects the final position and its handle is selected")
             {
-              CHECK(patchNode->patch().controlPoint(0, 0).xyz() == finalPosition);
+              CHECK(patchNode->patch().controlPoint(0, 0).position == finalPosition);
 
               const auto finalHit = mdl::Hit{
                 mdl::ControlPointHandle::HandleHitType,

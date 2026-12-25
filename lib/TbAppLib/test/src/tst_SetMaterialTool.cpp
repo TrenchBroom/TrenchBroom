@@ -83,7 +83,7 @@ std::unique_ptr<mdl::PatchNode> createFlatPatchNode(
     for (const auto x : {-16.0, 0.0, 16.0})
     {
       controlPoints.push_back(
-        {center.x() + x, center.y() + y, center.z(), x / 32.0, y / 32.0});
+        {{center.x() + x, center.y() + y, center.z()}, {x / 32.0, y / 32.0}});
     }
   }
   return std::make_unique<mdl::PatchNode>(
@@ -685,8 +685,7 @@ TEST_CASE("SetMaterialTool")
       for (const auto& point : patchD->patch().controlPoints())
       {
         CAPTURE(point);
-        CHECK(isSameUv(
-          vm::slice<2>(point, 3), vm::vec2d{faceA.face().uvCoords(point.xyz())}));
+        CHECK(isSameUv(point.uvCoords, vm::vec2d{faceA.face().uvCoords(point.position)}));
       }
     }
 

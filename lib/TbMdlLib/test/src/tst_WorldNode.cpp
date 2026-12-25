@@ -60,9 +60,9 @@ TEST_CASE("WorldNode")
 
     // clang-format off
     auto patchNode = PatchNode{BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}};
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}};
     // clang-format on
 
     CHECK(!worldNode.canAddChild(worldNode));
@@ -84,9 +84,9 @@ TEST_CASE("WorldNode")
 
     // clang-format off
     auto patchNode = PatchNode{BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}};
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}};
     // clang-format on
 
     CHECK(!worldNode.canRemoveChild(worldNode));
@@ -112,9 +112,9 @@ TEST_CASE("WorldNode")
       std::make_unique<BrushNode>(
         BrushBuilder{mapFormat, worldBounds}.createCube(64.0, "material") | kdl::value()),
       std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
     constexpr size_t entityNodeIndex = 0;
@@ -270,9 +270,9 @@ TEST_CASE("WorldNode")
 
     // clang-format off
     auto* patchNode = &groupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
     // clang-format on
 
     const auto& nodeTree = worldNode.nodeTree();
@@ -297,9 +297,9 @@ TEST_CASE("WorldNode")
 
     // clang-format off
     const auto patchNode = std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"});
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"});
     // clang-format on
 
     worldNode.disableNodeTreeUpdates();
@@ -324,9 +324,9 @@ TEST_CASE("WorldNode")
 
     // clang-format off
     auto patchNodePtr = std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"});
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"});
     // clang-format on
     auto* patchNode = patchNodePtr.get();
 

@@ -68,9 +68,9 @@ TEST_CASE("convertToString")
 
   // clang-format off
   auto patchNodePtr = std::make_unique<PatchNode>(BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"});
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"});
   auto* patchNode = patchNodePtr.get();
   // clang-format on
 
@@ -108,7 +108,7 @@ TEST_CASE("convertToString")
               m_children: [],
             },
             PatchNode{
-              m_patch: BezierPatch{m_pointRowCount: 3, m_pointColumnCount: 3, m_bounds: { min: (0 0 0), max: (2 2 2) }, m_controlPoints: [0 0 0 0 0, 1 0 1 0 0, 2 0 0 0 0, 0 1 1 0 0, 1 1 2 0 0, 2 1 1 0 0, 0 2 0 0 0, 1 2 1 0 0, 2 2 0 0 0], m_materialName: material},
+              m_patch: BezierPatch{m_pointRowCount: 3, m_pointColumnCount: 3, m_bounds: { min: (0 0 0), max: (2 2 2) }, m_controlPoints: [BezierPatch::Point{position: 0 0 0, uvCoords: 0 0}, BezierPatch::Point{position: 1 0 1, uvCoords: 0 0}, BezierPatch::Point{position: 2 0 0, uvCoords: 0 0}, BezierPatch::Point{position: 0 1 1, uvCoords: 0 0}, BezierPatch::Point{position: 1 1 2, uvCoords: 0 0}, BezierPatch::Point{position: 2 1 1, uvCoords: 0 0}, BezierPatch::Point{position: 0 2 0, uvCoords: 0 0}, BezierPatch::Point{position: 1 2 1, uvCoords: 0 0}, BezierPatch::Point{position: 2 2 0, uvCoords: 0 0}], m_materialName: material},
               m_linkId: patch_link_id,
               m_children: [],
             }

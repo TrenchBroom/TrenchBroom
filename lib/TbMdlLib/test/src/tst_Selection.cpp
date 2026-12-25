@@ -114,9 +114,9 @@ TEST_CASE("Selection")
 
   // clang-format off
   auto* patchNode = &innerGroupNode->addChild(std::make_unique<PatchNode>(BezierPatch{3, 3, {
-    {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-    {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-    {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "material"}));
+    {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+    {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+    {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "material"}));
   // clang-format on
 
   auto brushEntityNodePtr = std::make_unique<EntityNode>(Entity{});

@@ -241,9 +241,9 @@ TEST_CASE("Map_Patches")
 
       // clang-format off
       auto patchNode2Ptr = std::make_unique<PatchNode>(BezierPatch{3, 3, {
-        {10, 0, 0}, {11, 0, 1}, {12, 0, 0},
-        {10, 1, 1}, {11, 1, 2}, {12, 1, 1},
-        {10, 2, 0}, {11, 2, 1}, {12, 2, 0},
+        {{10, 0, 0}}, {{11, 0, 1}}, {{12, 0, 0}},
+        {{10, 1, 1}}, {{11, 1, 2}}, {{12, 1, 1}},
+        {{10, 2, 0}}, {{11, 2, 1}}, {{12, 2, 0}},
       }, "material"});
       auto* patchNode2 = patchNode2Ptr.get();
       // clang-format on
@@ -265,7 +265,7 @@ TEST_CASE("Map_Patches")
 
         THEN("Only the matching patch is updated and its bounds are updated")
         {
-          CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+          CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
           CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
 
           CHECK(patchNode2->patch().controlPoints() == patch2OriginalControlPoints);
@@ -294,8 +294,8 @@ TEST_CASE("Map_Patches")
 
         THEN("Both patches are updated and bounds are updated")
         {
-          CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
-          CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+          CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
+          CHECK(patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
           CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
           CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
         }
@@ -306,8 +306,8 @@ TEST_CASE("Map_Patches")
 
           THEN("Both patches are restored")
           {
-            CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{1, 1, 2});
-            CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{1, 1, 2});
+            CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{1, 1, 2});
+            CHECK(patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{1, 1, 2});
             CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {2, 2, 2}});
             CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {2, 2, 2}});
           }
@@ -318,8 +318,10 @@ TEST_CASE("Map_Patches")
 
             THEN("Both patches are transformed again")
             {
-              CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
-              CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+              CHECK(
+                patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
+              CHECK(
+                patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
               CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
               CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
             }
@@ -486,7 +488,7 @@ TEST_CASE("Map_Patches")
       {
         for (size_t col = 0; col < sourcePatch.pointColumnCount(); ++col)
         {
-          sourcePatch.controlPoint(row, col)[3] = 0.0;
+          sourcePatch.controlPoint(row, col).uvCoords[0] = 0.0;
         }
       }
 

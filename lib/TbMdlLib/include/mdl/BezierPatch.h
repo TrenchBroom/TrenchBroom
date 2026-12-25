@@ -43,7 +43,17 @@ namespace mdl
 class BezierPatch
 {
 public:
-  using Point = vm::vec<double, 5>;
+  struct Point
+  {
+    vm::vec3d position;
+    vm::vec2d uvCoords = vm::vec2d{0, 0};
+
+    friend Point operator+(const Point& lhs, const Point& rhs);
+    friend Point operator-(const Point& lhs, const Point& rhs);
+    friend Point operator*(double lhs, const Point& rhs);
+
+    kdl_reflect_decl(Point, position, uvCoords);
+  };
 
 private:
   size_t m_pointRowCount;

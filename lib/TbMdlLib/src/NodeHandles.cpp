@@ -268,7 +268,7 @@ std::vector<ControlPointHandle> ControlPointHandle::getHandles(const Node& node)
     [&](const PatchNode& patchNode) {
       for (const auto& controlPoint : patchNode.patch().controlPoints())
       {
-        result.emplace_back(controlPoint.xyz());
+        result.emplace_back(controlPoint.position);
       }
     }));
 
