@@ -32,9 +32,11 @@
 #include "mdl/Hit.h"
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/GestureTracker.h"
@@ -47,6 +49,8 @@
 #include "ui/UvViewHelper.h"
 
 #include "kd/result.h"
+
+#include "vm/approx.h"
 
 #include <memory>
 
@@ -204,7 +208,10 @@ TEST_CASE("UvScaleTool")
 
       const auto draggedScale = faceHandle.face().uvAttributes().scale;
       const auto draggedOffset = faceHandle.face().uvAttributes().offset;
-      CHECK((draggedScale != vm::vec2f{1, 1} || draggedOffset != vm::vec2f{0, 0}));
+      // the handle was 16 units from the origin at the face's corner and is now 48 units
+      // away; the offset keeps the origin in place
+      CHECK(draggedScale == vm::approx{vm::vec2f{3, 1}});
+      CHECK(draggedOffset == vm::approx{vm::vec2f{-32.0f / 3.0f, 0}});
 
       SECTION("ending the drag keeps the change")
       {
@@ -219,6 +226,55 @@ TEST_CASE("UvScaleTool")
         CHECK(faceHandle.face().uvAttributes().scale == vm::vec2f{1, 1});
         CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{0, 0});
       }
+    }
+
+    SECTION("dragging a handle close to a face vertex")
+    {
+      auto inputState = inputStateFor(vm::ray3d{{0, 0, 100}, {0, 0, -1}});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      auto dragInputState = inputStateFor(vm::ray3d{{15, 0, 100}, {0, 0, -1}});
+
+      SECTION("snaps the handle to the vertex")
+      {
+        // the vertex at x = 16 is 32 units from the origin
+        CHECK(tracker->update(dragInputState));
+        CHECK(faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{2, 1}});
+      }
+
+      SECTION("does not snap with CtrlCmd")
+      {
+        dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
+        CHECK(tracker->update(dragInputState));
+        CHECK(
+          faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{1.9375f, 1}});
+      }
+    }
+
+    SECTION("update fails when the pick ray does not hit the face's plane")
+    {
+      auto inputState = inputStateFor(vm::ray3d{{0, 0, 100}, {0, 0, -1}});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto dragInputState = inputStateFor(vm::ray3d{{0, 0, 100}, {1, 0, 0}});
+      CHECK(!tracker->update(dragInputState));
+      CHECK(faceHandle.face().uvAttributes().scale == vm::vec2f{1, 1});
+    }
+
+    SECTION("returns nullptr when the face's UV scale is zero")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(map, {.xScale = mdl::SetValue{0.0f}}));
+
+      auto inputState = inputStateFor(vm::ray3d{{0, 0, 100}, {0, 0, -1}});
+      inputState.mouseDown(MouseButtons::Left);
+
+      CHECK(controller.acceptMouseDrag(inputState) == nullptr);
     }
   }
 }

@@ -32,9 +32,11 @@
 #include "mdl/HitFilter.h"
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/GestureTracker.h"
@@ -48,6 +50,10 @@
 
 #include "kd/result.h"
 
+#include "vm/approx.h"
+#include "vm/scalar.h"
+
+#include <cmath>
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
@@ -240,7 +246,9 @@ TEST_CASE("UvRotateTool")
       dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
 
       CHECK(tracker->update(dragInputState));
-      CHECK(faceHandle.face().uvAttributes().rotation != 0.0f);
+      CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{90.0f});
+      // the offset keeps the origin, a corner of the face, in place
+      CHECK(faceHandle.face().uvAttributes().offset == vm::approx{vm::vec2f{0, 32}});
 
       SECTION("ending the drag keeps the change")
       {
@@ -254,6 +262,45 @@ TEST_CASE("UvRotateTool")
         tracker->cancel();
         CHECK(faceHandle.face().uvAttributes().rotation == 0.0f);
       }
+    }
+
+    SECTION("dragging the ring without CtrlCmd snaps the rotation to the face's edges")
+    {
+      auto inputState = inputStateFor(rayAt(pointOnRing()));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto pointOnRingAt = [&](const double degrees) {
+        const auto zoom = double(helper.camera().zoom());
+        const auto radians = vm::to_radians(degrees);
+        return helper.origin()
+               + RotateHandleRadius / zoom
+                   * vm::vec3d{std::cos(radians), std::sin(radians), 0};
+      };
+
+      SECTION("close to an edge, the rotation snaps")
+      {
+        CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(85)))));
+        CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{90.0f});
+      }
+
+      SECTION("far from an edge, the rotation does not snap")
+      {
+        CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(70)))));
+        CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{70.0f});
+      }
+    }
+
+    SECTION("returns nullptr when the face's UV scale is zero")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(map, {.xScale = mdl::SetValue{0.0f}}));
+
+      auto inputState = inputStateFor(rayAt(pointOnRing()));
+      inputState.mouseDown(MouseButtons::Left);
+
+      CHECK(controller.acceptMouseDrag(inputState) == nullptr);
     }
   }
 }

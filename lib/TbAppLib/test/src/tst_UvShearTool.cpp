@@ -32,9 +32,11 @@
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
@@ -46,6 +48,8 @@
 #include "ui/UvViewHelper.h"
 
 #include "kd/result.h"
+
+#include "vm/approx.h"
 
 #include <memory>
 
@@ -218,7 +222,13 @@ TEST_CASE("UvShearTool")
 
       const auto uAxisAfterDrag = faceHandle.face().uAxis();
       const auto vAxisAfterDrag = faceHandle.face().vAxis();
-      CHECK((uAxisAfterDrag != uAxisBefore || vAxisAfterDrag != vAxisBefore));
+      // dragging 10 units at 16 units from the origin shears by a factor of 10 / 16, and
+      // the offset keeps the origin in place
+      CHECK(uAxisBefore == vm::approx{vm::vec3d{1, 0, 0}});
+      CHECK(vAxisBefore == vm::approx{vm::vec3d{0, -1, 0}});
+      CHECK(uAxisAfterDrag == vm::approx{vm::vec3d{1, 0, 0}});
+      CHECK(vAxisAfterDrag == vm::approx{vm::vec3d{0.625, -1, 0}});
+      CHECK(faceHandle.face().uvAttributes().offset == vm::approx{vm::vec2f{0, 10}});
 
       SECTION("ending the drag keeps the change")
       {
@@ -233,6 +243,80 @@ TEST_CASE("UvShearTool")
         CHECK(faceHandle.face().uAxis() == uAxisBefore);
         CHECK(faceHandle.face().vAxis() == vAxisBefore);
       }
+    }
+
+    SECTION("shearing without CtrlCmd snaps to the face's edges")
+    {
+      auto inputState = inputStateFor(gridOriginRay);
+      inputState.setModifierKeys(ModifierKeys::Alt);
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto uAxisBefore = faceHandle.face().uAxis();
+      const auto vAxisBefore = faceHandle.face().vAxis();
+
+      SECTION("a small shear snaps back to the face's axis-aligned edges")
+      {
+        auto dragInputState = inputStateFor(vm::ray3d{{0, 2, 100}, {0, 0, -1}});
+        dragInputState.setModifierKeys(ModifierKeys::Alt);
+        CHECK(tracker->update(dragInputState));
+
+        CHECK(faceHandle.face().uAxis() == uAxisBefore);
+        CHECK(faceHandle.face().vAxis() == vAxisBefore);
+      }
+
+      SECTION("a larger shear is not snapped")
+      {
+        auto dragInputState = inputStateFor(vm::ray3d{{0, 10, 100}, {0, 0, -1}});
+        dragInputState.setModifierKeys(ModifierKeys::Alt);
+        CHECK(tracker->update(dragInputState));
+
+        CHECK(faceHandle.face().uAxis() == vm::approx{vm::vec3d{1, 0, 0}});
+        CHECK(faceHandle.face().vAxis() == vm::approx{vm::vec3d{0.625, -1, 0}});
+      }
+    }
+
+    SECTION("update fails when the pick ray does not hit the face's plane")
+    {
+      auto inputState = inputStateFor(gridOriginRay);
+      inputState.setModifierKeys(ModifierKeys::Alt);
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto uAxisBefore = faceHandle.face().uAxis();
+
+      auto dragInputState = inputStateFor(vm::ray3d{{0, 0, 100}, {1, 0, 0}});
+      dragInputState.setModifierKeys(ModifierKeys::Alt);
+      CHECK(!tracker->update(dragInputState));
+      CHECK(faceHandle.face().uAxis() == uAxisBefore);
+    }
+
+    SECTION("returns nullptr when the face's UV scale is zero")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(map, {.xScale = mdl::SetValue{0.0f}}));
+
+      auto inputState = inputStateFor(gridOriginRay);
+      inputState.setModifierKeys(ModifierKeys::Alt);
+      inputState.mouseDown(MouseButtons::Left);
+
+      CHECK(controller.acceptMouseDrag(inputState) == nullptr);
+    }
+
+    SECTION("returns nullptr when the handle is close to a UV axis through the origin")
+    {
+      // #1350: shearing there would result in very large changes
+      helper.setOriginInFaceCoords(vm::vec2f{2, 20});
+
+      auto inputState = inputStateFor(gridOriginRay);
+      inputState.setModifierKeys(ModifierKeys::Alt);
+      inputState.mouseDown(MouseButtons::Left);
+
+      REQUIRE(inputState.pickResult().all().size() == 2u);
+      CHECK(controller.acceptMouseDrag(inputState) == nullptr);
     }
   }
 }

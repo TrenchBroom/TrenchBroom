@@ -38,6 +38,7 @@
 #include "vm/approx.h"
 
 #include <memory>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -56,8 +57,15 @@ TEST_CASE("UvViewHelper")
   const auto topFaceIndex = *brush.findFace(vm::vec3d{0, 0, 1});
   brush.face(topFaceIndex).setMaterial(&material);
 
+  auto untexturedBrush = brush;
+  untexturedBrush.face(topFaceIndex).setMaterial(nullptr);
+
   auto brushNode = std::make_unique<mdl::BrushNode>(std::move(brush));
   const auto faceHandle = mdl::BrushFaceHandle{*brushNode, topFaceIndex};
+
+  auto untexturedBrushNode = std::make_unique<mdl::BrushNode>(std::move(untexturedBrush));
+  const auto untexturedFaceHandle =
+    mdl::BrushFaceHandle{*untexturedBrushNode, topFaceIndex};
 
   auto camera = gl::OrthographicCamera{
     1.0f,
@@ -111,6 +119,15 @@ TEST_CASE("UvViewHelper")
       CHECK(camera.position() == vm::vec3f{0, 0, 200});
       CHECK(helper.origin() == originBefore);
     }
+
+    SECTION("clearing the face handle makes the helper invalid")
+    {
+      helper.setFaceHandle(std::nullopt);
+
+      CHECK(!helper.valid());
+      CHECK(helper.face() == nullptr);
+      CHECK(helper.material() == nullptr);
+    }
   }
 
   SECTION("subDivisions")
@@ -129,6 +146,13 @@ TEST_CASE("UvViewHelper")
 
     helper.setSubDivisions(vm::vec2i{2, 4});
     CHECK(helper.stripeSize() == vm::vec2d{32, 16});
+  }
+
+  SECTION("stripeSize is zero without a texture")
+  {
+    helper.setFaceHandle(untexturedFaceHandle);
+
+    CHECK(helper.stripeSize() == vm::vec2d{0, 0});
   }
 
   SECTION("originInFaceCoords round-trips through setOriginInFaceCoords")
@@ -198,33 +222,54 @@ TEST_CASE("UvViewHelper")
 
       CHECK(pickResult.all().size() == 2u);
     }
+
+    SECTION("no hit without a texture")
+    {
+      helper.setFaceHandle(untexturedFaceHandle);
+
+      const auto ray = vm::ray3d{{0, 0, 100}, {0, 0, -1}};
+      auto pickResult = mdl::PickResult{};
+      helper.pickUvGrid(ray, hitTypes, pickResult);
+
+      CHECK(pickResult.empty());
+    }
   }
 
   SECTION("originInUvCoords")
   {
+    auto updatedBrush = brushNode->brush();
+    REQUIRE(updatedBrush.face(topFaceIndex)
+              .setUvAttributes({.offset = {8, 4}, .scale = {2, 4}})
+              .is_success());
+    brushNode->setBrush(std::move(updatedBrush));
+
     helper.setFaceHandle(faceHandle);
-    CHECK(!vm::is_nan(vm::vec2d{helper.originInUvCoords()}));
+    helper.setOriginInFaceCoords(vm::vec2f{10, 20});
+
+    // (10, 20) / (2, 4) + (8, 4)
+    CHECK(helper.originInUvCoords() == vm::approx{vm::vec2f{13, 9}});
   }
 
   SECTION("computeOriginHandleVertices and computeScaleHandleVertices")
   {
     helper.setFaceHandle(faceHandle);
+    helper.setOriginInFaceCoords(vm::vec2f{10, 20});
 
     auto x1 = vm::vec3d{}, x2 = vm::vec3d{}, y1 = vm::vec3d{}, y2 = vm::vec3d{};
 
+    // the handles are lines through the origin at world (10, -20, 16) that span the view
     helper.computeOriginHandleVertices(x1, x2, y1, y2);
-    CHECK(!vm::is_nan(x1));
-    CHECK(!vm::is_nan(x2));
-    CHECK(!vm::is_nan(y1));
-    CHECK(!vm::is_nan(y2));
-    CHECK(x1 != x2);
-    CHECK(y1 != y2);
+    CHECK(x1 == vm::approx{vm::vec3d{10, 128, 16}});
+    CHECK(x2 == vm::approx{vm::vec3d{10, -128, 16}});
+    CHECK(y1 == vm::approx{vm::vec3d{-170.5, -20, 16}});
+    CHECK(y2 == vm::approx{vm::vec3d{170.5, -20, 16}});
 
-    helper.computeScaleHandleVertices(vm::vec2d{10, 20}, x1, x2, y1, y2);
-    CHECK(!vm::is_nan(x1));
-    CHECK(!vm::is_nan(x2));
-    CHECK(!vm::is_nan(y1));
-    CHECK(!vm::is_nan(y2));
+    // with offset 0 and scale 1, UV coordinates (30, 40) are at world (30, -40, 16)
+    helper.computeScaleHandleVertices(vm::vec2d{30, 40}, x1, x2, y1, y2);
+    CHECK(x1 == vm::approx{vm::vec3d{30, 128, 16}});
+    CHECK(x2 == vm::approx{vm::vec3d{30, -128, 16}});
+    CHECK(y1 == vm::approx{vm::vec3d{-170.5, -40, 16}});
+    CHECK(y2 == vm::approx{vm::vec3d{170.5, -40, 16}});
   }
 
   SECTION("cameraViewportChanged resets the zoom once the viewport becomes valid")
@@ -234,12 +279,21 @@ TEST_CASE("UvViewHelper")
     helper.setFaceHandle(faceHandle);
 
     helper.cameraViewportChanged();
+    CHECK(camera.zoom() == 1.0f);
+
     camera.setViewport(gl::Camera::Viewport{0, 0, 1024, 768});
     helper.cameraViewportChanged();
 
-    // no direct way to observe m_zoomValid, but this should at least not crash and
-    // should have exercised the resetZoom() call inside cameraViewportChanged()
-    CHECK(camera.zoom() > 0.0f);
+    // the 32x32 face fits into the viewport minus its margins at the maximum zoom of 3
+    CHECK(camera.zoom() == 3.0f);
+
+    SECTION("does not reset the zoom once it is valid")
+    {
+      camera.setZoom(5.0f);
+      helper.cameraViewportChanged();
+
+      CHECK(camera.zoom() == 5.0f);
+    }
   }
 }
 

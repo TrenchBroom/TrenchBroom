@@ -40,6 +40,8 @@
 
 #include "kd/result.h"
 
+#include "vm/approx.h"
+
 #include <memory>
 #include <utility>
 
@@ -212,7 +214,8 @@ TEST_CASE("UvOriginTool")
       dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
       CHECK(tracker->update(dragInputState));
 
-      CHECK(helper.originInFaceCoords() != originBefore);
+      CHECK(originBefore == vm::vec2f{-16, 16});
+      CHECK(helper.originInFaceCoords() == vm::approx{vm::vec2f{170.5f, 16}});
 
       // the no-op overrides should not crash
       tracker->end(dragInputState);
@@ -236,7 +239,54 @@ TEST_CASE("UvOriginTool")
       const auto dragInputState = inputStateFor(rayAt(y2));
       CHECK(tracker->update(dragInputState));
 
-      CHECK(helper.originInFaceCoords() != originBefore);
+      // nothing to snap to nearby, so the delta is rounded
+      CHECK(originBefore == vm::vec2f{-16, 16});
+      CHECK(helper.originInFaceCoords() == vm::approx{vm::vec2f{171, 16}});
+    }
+
+    SECTION("dragging close to the face center snaps the origin to it")
+    {
+      auto inputState = inputStateFor(rayAt(helper.origin()));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto dragInputState = inputStateFor(rayAt(vm::vec3d{1.5, -1, 16}));
+      CHECK(tracker->update(dragInputState));
+
+      CHECK(helper.originInFaceCoords() == vm::approx{vm::vec2f{0, 0}});
+    }
+
+    SECTION("dragging only the X handle")
+    {
+      const auto originBefore = helper.originInFaceCoords();
+
+      // on the X handle, but too far from the origin to hit the Y handle
+      auto inputState = inputStateFor(rayAt(helper.origin() + vm::vec3d{0, -50, 0}));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      SECTION("along the handle does not move the origin")
+      {
+        const auto dragInputState =
+          inputStateFor(rayAt(helper.origin() + vm::vec3d{0, -80, 0}));
+        CHECK(tracker->update(dragInputState));
+
+        CHECK(helper.originInFaceCoords() == originBefore);
+      }
+
+      SECTION("across the handle only moves the origin along the X axis")
+      {
+        auto dragInputState =
+          inputStateFor(rayAt(helper.origin() + vm::vec3d{20, -80, 0}));
+        dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
+        CHECK(tracker->update(dragInputState));
+
+        CHECK(helper.originInFaceCoords() == vm::approx{originBefore + vm::vec2f{20, 0}});
+      }
     }
   }
 }

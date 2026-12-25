@@ -154,12 +154,12 @@ TEST_CASE("UvOffsetTool")
       REQUIRE(tracker != nullptr);
       REQUIRE(faceHandle.face().uvAttributes().offset == vm::vec2f{0, 0});
 
-      auto dragInputState = inputStateFor(rayAt(helper.origin() + vm::vec3d{20, 0, 0}));
+      auto dragInputState = inputStateFor(rayAt(helper.origin() + vm::vec3d{17, 0, 0}));
       dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
       CHECK(tracker->update(dragInputState));
 
       const auto offsetAfterDrag = faceHandle.face().uvAttributes().offset;
-      CHECK(offsetAfterDrag != vm::vec2f{0, 0});
+      CHECK(offsetAfterDrag == vm::vec2f{-17, 0});
 
       SECTION("ending the drag keeps the change")
       {
@@ -182,12 +182,33 @@ TEST_CASE("UvOffsetTool")
       auto tracker = controller.acceptMouseDrag(inputState);
       REQUIRE(tracker != nullptr);
 
-      // no CtrlCmd held, so this exercises the snapDelta() codepath
+      // no CtrlCmd held, so this exercises the snapDelta() codepath: the face's vertices
+      // at x = -16 and x = 16 end up at u = -33 and u = -1, and the latter is close
+      // enough to the grid line at u = 0 to snap the offset by another texel
       const auto dragInputState =
-        inputStateFor(rayAt(helper.origin() + vm::vec3d{20, 0, 0}));
+        inputStateFor(rayAt(helper.origin() + vm::vec3d{17, 0, 0}));
       CHECK(tracker->update(dragInputState));
 
-      CHECK(faceHandle.face().uvAttributes().offset != vm::vec2f{0, 0});
+      CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-16, 0});
+    }
+
+    SECTION("dragging without a texture rounds the offset delta")
+    {
+      auto untexturedBrush = brushNode->brush();
+      untexturedBrush.face(topFaceIndex).setMaterial(nullptr);
+      brushNode->setBrush(std::move(untexturedBrush));
+
+      auto inputState = inputStateFor(rayAt(helper.origin()));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      const auto dragInputState =
+        inputStateFor(rayAt(helper.origin() + vm::vec3d{20.4, 0, 0}));
+      CHECK(tracker->update(dragInputState));
+
+      CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-20, 0});
     }
   }
 }
