@@ -197,7 +197,7 @@ TEST_CASE("Map_Patches")
     }
   }
 
-  SECTION("transformControlPoints")
+  SECTION("transformControlPointPositions")
   {
     auto& map = fixture.create();
 
@@ -221,7 +221,7 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{100, 100, 100}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Neither patch changes and bounds stay the same")
@@ -260,7 +260,7 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{1, 1, 2}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Only the matching patch is updated and its bounds are updated")
@@ -289,7 +289,7 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{1, 1, 2}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Both patches are updated and bounds are updated")

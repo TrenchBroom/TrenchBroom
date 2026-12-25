@@ -154,7 +154,7 @@ bool resamplePatches(Map& map, const size_t pointRowCount, const size_t pointCol
   return transaction.commit();
 }
 
-bool transformControlPoints(
+bool transformControlPointPositions(
   Map& map,
   const std::vector<vm::vec3d>& controlPointPositions,
   const vm::mat4x4d& transform)
