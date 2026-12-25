@@ -20,22 +20,22 @@
 
 #pragma once
 
-#include "vm/vec.h"
-
 #include <array>
 
 namespace vm
 {
-template <typename T, size_t C>
-vec<T, C> evaluate_quadratic_bezier_surface(
-  const std::array<std::array<vec<T, C>, 3>, 3>& controlPoints, const T u, const T v)
+// P can be any type that supports P + P and T * P, and whose value initialization P{}
+// yields zero.
+template <typename P, typename T>
+P evaluate_quadratic_bezier_surface(
+  const std::array<std::array<P, 3>, 3>& controlPoints, const T u, const T v)
 {
   const auto bernstein_0 = [](const auto x) { return T(1) - T(2) * x + (x * x); };
   const auto bernstein_1 = [](const auto x) { return T(2) * (x - (x * x)); };
   const auto bernstein_2 = [](const auto x) { return x * x; };
 
-  const auto interpolate = [&](const auto x, const std::array<vec<T, C>, 3>& p) {
-    auto result = vec<T, C>{};
+  const auto interpolate = [&](const auto x, const std::array<P, 3>& p) {
+    auto result = P{};
     result = result + bernstein_0(x) * p[0];
     result = result + bernstein_1(x) * p[1];
     result = result + bernstein_2(x) * p[2];
