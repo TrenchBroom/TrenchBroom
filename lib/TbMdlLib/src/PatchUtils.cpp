@@ -23,6 +23,7 @@
 #include "mdl/BrushFace.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/to.h"
 
 #include "vm/scalar.h"
 #include "vm/vec.h"
@@ -366,7 +367,8 @@ std::vector<BezierPatch> createPatch(
   const auto n = face.vertexCount();
   contract_assert(n >= 3);
 
-  const auto vertices = selectStartVertex(face.vertexPositions(), face.normal());
+  const auto vertices =
+    selectStartVertex(face.vertices() | kdl::ranges::to<std::vector>(), face.normal());
 
   // Clip the polygon into quads by starting with (V[0],V[1],V[2],V[3]) and then
   // repeatedly extending outward by one vertex on each side of the current quad's

@@ -81,10 +81,10 @@ float snapAngle(const UvViewHelper& helper, const float angle, const float distT
 
   const auto toFace =
     helper.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  for (const auto* edge : helper.face()->edges())
+  for (const auto& edge : helper.face()->edges())
   {
-    const auto startInFaceCoords = vm::vec2f{toFace * edge->firstVertex()->position()};
-    const auto endInFaceCoords = vm::vec2f{toFace * edge->secondVertex()->position()};
+    const auto startInFaceCoords = vm::vec2f{toFace * edge.start()};
+    const auto endInFaceCoords = vm::vec2f{toFace * edge.end()};
     const auto edgeAngle =
       vm::mod(helper.face()->measureUvAngle(startInFaceCoords, endInFaceCoords), 360.0f);
 

@@ -129,11 +129,10 @@ vm::vec2f snapDelta(const UvViewHelper& helper, const vm::vec2f& delta)
   // TODO: this actually doesn't work because we're snapping to the X or Y coordinate of
   // the vertices instead, we must snap to the edges!
   auto distanceInUvCoords = vm::vec2f::max();
-  for (const auto* vertex : helper.face()->vertices())
+  for (const auto& vertex : helper.face()->vertices())
   {
     distanceInUvCoords = vm::abs_min(
-      distanceInUvCoords,
-      vm::vec2f{w2tTransform * vertex->position()} - newOriginInUvCoords);
+      distanceInUvCoords, vm::vec2f{w2tTransform * vertex} - newOriginInUvCoords);
   }
 
   // and to the UV grid

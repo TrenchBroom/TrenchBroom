@@ -829,7 +829,7 @@ Result<std::vector<Brush>> BrushBuilder::createArch(
                         const auto& i0 = innerBoundary[j];
                         const auto& i1 = innerBoundary[j + 1];
 
-                        return Polyhedron3{
+                        return Polyhedron{
                           archPoint(axes, o0, wMin),
                           archPoint(axes, o0, wMax),
                           archPoint(axes, o1, wMin),
@@ -882,7 +882,7 @@ Result<std::vector<Brush>> BrushBuilder::createSpandrelForArch(
              const auto corner =
                vm::vec2d{outwardNormal(o0, o1, center).x() < 0.0 ? sMin : sMax, vMax};
 
-             return Polyhedron3{
+             return Polyhedron{
                archPoint(axes, o0, wMin),
                archPoint(axes, o0, wMax),
                archPoint(axes, o1, wMin),
@@ -977,7 +977,7 @@ Result<std::vector<Brush>> BrushBuilder::createRockFormation(
 {
   const auto formation = makeRockFormation(bounds, type, detail, seed);
   return formation
-         | std::views::transform([](const auto& points) { return Polyhedron3{points}; })
+         | std::views::transform([](const auto& points) { return Polyhedron{points}; })
          | std::views::filter([](const auto& p) { return p.polyhedron(); })
          | std::views::transform(
            [&](const auto& polyhedron) { return createBrush(polyhedron, textureName); })
@@ -987,11 +987,11 @@ Result<std::vector<Brush>> BrushBuilder::createRockFormation(
 Result<Brush> BrushBuilder::createBrush(
   const std::vector<vm::vec3d>& points, const std::string& materialName) const
 {
-  return createBrush(Polyhedron3{points}, materialName);
+  return createBrush(Polyhedron{points}, materialName);
 }
 
 Result<Brush> BrushBuilder::createBrush(
-  const Polyhedron3& polyhedron,
+  const Polyhedron& polyhedron,
   const std::string& materialName,
   const std::vector<const Brush*>& sourceBrushes) const
 {
@@ -1000,24 +1000,20 @@ Result<Brush> BrushBuilder::createBrush(
     return Error{"Cannot create brush from empty polyhedron"};
   }
 
-  const auto planePoints = [&](const auto* face) {
-    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+  const auto planePoints = [&](const auto& face) {
+    if (const auto points = findPointsOnPlane(face.plane, sourceBrushes))
     {
       return *points;
     }
 
-    const auto* h1 = face->boundary().front();
-    const auto* h2 = h1->next();
-    const auto* h3 = h2->next();
-
     return BrushFace::Points{
-      h1->origin()->position(),
-      h3->origin()->position(),
-      h2->origin()->position(),
+      polyhedron.vertex(face.vertices[0]),
+      polyhedron.vertex(face.vertices[2]),
+      polyhedron.vertex(face.vertices[1]),
     };
   };
 
-  return polyhedron.faces() | std::views::transform([&](const auto* face) {
+  return polyhedron.faces() | std::views::transform([&](const auto& face) {
            const auto points = planePoints(face);
 
            return BrushFace::create(

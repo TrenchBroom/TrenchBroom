@@ -26,7 +26,7 @@
 #include "mdl/GameInfo.h"   // IWYU pragma: keep
 #include "mdl/Map_Nodes.h"  // IWYU pragma: keep
 #include "mdl/NodeHandleCommand.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "mdl/Transaction.h"
 #include "mdl/WorldNode.h" // IWYU pragma: keep
 #include "ui/NodeHandleToolBase.h"
@@ -60,7 +60,7 @@ public:
     auto handles = this->handleManager().template selectedHandles<HandleType>();
     const auto vertices = HandleType::getVertices(handles);
 
-    const auto polyhedron = mdl::Polyhedron3{vertices};
+    const auto polyhedron = mdl::Polyhedron{vertices};
     if (!polyhedron.polyhedron() || !polyhedron.closed())
     {
       return;

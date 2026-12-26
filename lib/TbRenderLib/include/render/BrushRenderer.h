@@ -121,14 +121,15 @@ public:
 
     bool visible(const mdl::BrushNode& brush) const;
     bool visible(const mdl::BrushNode& brush, const mdl::BrushFace& face) const;
-    bool visible(const mdl::BrushNode& brush, const mdl::BrushEdge& edge) const;
+    bool visible(const mdl::BrushNode& brush, const mdl::BrushGeometry::Edge& edge) const;
 
     bool editable(const mdl::BrushNode& brush) const;
     bool editable(const mdl::BrushNode& brush, const mdl::BrushFace& face) const;
 
     bool selected(const mdl::BrushNode& brush) const;
     bool selected(const mdl::BrushNode& brush, const mdl::BrushFace& face) const;
-    bool selected(const mdl::BrushNode& brush, const mdl::BrushEdge& edge) const;
+    bool selected(
+      const mdl::BrushNode& brush, const mdl::BrushGeometry::Edge& edge) const;
     bool hasSelectedFaces(const mdl::BrushNode& brush) const;
   };
 

@@ -427,11 +427,10 @@ public:
     {
       auto renderService = render::RenderService{renderContext, renderBatch};
 
-      const auto positions = m_faceHandle->face().vertices()
-                             | std::views::transform([](const auto& vertex) {
-                                 return vm::vec3f{vertex->position()};
-                               })
-                             | kdl::ranges::to<std::vector>();
+      const auto positions =
+        m_faceHandle->face().vertices()
+        | std::views::transform([](const auto& position) { return vm::vec3f{position}; })
+        | kdl::ranges::to<std::vector>();
 
       renderService.setForegroundColor(pref(Preferences::ClipHandleColor));
       renderService.renderPolygonOutline(positions);

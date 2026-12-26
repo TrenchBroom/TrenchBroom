@@ -80,8 +80,7 @@ void assertCanMoveVertices(
 
   REQUIRE(brush.transformVertices(worldBounds, vertexPositions, transform));
 
-  auto movedVertexPositions =
-    brush.findClosestVertexPositions(transform * vertexPositions);
+  auto movedVertexPositions = brush.findClosestVertices(transform * vertexPositions);
   movedVertexPositions =
     kdl::vec_sort_and_remove_duplicates(std::move(movedVertexPositions));
 
@@ -104,7 +103,7 @@ void assertMovingVerticesDeletes(
 
   REQUIRE(brush.transformVertices(worldBounds, vertexPositions, transform));
   const auto movedVertexPositions =
-    brush.findClosestVertexPositions(transform * vertexPositions);
+    brush.findClosestVertices(transform * vertexPositions);
   CHECK(movedVertexPositions.empty());
 }
 
@@ -266,9 +265,8 @@ void assertSnapTo(
 
   // Ensure they were actually snapped
   {
-    for (const auto* vertex : brush.vertices())
+    for (const auto& pos : brush.vertices())
     {
-      const vm::vec3d& pos = vertex->position();
       CHECK(vm::is_integral(pos, 0.001));
     }
   }
@@ -529,7 +527,7 @@ TEST_CASE("Brush")
         expectedVerticesArray.begin(), expectedVerticesArray.end()};
 
       CHECK(brush1.bounds() == expandedBBox);
-      CHECK_THAT(brush1.vertexPositions(), UnorderedEquals(expectedVertices));
+      CHECK_THAT(brush1.vertices(), UnorderedEquals(expectedVertices));
     }
 
     SECTION("Expand inwards")
@@ -548,7 +546,7 @@ TEST_CASE("Brush")
         expectedVerticesArray.begin(), expectedVerticesArray.end()};
 
       CHECK(brush1.bounds() == expandedBBox);
-      CHECK_THAT(brush1.vertexPositions(), UnorderedEquals(expectedVertices));
+      CHECK_THAT(brush1.vertices(), UnorderedEquals(expectedVertices));
     }
 
     SECTION("Can't make invalid brush by expanding")
@@ -583,8 +581,7 @@ TEST_CASE("Brush")
       auto builder = BrushBuilder{MapFormat::Standard, worldBounds};
       auto brush = builder.createCube(64.0, "material") | kdl::value();
 
-      const auto vertexPositions =
-        std::vector<vm::vec3d>{brush.vertexPositions().front()};
+      const auto vertexPositions = std::vector<vm::vec3d>{brush.vertices().front()};
       CHECK(!brush.canTransformVertices(
         worldBounds, vertexPositions, vm::mat4x4d::identity()));
     }
@@ -613,8 +610,7 @@ TEST_CASE("Brush")
       const auto inverse = vm::translation_matrix(p8 - p9);
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
-      auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+      auto newVertexPositions = brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx{p9});
@@ -630,7 +626,7 @@ TEST_CASE("Brush")
 
       oldVertexPositions = std::move(newVertexPositions);
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, inverse));
-      newVertexPositions = brush.findClosestVertexPositions(inverse * oldVertexPositions);
+      newVertexPositions = brush.findClosestVertices(inverse * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx{p8});
@@ -663,8 +659,7 @@ TEST_CASE("Brush")
       const auto transform = vm::translation_matrix(vm::vec3d{0, 0, -32});
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
-      auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+      auto newVertexPositions = brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx{vm::vec3d{0, 0, -16}});
@@ -695,7 +690,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -765,7 +760,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -835,7 +830,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -903,7 +898,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx{p9});
@@ -969,7 +964,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx{p9});
@@ -1033,7 +1028,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 0u);
 
@@ -1096,7 +1091,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -1162,7 +1157,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 0u);
 
@@ -1224,7 +1219,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p7));
@@ -1287,7 +1282,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p8));
@@ -1351,7 +1346,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -1415,7 +1410,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions[0] == vm::approx(p9));
@@ -1480,7 +1475,7 @@ TEST_CASE("Brush")
 
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 0u);
 
@@ -1525,10 +1520,7 @@ TEST_CASE("Brush")
 
       auto brush = builder.createCube(128.0, "material") | kdl::value();
 
-      const auto allVertexPositions =
-        brush.vertices()
-        | std::views::transform([](const auto* vertex) { return vertex->position(); })
-        | kdl::ranges::to<std::vector>();
+      const auto allVertexPositions = brush.vertices();
 
       CHECK(brush.canTransformVertices(
         worldBounds, allVertexPositions, vm::translation_matrix(vm::vec3d{16, 0, 0})));
@@ -1614,7 +1606,7 @@ TEST_CASE("Brush")
         CHECK(brushCopy.canTransformVertices(worldBounds, oldVertexPositions, transform));
         REQUIRE(brushCopy.transformVertices(worldBounds, oldVertexPositions, transform));
         const auto newVertexPositions =
-          brushCopy.findClosestVertexPositions(transform * oldVertexPositions);
+          brushCopy.findClosestVertices(transform * oldVertexPositions);
         CHECK(newVertexPositions == transform * oldVertexPositions);
 
         CHECK(brushCopy.faceCount() == 5u);
@@ -1663,7 +1655,7 @@ TEST_CASE("Brush")
       REQUIRE(oldFaceIndex);
 
       const auto& oldFace = brush.face(*oldFaceIndex);
-      const auto vertexPositions = oldFace.vertexPositions();
+      const auto vertexPositions = oldFace.vertices() | kdl::ranges::to<std::vector>();
       const auto oldUvAttributes = oldFace.uvAttributes();
       const auto oldUvCoords =
         vertexPositions
@@ -1715,7 +1707,7 @@ TEST_CASE("Brush")
       REQUIRE(brush.canTransformVertices(worldBounds, oldVertexPositions, transform));
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
       const auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+        brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(
         newVertexPositions
@@ -1774,7 +1766,7 @@ TEST_CASE("Brush")
       const auto newFaceIndex = brush.findFace(normal);
       REQUIRE(newFaceIndex);
       REQUIRE(kdl::ranges::contains(
-        brush.faces()[*newFaceIndex].vertexPositions(), vm::vec3d{16, 32, 32}));
+        brush.faces()[*newFaceIndex].vertices(), vm::vec3d{16, 32, 32}));
       CHECK(brush.faces()[*newFaceIndex].points() == oldPoints);
     }
   }
@@ -2374,8 +2366,9 @@ TEST_CASE("Brush")
       const auto delta = vm::vec3d{+8, 0, 0};
       const auto transform = vm::translation_matrix(delta);
 
-      const auto polygonToMove =
-        vm::polygon3d{brush.face(*brush.findFace(vm::vec3d{0, 0, 1})).vertexPositions()};
+      const auto polygonToMove = vm::polygon3d{
+        brush.face(*brush.findFace(vm::vec3d{0, 0, 1})).vertices()
+        | kdl::ranges::to<std::vector>()};
       CHECK(brush.canTransformFaces(worldBounds, {polygonToMove}, transform));
 
       // move top face by x=+8
@@ -2392,12 +2385,12 @@ TEST_CASE("Brush")
       for (auto& oldFace : brush.faces())
       {
         const auto oldUvCoords =
-          oldFace.vertexPositions()
+          oldFace.vertices()
           | std::views::transform([&](auto x) { return oldFace.uvCoords(x); })
           | kdl::ranges::to<std::vector>();
 
         const auto shearedVertexPositions =
-          oldFace.vertexPositions() | std::views::transform([&](auto x) { return M * x; })
+          oldFace.vertices() | std::views::transform([&](auto x) { return M * x; })
           | kdl::ranges::to<std::vector>();
 
         const auto shearedPolygon = vm::polygon3d{shearedVertexPositions};
@@ -2645,8 +2638,7 @@ TEST_CASE("Brush")
       CHECK(fragments.size() == 1u);
 
       const auto& subtraction = fragments.at(0);
-      CHECK_THAT(
-        subtraction.vertexPositions(), UnorderedEquals(brush1.vertexPositions()));
+      CHECK_THAT(subtraction.vertices(), UnorderedEquals(brush1.vertices()));
     }
 
     SECTION("Subtract contained brushes")
@@ -2985,8 +2977,7 @@ TEST_CASE("Brush")
       const auto oldVertexPositions = std::vector{p};
       const auto transform = vm::translation_matrix(4.0 * 16.0 * vm::vec3d{0, -1, 0});
       CHECK(brush.transformVertices(worldBounds, oldVertexPositions, transform));
-      auto newVertexPositions =
-        brush.findClosestVertexPositions(transform * oldVertexPositions);
+      auto newVertexPositions = brush.findClosestVertices(transform * oldVertexPositions);
 
       CHECK(newVertexPositions.size() == 1u);
       CHECK(newVertexPositions.front() == vm::approx(transform * p));
@@ -3045,13 +3036,13 @@ TEST_CASE("Brush")
       auto brush = static_cast<BrushNode*>(nodes.value().front().get())->brush();
 
       const auto vertexPositions = std::vector{
-        brush.findClosestVertexPosition(
+        brush.findClosestVertex(
           {1169.1764156206966, -1800.2961013859342, 568.79748529920892}),
-        brush.findClosestVertexPosition(
+        brush.findClosestVertex(
           {1164.1689509627774, -1797.7259237617193, 578.31488545196294}),
-        brush.findClosestVertexPosition(
+        brush.findClosestVertex(
           {1163.5185572994671, -1820.7940760208414, 554.17919392904093}),
-        brush.findClosestVertexPosition(
+        brush.findClosestVertex(
           {1120.5128684458623, -1855.3192739534061, 574.53563498325116})};
 
       const auto transform = vm::translation_matrix(vm::vec3d{16, 0, 0});
@@ -3441,9 +3432,9 @@ TEST_CASE("Brush")
       auto brush = static_cast<BrushNode*>(nodes.value().front().get())->brush();
 
       const auto vertex1 =
-        brush.findClosestVertexPosition(vm::vec3d{-5774.7302805949275, 488, 1108});
+        brush.findClosestVertex(vm::vec3d{-5774.7302805949275, 488, 1108});
       const auto vertex2 =
-        brush.findClosestVertexPosition(vm::vec3d{-5730.730280440197, 486, 1108});
+        brush.findClosestVertex(vm::vec3d{-5730.730280440197, 486, 1108});
       const auto segment = vm::segment3d(vertex1, vertex2);
 
       const auto transform = vm::translation_matrix(vm::vec3d{0, -4, 0});
@@ -3508,14 +3499,11 @@ TEST_CASE("Brush")
       {
         if (const auto* brushNode = dynamic_cast<const BrushNode*>(node.get()))
         {
-          for (const auto* vertex : brushNode->brush().vertices())
-          {
-            points.push_back(vertex->position());
-          }
+          kdl::vec_append(points, brushNode->brush().vertices());
         }
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
       const auto expectedPositions = std::vector<vm::vec3d>{
         {40.000000, -144.000031, 180.999969},   {40.000000, -144.000000, -0.000023},
         {55.996799, -111.999001, -0.000018},    {55.996799, -111.999031, 178.999985},
@@ -3573,13 +3561,10 @@ TEST_CASE("Brush")
       {
         const auto* brushNode = dynamic_cast<const BrushNode*>(node.get());
         REQUIRE(brushNode != nullptr);
-        for (const auto* vertex : brushNode->brush().vertices())
-        {
-          points.push_back(vertex->position());
-        }
+        kdl::vec_append(points, brushNode->brush().vertices());
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
 
       // The result should be a 24-sided cylinder
       CHECK(polyhedron.faceCount() == 26);
@@ -4067,16 +4052,18 @@ TEST_CASE("Brush")
       REQUIRE(brushNode != nullptr);
       const auto& brush = brushNode->brush();
 
+      // The last face cuts off the edge at x=852.571, z=48 and replaces it with the edge
+      // at x=856, z=56.
       CHECK_THAT(
-        brush.vertexPositions(),
+        brush.vertices(),
         UnorderedApproxVecMatches(
           std::vector<vm::vec3d>{
             {832, -256, 48},
             {841.391, -256, 88.6956},
             {841.391, -272, 88.6956},
             {877.818, -272, 106.909},
-            {852.571, -272, 48},
-            {852.571, -256, 48},
+            {856, -272, 56},
+            {856, -256, 56},
             {832, -272, 48},
             {877.818, -256, 106.909},
           },

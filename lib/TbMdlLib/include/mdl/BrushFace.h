@@ -71,23 +71,6 @@ public:
   using Points = std::array<vm::vec3d, 3u>;
 
 private:
-  /**
-   * For use in VertexList transformation below.
-   */
-  struct TransformHalfEdgeToVertex
-  {
-    const BrushVertex* operator()(const BrushHalfEdge* halfEdge) const;
-  };
-
-  /**
-   * For use in EdgeList transformation below.
-   */
-  struct TransformHalfEdgeToEdge
-  {
-    const BrushEdge* operator()(const BrushHalfEdge* halfEdge) const;
-  };
-
-private:
   BrushFace::Points m_points;
   vm::plane3d m_boundary;
 
@@ -96,7 +79,8 @@ private:
   SurfaceAttributes m_surfaceAttributes;
 
   AssetReference<gl::Material> m_materialReference;
-  BrushFaceGeometry* m_geometry = nullptr;
+  const BrushGeometry* m_geometry = nullptr;
+  size_t m_geometryFaceIndex = 0;
 
   mutable size_t m_lineNumber = 0;
   mutable size_t m_lineCount = 0;
@@ -278,25 +262,25 @@ public:
 
   size_t vertexCount() const;
 
-  auto edges() const
-  {
-    return m_geometry->boundary() | std::views::transform(TransformHalfEdgeToEdge{});
-  }
+  /**
+   * The segments of this face's edges. A segment's start is not necessarily the origin
+   * of the corresponding half edge.
+   */
+  auto edges() const { return m_geometry->faceEdgeSegments(m_geometryFaceIndex); }
 
-  auto vertices() const
-  {
-    return m_geometry->boundary() | std::views::transform(TransformHalfEdgeToVertex{});
-  }
-
-  std::vector<vm::vec3d> vertexPositions() const;
+  /**
+   * The positions of this face's vertices, in counter clockwise order.
+   */
+  auto vertices() const { return m_geometry->faceVertices(m_geometryFaceIndex); }
 
   bool hasVertices(
     const vm::polygon3d& vertices, double epsilon = static_cast<double>(0.0)) const;
   vm::polygon3d polygon() const;
 
 public:
-  BrushFaceGeometry* geometry() const;
-  void setGeometry(BrushFaceGeometry* geometry);
+  const BrushGeometry* geometry() const;
+  size_t geometryFaceIndex() const;
+  void setGeometry(const BrushGeometry* geometry, size_t faceIndex);
 
   size_t lineNumber() const;
   void setFilePosition(size_t lineNumber, size_t lineCount) const;

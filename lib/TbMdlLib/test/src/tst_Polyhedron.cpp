@@ -19,17 +19,20 @@
 
 #include "mdl/CatchConfig.h"
 #include "mdl/Polyhedron.h"
-#include "mdl/Polyhedron3.h"
-#include "mdl/Polyhedron_DefaultPayload.h"
-#include "mdl/Polyhedron_IO.h" // IWYU pragma: keep
+
+#include "kd/ranges/to.h"
 
 #include "vm/approx.h"
 #include "vm/ray.h"
+#include "vm/scalar.h"
 #include "vm/vec.h"
 #include "vm/vec_io.h"
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
+#include <ranges>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
@@ -40,19 +43,11 @@ using namespace Catch::Matchers;
 
 namespace
 {
-using Polyhedron3d =
-  Polyhedron<double, DefaultPolyhedronPayload, DefaultPolyhedronPayload>;
-using PVertex = Polyhedron3d::Vertex;
-using VertexList = Polyhedron3d::VertexList;
-using PEdge = Polyhedron3d::Edge;
-using PHalfEdge = Polyhedron3d::HalfEdge;
-using PFace = Polyhedron3d::Face;
-
 using EdgeInfo = std::pair<vm::vec3d, vm::vec3d>;
 using EdgeInfoList = std::vector<EdgeInfo>;
 
 bool hasEdges(
-  const Polyhedron3d& p, const EdgeInfoList& edgeInfos, const double epsilon = 0.0)
+  const Polyhedron& p, const EdgeInfoList& edgeInfos, const double epsilon = 0.0)
 {
   return p.edgeCount() == edgeInfos.size()
          && std::ranges::all_of(edgeInfos, [&](const auto& edgeInfo) {
@@ -61,7 +56,7 @@ bool hasEdges(
 }
 
 bool hasFaces(
-  const Polyhedron3d& p,
+  const Polyhedron& p,
   const std::vector<std::vector<vm::vec3d>> faceInfos,
   const double epsilon = 0.0)
 {
@@ -70,22 +65,35 @@ bool hasFaces(
            faceInfos, [&](const auto& faceInfo) { return p.hasFace(faceInfo, epsilon); });
 }
 
-bool mutuallyIntersects(const Polyhedron3d& lhs, const Polyhedron3d& rhs)
+bool containsHalfEdge(
+  const std::vector<size_t>& vertices, const size_t origin, const size_t destination)
+{
+  for (size_t i = 0; i < vertices.size(); ++i)
+  {
+    if (vertices[i] == origin && vertices[vm::succ(i, vertices.size())] == destination)
+    {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool mutuallyIntersects(const Polyhedron& lhs, const Polyhedron& rhs)
 {
   return lhs.intersects(rhs) && rhs.intersects(lhs);
 }
 
-bool mutuallyNotIntersects(const Polyhedron3d& lhs, const Polyhedron3d& rhs)
+bool mutuallyNotIntersects(const Polyhedron& lhs, const Polyhedron& rhs)
 {
   return !lhs.intersects(rhs) && !rhs.intersects(lhs);
 }
 
 bool findAndRemove(
-  std::vector<Polyhedron3d>& result, const std::vector<vm::vec3d>& vertices)
+  std::vector<Polyhedron>& result, const std::vector<vm::vec3d>& vertices)
 {
   for (auto it = std::begin(result), end = std::end(result); it != end; ++it)
   {
-    const Polyhedron3d& polyhedron = *it;
+    const Polyhedron& polyhedron = *it;
     if (polyhedron.hasAllVertices(vertices, vm::Cd::almost_zero()))
     {
       result.erase(it);
@@ -107,12 +115,11 @@ TEST_CASE("Polyhedron")
     const auto p3 = vm::vec3d{-8, 0, 0};
     const auto p4 = vm::vec3d{0, 8, 0};
 
-    CHECK(Polyhedron3d{} == (Polyhedron3d{} = Polyhedron3d{}));
-    CHECK(Polyhedron3d{p1} == (Polyhedron3d{} = Polyhedron3d{p1}));
-    CHECK(Polyhedron3d{p1, p2} == (Polyhedron3d{} = Polyhedron3d{p1, p2}));
-    CHECK(Polyhedron3d{p1, p2, p3} == (Polyhedron3d{} = Polyhedron3d{p1, p2, p3}));
-    CHECK(
-      Polyhedron3d{p1, p2, p3, p4} == (Polyhedron3d{} = Polyhedron3d{p1, p2, p3, p4}));
+    CHECK(Polyhedron{} == (Polyhedron{} = Polyhedron{}));
+    CHECK(Polyhedron{p1} == (Polyhedron{} = Polyhedron{p1}));
+    CHECK(Polyhedron{p1, p2} == (Polyhedron{} = Polyhedron{p1, p2}));
+    CHECK(Polyhedron{p1, p2, p3} == (Polyhedron{} = Polyhedron{p1, p2, p3}));
+    CHECK(Polyhedron{p1, p2, p3, p4} == (Polyhedron{} = Polyhedron{p1, p2, p3, p4}));
   }
 
   SECTION("swap")
@@ -122,8 +129,8 @@ TEST_CASE("Polyhedron")
     const auto p3 = vm::vec3d{-8, 0, 0};
     const auto p4 = vm::vec3d{0, 8, 0};
 
-    auto original = Polyhedron3d{p1, p2, p3, p4};
-    auto other = Polyhedron3d{p2, p3, p4};
+    auto original = Polyhedron{p1, p2, p3, p4};
+    auto other = Polyhedron{p2, p3, p4};
 
     auto lhs = original;
     auto rhs = other;
@@ -146,7 +153,7 @@ TEST_CASE("Polyhedron")
   {
     SECTION("With no points")
     {
-      auto p = Polyhedron3d{};
+      auto p = Polyhedron{};
       CHECK(p.empty());
     }
 
@@ -154,7 +161,7 @@ TEST_CASE("Polyhedron")
     {
       const auto p1 = vm::vec3d{-8, -8, -8};
 
-      auto p = Polyhedron3d{p1};
+      auto p = Polyhedron{p1};
 
       CHECK(!p.empty());
       CHECK(p.point());
@@ -169,7 +176,7 @@ TEST_CASE("Polyhedron")
     {
       const auto p1 = vm::vec3d{-8, -8, -8};
 
-      auto p = Polyhedron3d{p1, p1};
+      auto p = Polyhedron{p1, p1};
 
       CHECK(!p.empty());
       CHECK(p.point());
@@ -185,7 +192,7 @@ TEST_CASE("Polyhedron")
       const auto p1 = vm::vec3d{0, 0, 0};
       const auto p2 = vm::vec3d{3, 0, 0};
 
-      auto p = Polyhedron3d{p1, p2};
+      auto p = Polyhedron{p1, p2};
 
       CHECK(!p.empty());
       CHECK(!p.point());
@@ -202,7 +209,7 @@ TEST_CASE("Polyhedron")
       const auto p2 = vm::vec3d{3, 0, 0};
       const auto p3 = vm::vec3d{6, 0, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3};
+      auto p = Polyhedron{p1, p2, p3};
 
       CHECK(!p.empty());
       CHECK(!p.point());
@@ -219,7 +226,7 @@ TEST_CASE("Polyhedron")
       const auto p2 = vm::vec3d{3, 0, 0};
       const auto p3 = vm::vec3d{6, 5, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3};
+      auto p = Polyhedron{p1, p2, p3};
 
       CHECK(!p.empty());
       CHECK(!p.point());
@@ -237,7 +244,7 @@ TEST_CASE("Polyhedron")
       const auto p3 = vm::vec3d{3, 6, 0};
       const auto p4 = vm::vec3d{3, 3, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4};
+      auto p = Polyhedron{p1, p2, p3, p4};
 
       CHECK(!p.empty());
       CHECK(!p.point());
@@ -255,7 +262,7 @@ TEST_CASE("Polyhedron")
       const auto p3 = vm::vec3d{3, 3, 0};
       const auto p4 = vm::vec3d{3, 6, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4};
+      auto p = Polyhedron{p1, p2, p3, p4};
 
       CHECK(!p.empty());
       CHECK(!p.point());
@@ -273,7 +280,7 @@ TEST_CASE("Polyhedron")
       const auto p3 = vm::vec3d{-8, 0, 0};
       const auto p4 = vm::vec3d{0, 8, 0};
 
-      const auto p = Polyhedron3d{p1, p2, p3, p4};
+      const auto p = Polyhedron{p1, p2, p3, p4};
       CHECK(p.closed());
 
       CHECK(p.hasAllVertices({p1, p2, p3, p4}));
@@ -299,7 +306,7 @@ TEST_CASE("Polyhedron")
       const auto p4 = vm::vec3d{0, +32, 0};
       const auto p5 = vm::vec3d{+16, +32, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5};
+      auto p = Polyhedron{p1, p2, p3, p4, p5};
 
       CHECK(p.hasAllVertices({p1, p2, p3, p4}));
     }
@@ -321,14 +328,14 @@ TEST_CASE("Polyhedron")
       const auto p4 = vm::vec3d{0, +32, 0};
       const auto p5 = vm::vec3d{+40, +32, 0};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5};
+      auto p = Polyhedron{p1, p2, p3, p4, p5};
 
       CHECK(p.hasAllVertices({p1, p2, p4, p5}));
     }
 
     SECTION("With a polygon and a redundant point")
     {
-      auto p = Polyhedron3d{
+      auto p = Polyhedron{
         {-64.0, 64.0, -16.0},
         {64.0, 64.0, -16.0},
         {22288.0, 18208.0, 16.0},
@@ -355,7 +362,7 @@ TEST_CASE("Polyhedron")
       const auto p4 = vm::vec3d{0, 8, 0};
       const auto p5 = vm::vec3d{0, 4, 12};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5};
+      auto p = Polyhedron{p1, p2, p3, p4, p5};
       CHECK(p.closed());
 
       CHECK(p.hasAllVertices({p5, p2, p3, p4}));
@@ -371,7 +378,7 @@ TEST_CASE("Polyhedron")
       const auto p4 = vm::vec3d{0, 8, 0};
       const auto p5 = vm::vec3d{0, 0, 12};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5};
+      auto p = Polyhedron{p1, p2, p3, p4, p5};
       CHECK(p.closed());
 
       CHECK(p.hasAllVertices({p5, p2, p3, p4}));
@@ -390,7 +397,7 @@ TEST_CASE("Polyhedron")
       const auto p7 = vm::vec3d{+8, +8, -8};
       const auto p8 = vm::vec3d{+8, +8, +8};
 
-      const auto p = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+      const auto p = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
 
       CHECK(p.closed());
       CHECK(p.hasAllVertices({p1, p2, p3, p4, p5, p6, p7, p8}));
@@ -431,7 +438,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-43.5959, -39.1918, -46.2555),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 7u);
     }
 
@@ -447,7 +454,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-40.5744, 64.0, -48.0),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == vertices.size());
 
       for (const auto& v : vertices)
@@ -468,7 +475,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-43.5959, -39.1918, -46.2555),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 5u);
     }
 
@@ -491,7 +498,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(64, -48.7375, 2.47521),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 13);
     }
 
@@ -510,7 +517,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(64, -64, -64),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 8u);
     }
 
@@ -527,7 +534,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(32, -16, -32),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 7u);
     }
 
@@ -544,7 +551,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(64, 64, 32),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 6u);
     }
 
@@ -566,7 +573,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-13.739511480972288, 10.542697961743528, -0),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 9u);
     }
 
@@ -580,14 +587,14 @@ TEST_CASE("Polyhedron")
       const vm::vec3d p6(0, 6, 8);
       const vm::vec3d p7(10, 0, 8);
 
-      Polyhedron3d p;
+      Polyhedron p;
 
-      p = Polyhedron3d({p1});
+      p = Polyhedron({p1});
       CHECK(p.point());
       CHECK(p.vertexCount() == 1u);
       CHECK(p.hasVertex(p1));
 
-      p = Polyhedron3d({p1, p2});
+      p = Polyhedron({p1, p2});
       CHECK(p.edge());
       CHECK(p.vertexCount() == 2u);
       CHECK(p.hasVertex(p1));
@@ -595,7 +602,7 @@ TEST_CASE("Polyhedron")
       CHECK(p.edgeCount() == 1u);
       CHECK(p.hasEdge(p1, p2));
 
-      p = Polyhedron3d({p1, p2, p3});
+      p = Polyhedron({p1, p2, p3});
       CHECK(p.polygon());
       CHECK(p.vertexCount() == 3u);
       CHECK(p.hasVertex(p1));
@@ -608,7 +615,7 @@ TEST_CASE("Polyhedron")
       CHECK(p.faceCount() == 1u);
       CHECK(p.hasFace({p1, p3, p2}));
 
-      p = Polyhedron3d({p1, p2, p3, p4});
+      p = Polyhedron({p1, p2, p3, p4});
       CHECK(p.polyhedron());
       CHECK(p.vertexCount() == 4u);
       CHECK(p.hasVertex(p1));
@@ -628,7 +635,7 @@ TEST_CASE("Polyhedron")
       CHECK(p.hasFace({p1, p4, p3}));
       CHECK(p.hasFace({p3, p4, p2}));
 
-      p = Polyhedron3d({p1, p2, p3, p4, p5});
+      p = Polyhedron({p1, p2, p3, p4, p5});
       CHECK(p.polyhedron());
       CHECK(p.vertexCount() == 5u);
       CHECK(p.hasVertex(p1));
@@ -657,7 +664,7 @@ TEST_CASE("Polyhedron")
       CHECK(p.hasFace({p5, p2, p3}));
       CHECK(p.hasFace({p5, p1, p2}));
 
-      p = Polyhedron3d({p1, p2, p3, p4, p5, p6});
+      p = Polyhedron({p1, p2, p3, p4, p5, p6});
       CHECK(p.vertexCount() == 5u);
       CHECK(p.hasVertex(p1));
       CHECK(p.hasVertex(p2));
@@ -694,7 +701,7 @@ TEST_CASE("Polyhedron")
       CHECK(p.hasFace({p6, p4, p5}));
       CHECK(p.hasFace({p6, p1, p4}));
 
-      p = Polyhedron3d({p1, p2, p3, p4, p5, p6, p7});
+      p = Polyhedron({p1, p2, p3, p4, p5, p6, p7});
       CHECK(p.vertexCount() == 5u);
       CHECK(p.hasVertex(p1));
       CHECK(p.hasVertex(p2));
@@ -752,7 +759,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(32, 32, 16),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 6u);
     }
 
@@ -768,7 +775,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(320, 256, 128),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 6u);
     }
 
@@ -783,7 +790,7 @@ TEST_CASE("Polyhedron")
       const vm::vec3d p14(0, 39, 160);
       const vm::vec3d p15(0, 39, 0);
 
-      const Polyhedron3d p({p1, p4, p6, p9, p10, p13, p14, p15});
+      const Polyhedron p({p1, p4, p6, p9, p10, p13, p14, p15});
       CHECK(p.polyhedron());
       CHECK(p.vertexCount() == 6u);
       CHECK(p.hasVertex(p1));
@@ -832,7 +839,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(0, 39, 0),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.vertexCount() == 9u);
     }
 
@@ -858,7 +865,7 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-9432, 4996, -1488), vm::vec3d(-9408, 5220, -1488),
       });
 
-      const Polyhedron3d p(vertices);
+      const Polyhedron p(vertices);
       CHECK(p.polyhedron());
       CHECK(p.closed());
       CHECK(p.vertexCount() == 10u);
@@ -880,13 +887,13 @@ TEST_CASE("Polyhedron")
       const vm::vec3d p4(+1, -1, 0);
       const vm::vec3d p5(0, 0, 0);
 
-      const Polyhedron3d p({p1, p2, p3, p4, p5});
+      const Polyhedron p({p1, p2, p3, p4, p5});
       CHECK(p.hasFace({p1, p2, p3, p4}));
     }
 
     SECTION("With a point that is not added because all incident faces are coplanar")
     {
-      auto p = Polyhedron3d{
+      auto p = Polyhedron{
         vm::vec3d{-64.0, 64.0, -16.0},
         vm::vec3d{64.0, 64.0, -16.0},
         vm::vec3d{22288.0, 18208.0, 16.0},
@@ -906,6 +913,25 @@ TEST_CASE("Polyhedron")
         },
         0.0));
     }
+
+    SECTION("With a bounding box")
+    {
+      const auto bounds = vm::bbox3d{{-8, -16, -32}, {8, 16, 32}};
+      const auto p = Polyhedron{bounds};
+
+      CHECK(p == Polyhedron{bounds.vertices() | kdl::ranges::to<std::vector>()});
+      CHECK(p.bounds() == bounds);
+
+      for (const auto& edge : p.edges())
+      {
+        REQUIRE(edge.firstFace);
+        REQUIRE(edge.secondFace);
+        CHECK(containsHalfEdge(
+          p.face(*edge.firstFace).vertices, edge.firstVertex, edge.secondVertex));
+        CHECK(containsHalfEdge(
+          p.face(*edge.secondFace).vertices, edge.secondVertex, edge.firstVertex));
+      }
+    }
   }
 
   SECTION("clip")
@@ -921,7 +947,7 @@ TEST_CASE("Polyhedron")
       const auto p7 = vm::vec3d{+64, +64, -64};
       const auto p8 = vm::vec3d{+64, +64, +64};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+      auto p = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
 
       CHECK(p.clip({vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}}).success());
 
@@ -961,7 +987,7 @@ TEST_CASE("Polyhedron")
       const auto p7 = vm::vec3d{+64, +64, -64};
       const auto p8 = vm::vec3d{+64, +64, +64};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+      auto p = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
 
       CHECK(p.clip({vm::vec3d{0, 0, 64}, vm::vec3d{0, 0, 1}}).unchanged());
 
@@ -1000,7 +1026,7 @@ TEST_CASE("Polyhedron")
       const auto p7 = vm::vec3d{+64, +64, -64};
       const auto p8 = vm::vec3d{+64, +64, +64};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+      auto p = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
       CHECK(p.clip({vm::vec3d{0, 0, 72}, vm::vec3d{0, 0, 1}}).unchanged());
 
       CHECK(hasEdges(
@@ -1038,14 +1064,14 @@ TEST_CASE("Polyhedron")
       const auto p7 = vm::vec3d{+64, +64, -64};
       const auto p8 = vm::vec3d{+64, +64, +64};
 
-      auto p = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+      auto p = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
 
       CHECK(p.clip({vm::vec3d{0, 0, -64}, vm::vec3d{0, 0, 1}}).empty());
     }
 
     SECTION("With a slanted plane through a cube")
     {
-      auto p = Polyhedron3d{vm::bbox3d{64.0}};
+      auto p = Polyhedron{vm::bbox3d{64.0}};
 
       CHECK(p.clip({vm::vec3d{64, 64, 0}, vm::normalize(vm::vec3d{1, 1, 1})}).success());
 
@@ -1093,7 +1119,7 @@ TEST_CASE("Polyhedron")
 
     SECTION("With a plane that cuts a cube diagonally")
     {
-      auto p = Polyhedron3d{vm::bbox3d{64.0}};
+      auto p = Polyhedron{vm::bbox3d{64.0}};
 
       CHECK(p.clip({vm::vec3d{0, 0, 0}, vm::normalize(vm::vec3d{1, 1, 0})}).success());
 
@@ -1127,7 +1153,7 @@ TEST_CASE("Polyhedron")
 
     SECTION("With a vertical slanted plane through a cube")
     {
-      auto p = Polyhedron3d{vm::bbox3d{64.0}};
+      auto p = Polyhedron{vm::bbox3d{64.0}};
 
       CHECK(p.clip(vm::plane3d{vm::vec3d{0, -64, 0}, vm::normalize(vm::vec3d{2, 1, 0})})
               .success());
@@ -1195,7 +1221,7 @@ TEST_CASE("Polyhedron")
       )",
         std::back_inserter(polyVertices));
 
-      Polyhedron3d poly(polyVertices);
+      Polyhedron poly(polyVertices);
       const vm::plane3d plane(
         -19.170582845718307,
         vm::vec3d(0.88388309419256438, 0.30618844562885328, -0.35355241699635576));
@@ -1208,7 +1234,7 @@ TEST_CASE("Polyhedron")
       // see https://github.com/TrenchBroom/TrenchBroom/issues/1801
       // see BrushTest::invalidBrush1801
 
-      Polyhedron3d poly{
+      Polyhedron poly{
         // create a huge cube
         8192.0 * vm::vec3d(-1.0, -1.0, -1.0),
         8192.0 * vm::vec3d(-1.0, -1.0, +1.0),
@@ -1259,12 +1285,61 @@ TEST_CASE("Polyhedron")
     }
   }
 
+  SECTION("clip by several planes")
+  {
+    const auto cube = Polyhedron{vm::bbox3d{64.0}};
+
+    SECTION("Clips by each plane in order")
+    {
+      const auto planes = std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, 72}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{32, 0, 0}, vm::normalize(vm::vec3d{1, 1, 0})},
+      };
+
+      auto expected = cube;
+      for (const auto& plane : planes)
+      {
+        expected.clip(plane);
+      }
+
+      auto p = cube;
+      CHECK(p.clip(planes));
+      CHECK(p == expected);
+      CHECK(p.bounds() == expected.bounds());
+
+      const auto payloads =
+        p.faces() | std::views::transform([](const auto& face) { return face.payload; })
+        | kdl::ranges::to<std::vector>();
+      CHECK_THAT(
+        payloads,
+        Catch::Matchers::UnorderedEquals(std::vector<std::optional<size_t>>{
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          0,
+          2,
+        }));
+    }
+
+    SECTION("Returns false if the polyhedron becomes empty")
+    {
+      auto p = cube;
+      CHECK(!p.clip(std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, -72}, vm::vec3d{0, 0, 1}},
+      }));
+    }
+  }
+
   SECTION("subtract")
   {
     SECTION("With a smaller cuboid centered inside a larger one")
     {
-      const auto minuend = Polyhedron3d{vm::bbox3d{32.0}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{16.0}};
+      const auto minuend = Polyhedron{vm::bbox3d{32.0}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{16.0}};
 
       const auto p1 = vm::vec3d{-32, -32, -32};
       const auto p2 = vm::vec3d{-32, -32, +32};
@@ -1304,44 +1379,44 @@ TEST_CASE("Polyhedron")
 
       CHECK_THAT(
         minuend.subtract(subtrahend),
-        UnorderedEquals(std::vector<Polyhedron3d>{
-          Polyhedron3d{p1, p3, p2, p4, p9, p12, p11, p10},
-          Polyhedron3d{p6, p8, p13, p14, p16, p15, p7, p5},
-          Polyhedron3d{p14, p13, p10, p9, p18, p22, p21, p17},
-          Polyhedron3d{p15, p16, p19, p23, p24, p20, p12, p11},
-          Polyhedron3d{p20, p24, p22, p18, p26, p28, p32, p30},
-          Polyhedron3d{p17, p21, p19, p23, p25, p29, p31, p27},
+        UnorderedEquals(std::vector<Polyhedron>{
+          Polyhedron{p1, p3, p2, p4, p9, p12, p11, p10},
+          Polyhedron{p6, p8, p13, p14, p16, p15, p7, p5},
+          Polyhedron{p14, p13, p10, p9, p18, p22, p21, p17},
+          Polyhedron{p15, p16, p19, p23, p24, p20, p12, p11},
+          Polyhedron{p20, p24, p22, p18, p26, p28, p32, p30},
+          Polyhedron{p17, p21, p19, p23, p25, p29, p31, p27},
         }));
     }
 
     SECTION("With a disjoint cuboid")
     {
-      const auto minuend = Polyhedron3d{vm::bbox3d{64.0}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{{96, 96, 96}, {128, 128, 128}}};
+      const auto minuend = Polyhedron{vm::bbox3d{64.0}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{{96, 96, 96}, {128, 128, 128}}};
 
-      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron3d>{minuend});
+      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron>{minuend});
     }
 
     SECTION("With a minuend entirely contained in the subtrahend")
     {
-      const auto minuend = Polyhedron3d{vm::bbox3d{32.0}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{64.0}};
+      const auto minuend = Polyhedron{vm::bbox3d{32.0}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{64.0}};
 
-      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron3d>{});
+      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron>{});
     }
 
     SECTION("With an identical cuboid")
     {
-      const auto minuend = Polyhedron3d{vm::bbox3d{64.0}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{64.0}};
+      const auto minuend = Polyhedron{vm::bbox3d{64.0}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{64.0}};
 
-      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron3d>{});
+      CHECK(minuend.subtract(subtrahend) == std::vector<Polyhedron>{});
     }
 
     SECTION("With a cuboid protruding all the way through a cuboid")
     {
-      const auto minuend = Polyhedron3d{vm::bbox3d{{-32, -32, -16}, {32, 32, 16}}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{{-16, -16, -32}, {16, 16, 32}}};
+      const auto minuend = Polyhedron{vm::bbox3d{{-32, -32, -16}, {32, 32, 16}}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{{-16, -16, -32}, {16, 16, 32}}};
 
       const auto p1 = vm::vec3d{-32, -32, -16};
       const auto p2 = vm::vec3d{-32, -32, 16};
@@ -1372,7 +1447,7 @@ TEST_CASE("Polyhedron")
 
       CHECK_THAT(
         minuend.subtract(subtrahend),
-        UnorderedEquals(std::vector<Polyhedron3d>{
+        UnorderedEquals(std::vector<Polyhedron>{
           {p1, p2, p3, p4, p9, p10, p11, p12},
           {p5, p6, p7, p8, p13, p14, p15, p16},
           {p9, p10, p13, p14, p17, p18, p21, p22},
@@ -1392,8 +1467,8 @@ TEST_CASE("Polyhedron")
           |____|
        */
 
-      const auto minuend = Polyhedron3d{vm::bbox3d{{-32, -16, -32}, {32, 16, 32}}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{{-16, -32, -64}, {16, 32, 0}}};
+      const auto minuend = Polyhedron{vm::bbox3d{{-32, -16, -32}, {32, 16, 32}}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{{-16, -32, -64}, {16, 32, 0}}};
 
       auto result = minuend.subtract(subtrahend);
       CHECK(result.size() == 3u);
@@ -1409,8 +1484,8 @@ TEST_CASE("Polyhedron")
        |__|____|__|
        */
 
-      const auto minuend = Polyhedron3d{vm::bbox3d{{-64, -64, -16}, {64, 64, 16}}};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{{-32, -64, -32}, {32, 0, 32}}};
+      const auto minuend = Polyhedron{vm::bbox3d{{-64, -64, -16}, {64, 64, 16}}};
+      const auto subtrahend = Polyhedron{vm::bbox3d{{-32, -64, -32}, {32, 0, 32}}};
 
       auto result = minuend.subtract(subtrahend);
       CHECK(result.size() == 3u);
@@ -1453,14 +1528,14 @@ TEST_CASE("Polyhedron")
       const auto p20 = vm::vec3d{-16, 8, 32};
 
       const auto minuend =
-        Polyhedron3d{p2, p3, p5, p6, p7, p8, p9, p10, p11, p12, p13, p16};
-      const auto subtrahend = Polyhedron3d{vm::bbox3d{{-16, -8, 0}, {16, 8, 32}}};
+        Polyhedron{p2, p3, p5, p6, p7, p8, p9, p10, p11, p12, p13, p16};
+      const auto subtrahend = Polyhedron{vm::bbox3d{{-16, -8, 0}, {16, 8, 32}}};
 
       auto result = minuend.subtract(subtrahend);
 
       CHECK_THAT(
         minuend.subtract(subtrahend),
-        UnorderedEquals(std::vector<Polyhedron3d>{
+        UnorderedEquals(std::vector<Polyhedron>{
           {p1, p2, p3, p4, p5, p6, p7, p8},
           {p9, p10, p11, p12, p13, p14, p15, p16},
           {p17, p18, p19, p20, p3, p2, p13, p16},
@@ -1479,8 +1554,8 @@ TEST_CASE("Polyhedron")
 
        */
 
-      const auto minuend = Polyhedron3d{vm::bbox3d{64.0}};
-      const auto subtrahend = Polyhedron3d{
+      const auto minuend = Polyhedron{vm::bbox3d{64.0}};
+      const auto subtrahend = Polyhedron{
         {-32, 0, -96},
         {-32, 0, 96},
         {0, -32, -96},
@@ -1535,8 +1610,8 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-1088, 960, -400),
         vm::vec3d(-1088, 1024, -400)};
 
-      const Polyhedron3d minuend(minuendVertices);
-      const Polyhedron3d subtrahend(subtrahendVertices);
+      const Polyhedron minuend(minuendVertices);
+      const Polyhedron subtrahend(subtrahendVertices);
 
       auto result = minuend.subtract(subtrahend);
       CHECK(result.size() == 4u);
@@ -1555,8 +1630,8 @@ TEST_CASE("Polyhedron")
         "(-0 -16 -32) (-0 16 -32) (32 16 -32) (16 16 -0)",
         std::back_inserter(subtrahendVertices));
 
-      const Polyhedron3d minuend(minuendVertices);
-      const Polyhedron3d subtrahend(subtrahendVertices);
+      const Polyhedron minuend(minuendVertices);
+      const Polyhedron subtrahend(subtrahendVertices);
 
       auto result = minuend.subtract(subtrahend);
       CHECK(result.size() == 3u);
@@ -1567,11 +1642,11 @@ TEST_CASE("Polyhedron")
   {
     SECTION("With an empty polyhedron")
     {
-      const auto empty = Polyhedron3d{};
-      const auto point = Polyhedron3d{{1, 0, 0}};
-      const auto edge = Polyhedron3d{{1, 0, 0}, {2, 0, 0}};
-      const auto polygon = Polyhedron3d{{1, 0, 0}, {2, 0, 0}, {0, 1, 0}};
-      const auto polyhedron = Polyhedron3d{{1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+      const auto empty = Polyhedron{};
+      const auto point = Polyhedron{{1, 0, 0}};
+      const auto edge = Polyhedron{{1, 0, 0}, {2, 0, 0}};
+      const auto polygon = Polyhedron{{1, 0, 0}, {2, 0, 0}, {0, 1, 0}};
+      const auto polyhedron = Polyhedron{{1, 0, 0}, {2, 0, 0}, {0, 1, 0}, {0, 0, 1}};
 
       CHECK(mutuallyNotIntersects(empty, empty));
       CHECK(mutuallyNotIntersects(empty, point));
@@ -1582,71 +1657,69 @@ TEST_CASE("Polyhedron")
 
     SECTION("With two points")
     {
-      const auto point = Polyhedron3d{{0, 0, 0}};
+      const auto point = Polyhedron{{0, 0, 0}};
 
       CHECK(mutuallyIntersects(point, point));
-      CHECK(mutuallyNotIntersects(point, Polyhedron3d{{0, 0, 1}}));
+      CHECK(mutuallyNotIntersects(point, Polyhedron{{0, 0, 1}}));
     }
 
     SECTION("With a point and an edge")
     {
       const auto pointPos = vm::vec3d{0, 0, 0};
-      const auto point = Polyhedron3d{pointPos};
+      const auto point = Polyhedron{pointPos};
 
       CHECK(mutuallyIntersects(
-        point, Polyhedron3d{pointPos, {1, 0, 0}})); // point / edge originating at point
+        point, Polyhedron{pointPos, {1, 0, 0}})); // point / edge originating at point
       CHECK(mutuallyIntersects(
-        point, Polyhedron3d{{-1, 0, 0}, {1, 0, 0}})); // point / edge containing point
+        point, Polyhedron{{-1, 0, 0}, {1, 0, 0}})); // point / edge containing point
       CHECK(mutuallyNotIntersects(
-        point, Polyhedron3d{{-1, 0, 1}, {1, 0, 1}})); // point / unrelated edge
+        point, Polyhedron{{-1, 0, 1}, {1, 0, 1}})); // point / unrelated edge
     }
 
     SECTION("With a point and a polygon")
     {
       const auto pointPos = vm::vec3d{0, 0, 0};
-      const auto point = Polyhedron3d{pointPos};
+      const auto point = Polyhedron{pointPos};
 
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           pointPos, {1, 0, 0}, {0, 1, 0}})); // point / triangle with point as vertex
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}})); // point / triangle with point on edge
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           {-1, -1, 0}, {1, -1, 0}, {0, 1, 0}})); // point / triangle containing point
 
       CHECK(mutuallyNotIntersects(
         point,
-        Polyhedron3d{
-          {-1, -1, 1}, {1, -1, 1}, {0, 1, 1}})); // point / triangle above point
+        Polyhedron{{-1, -1, 1}, {1, -1, 1}, {0, 1, 1}})); // point / triangle above point
     }
 
     SECTION("With a point and a polyhedron")
     {
       const auto pointPos = vm::vec3d{0, 0, 0};
-      const auto point = Polyhedron3d{pointPos};
+      const auto point = Polyhedron{pointPos};
 
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{pointPos, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}})); // point / tetrahedron
-                                                                   // with point as vertex
+        Polyhedron{pointPos, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}})); // point / tetrahedron
+                                                                 // with point as vertex
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
-          {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}})); // point / tetrahedron
-                                                          // with point on edge
+        Polyhedron{{-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, 0, 1}})); // point / tetrahedron
+                                                                   // with point on edge
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           {-1, -1, 0}, {1, -1, 0}, {0, 1, 0}, {0, 0, 1}})); // point / tetrahedron
                                                             // with point on face
       CHECK(mutuallyIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           {-1, -1, -1},
           {1, -1, -1},
           {0, 1, -1},
@@ -1654,7 +1727,7 @@ TEST_CASE("Polyhedron")
 
       CHECK(mutuallyNotIntersects(
         point,
-        Polyhedron3d{
+        Polyhedron{
           {-1, -1, 1},
           {1, -1, 1},
           {0, 1, 1},
@@ -1665,48 +1738,44 @@ TEST_CASE("Polyhedron")
     {
       const auto point1 = vm::vec3d{-1, 0, 0};
       const auto point2 = vm::vec3d{+1, 0, 0};
-      const auto edge = Polyhedron3d{point1, point2};
+      const auto edge = Polyhedron{point1, point2};
 
       CHECK(mutuallyIntersects(edge, edge));
-      CHECK(mutuallyIntersects(edge, Polyhedron3d{point1, {0, 0, 1}}));
-      CHECK(mutuallyIntersects(edge, Polyhedron3d{point2, {0, 0, 1}}));
-      CHECK(mutuallyIntersects(edge, Polyhedron3d{{0, -1, 0}, {0, 1, 0}}));
-      CHECK(mutuallyIntersects(edge, Polyhedron3d{{0, 0, 0}, {2, 0, 0}}));
-      CHECK(mutuallyIntersects(edge, Polyhedron3d{{-2, 0, 0}, {2, 0, 0}}));
+      CHECK(mutuallyIntersects(edge, Polyhedron{point1, {0, 0, 1}}));
+      CHECK(mutuallyIntersects(edge, Polyhedron{point2, {0, 0, 1}}));
+      CHECK(mutuallyIntersects(edge, Polyhedron{{0, -1, 0}, {0, 1, 0}}));
+      CHECK(mutuallyIntersects(edge, Polyhedron{{0, 0, 0}, {2, 0, 0}}));
+      CHECK(mutuallyIntersects(edge, Polyhedron{{-2, 0, 0}, {2, 0, 0}}));
 
       CHECK(mutuallyNotIntersects(
-        edge, Polyhedron3d{point1 + vm::vec3d{0, 0, 1}, point2 + vm::vec3d{0, 0, 1}}));
+        edge, Polyhedron{point1 + vm::vec3d{0, 0, 1}, point2 + vm::vec3d{0, 0, 1}}));
     }
 
     SECTION("With an edge and a polygon on the same plane")
     {
       const auto point1 = vm::vec3d{-1, 0, 0};
       const auto point2 = vm::vec3d{+1, 0, 0};
-      const auto edge = Polyhedron3d{point1, point2};
+      const auto edge = Polyhedron{point1, point2};
 
       CHECK(mutuallyIntersects(
         edge,
-        Polyhedron3d{{1, 0, 0}, {1, -1, 0}, {2, -1, 0}, {2, 0, 0}})); // one shared point
+        Polyhedron{{1, 0, 0}, {1, -1, 0}, {2, -1, 0}, {2, 0, 0}})); // one shared point
       CHECK(mutuallyIntersects(
         edge,
-        Polyhedron3d{
-          {-1, 0, 0}, {0, -1, 0}, {2, 0, 0}, {0, +1, 0}})); // two shared points
+        Polyhedron{{-1, 0, 0}, {0, -1, 0}, {2, 0, 0}, {0, +1, 0}})); // two shared points
       CHECK(mutuallyIntersects(
-        edge, Polyhedron3d{{-1, 0, 0}, {1, 0, 0}, {1, 1, 0}, {-1, 1, 0}})); // shared edge
+        edge, Polyhedron{{-1, 0, 0}, {1, 0, 0}, {1, 1, 0}, {-1, 1, 0}})); // shared edge
       CHECK(mutuallyIntersects(
         edge,
-        Polyhedron3d{
+        Polyhedron{
           {0, 1, 0}, {0, -1, 0}, {2, -1, 0}, {2, 1, 0}})); // polygon contains one point
       CHECK(mutuallyIntersects(
         edge,
-        Polyhedron3d{
-          {-2, 1, 0},
-          {-2, -1, 0},
-          {2, -1, 0},
-          {2, 1, 0}})); // polygon contains both points
+        Polyhedron{{-2, 1, 0}, {-2, -1, 0}, {2, -1, 0}, {2, 1, 0}})); // polygon contains
+                                                                      // both points
       CHECK(mutuallyIntersects(
         edge,
-        Polyhedron3d{
+        Polyhedron{
           {-0.5, 1.0, 0.0},
           {-0.5, -1.0, 0.0},
           {0.5, -1.0, 0.0},
@@ -1714,123 +1783,121 @@ TEST_CASE("Polyhedron")
 
       CHECK(mutuallyNotIntersects(
         edge,
-        Polyhedron3d{
-          {+2, 1, 0}, {+2, -1, 0}, {+3, -1, 0}, {+3, 1, 0}})); // no intersection
+        Polyhedron{{+2, 1, 0}, {+2, -1, 0}, {+3, -1, 0}, {+3, 1, 0}})); // no intersection
     }
 
     SECTION("With an edge and a polygon on different planes")
     {
       const auto point1 = vm::vec3d{0, 0, 1};
       const auto point2 = vm::vec3d{0, 0, -1};
-      const auto edge = Polyhedron3d{point1, point2};
+      const auto edge = Polyhedron{point1, point2};
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // one shared point
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{1, 0, 0}, vm::vec3d{1, 0, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{1, 0, 0}, vm::vec3d{1, 0, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // polygon edge contains edge origin
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{1, 1, 0}, vm::vec3d{1, 1, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{1, 1, 0}, vm::vec3d{1, 1, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // polygon contains edge origin
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{0, 0, -1}, vm::vec3d{0, 0, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{0, 0, -1}, vm::vec3d{0, 0, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // edge intersects polygon vertex
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{1, 0, -1}, vm::vec3d{1, 0, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{1, 0, -1}, vm::vec3d{1, 0, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // edge intersects polygon edge
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{vm::vec3d{1, 1, -1}, vm::vec3d{1, 1, +1}},
-        Polyhedron3d{
+        Polyhedron{vm::vec3d{1, 1, -1}, vm::vec3d{1, 1, +1}},
+        Polyhedron{
           vm::vec3d{0, 0, 0},
           vm::vec3d{2, 0, 0},
           vm::vec3d{2, 2, 0},
           vm::vec3d{0, 2, 0}})); // edge intersects polygon center
 
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{3, 1, -1}, {3, 1, +1}},
-        Polyhedron3d{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
+        Polyhedron{{3, 1, -1}, {3, 1, +1}},
+        Polyhedron{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
 
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{1, 1, 1}, {1, 1, 2}},
-        Polyhedron3d{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
+        Polyhedron{{1, 1, 1}, {1, 1, 2}},
+        Polyhedron{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
 
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{0, 0, 1}, {1, 1, 1}},
-        Polyhedron3d{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
+        Polyhedron{{0, 0, 1}, {1, 1, 1}},
+        Polyhedron{{0, 0, 0}, {2, 0, 0}, {2, 2, 0}, {0, 2, 0}}));
     }
 
     SECTION("With an edge and a polyhedron")
     {
-      const Polyhedron3d tetrahedron{{-1, -1, 0}, {+1, -1, 0}, {0, +1, 0}, {0, 0, 1}};
+      const Polyhedron tetrahedron{{-1, -1, 0}, {+1, -1, 0}, {0, +1, 0}, {0, 0, 1}};
 
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, 0, 1}, {0, 0, 2}},
+        Polyhedron{{0, 0, 1}, {0, 0, 2}},
         tetrahedron)); // one shared point
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0.0, -0.9999, 0.0}, {0, -2, 0}},
+        Polyhedron{{0.0, -0.9999, 0.0}, {0, -2, 0}},
         tetrahedron)); // edge point on polyhedron edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, 0, 0}, {0, 0, -1}},
+        Polyhedron{{0, 0, 0}, {0, 0, -1}},
         tetrahedron)); // edge point on polyhedron face
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-1, -1, 0}, {+1, -1, 0}},
+        Polyhedron{{-1, -1, 0}, {+1, -1, 0}},
         tetrahedron)); // shared edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0.0, 0.0, 0.5}, {0, 0, 2}},
+        Polyhedron{{0.0, 0.0, 0.5}, {0, 0, 2}},
         tetrahedron)); // polyhedron contains one edge point
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0.0, 0.0, 0.2}, {0.0, 0.0, 0.7}},
+        Polyhedron{{0.0, 0.0, 0.2}, {0.0, 0.0, 0.7}},
         tetrahedron)); // polyhedron contains both edge points
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, 0, -1}, {0, 0, 2}},
+        Polyhedron{{0, 0, -1}, {0, 0, 2}},
         tetrahedron)); // edge penetrates polyhedron
 
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{-2, -2, -1}, {2, 2, -1}},
+        Polyhedron{{-2, -2, -1}, {2, 2, -1}},
         tetrahedron)); // no intersection
     }
 
     SECTION("With two polygons on the same plane")
     {
-      const Polyhedron3d square{{-1, -1, 0}, {+1, -1, 0}, {+1, +1, 0}, {-1, +1, 0}};
+      const Polyhedron square{{-1, -1, 0}, {+1, -1, 0}, {+1, +1, 0}, {-1, +1, 0}};
 
       // shared vertex:
       CHECK(
-        mutuallyIntersects(Polyhedron3d{{+1, +1, 0}, {+2, +1, 0}, {+1, +2, 0}}, square));
+        mutuallyIntersects(Polyhedron{{+1, +1, 0}, {+2, +1, 0}, {+1, +2, 0}}, square));
 
       // shared edge
-      CHECK(
-        mutuallyIntersects(Polyhedron3d{{-1, +1, 0}, {+1, +1, 0}, {0, +2, 0}}, square));
+      CHECK(mutuallyIntersects(Polyhedron{{-1, +1, 0}, {+1, +1, 0}, {0, +2, 0}}, square));
 
       // edge contains other edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-2, -1, 0},
           {+2, -1, 0},
           {+2, +1, 0},
@@ -1840,33 +1907,32 @@ TEST_CASE("Polyhedron")
 
       // one contains vertex of another
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, 0, 0}, {+2, 0, 0}, {+2, +2, 0}, {0, +2, 0}}, square));
+        Polyhedron{{0, 0, 0}, {+2, 0, 0}, {+2, +2, 0}, {0, +2, 0}}, square));
 
       // one contains another entirely
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-2, -2, 0}, {+2, -2, 0}, {+2, +2, 0}, {-2, +2, 0}}, square));
+        Polyhedron{{-2, -2, 0}, {+2, -2, 0}, {+2, +2, 0}, {-2, +2, 0}}, square));
 
       // one penetrates the other
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-2, -0.5, 0}, {+2, -0.5, 0}, {+2, +0.5, 0}, {-2, +0.5, 0}},
-        square));
+        Polyhedron{{-2, -0.5, 0}, {+2, -0.5, 0}, {+2, +0.5, 0}, {-2, +0.5, 0}}, square));
 
       // no intersection
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{+2, +2, 0}, {+3, +2, 0}, {+3, +3, 0}, {+3, +3, 0}}, square));
+        Polyhedron{{+2, +2, 0}, {+3, +2, 0}, {+3, +3, 0}, {+3, +3, 0}}, square));
     }
 
     SECTION("With two polygons on different planes")
     {
-      const Polyhedron3d square{{-1, -1, 0}, {+1, -1, 0}, {+1, +1, 0}, {-1, +1, 0}};
+      const Polyhedron square{{-1, -1, 0}, {+1, -1, 0}, {+1, +1, 0}, {-1, +1, 0}};
 
       // shared vertex
       CHECK(
-        mutuallyIntersects(Polyhedron3d{{-1, -1, 0}, {-2, -1, 0}, {-2, -1, 1}}, square));
+        mutuallyIntersects(Polyhedron{{-1, -1, 0}, {-2, -1, 0}, {-2, -1, 1}}, square));
 
       // vertex on edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {0, -1, 0},
           {0, -2, 0},
           {0, -1, 1},
@@ -1876,28 +1942,28 @@ TEST_CASE("Polyhedron")
 
       // shared edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-1, -1, 0}, {+1, -1, 0}, {+1, -1, 1}, {-1, -1, 1}}, square));
+        Polyhedron{{-1, -1, 0}, {+1, -1, 0}, {+1, -1, 1}, {-1, -1, 1}}, square));
 
       // edges intersect
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, -1, -1}, {0, -1, +1}, {0, -2, +1}, {0, -2, -1}}, square));
+        Polyhedron{{0, -1, -1}, {0, -1, +1}, {0, -2, +1}, {0, -2, -1}}, square));
 
       // partial penetration (one edge penetrates each)
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{0, 0, -1}, {0, 0, +1}, {2, 0, +1}, {2, 0, -1}}, square));
+        Polyhedron{{0, 0, -1}, {0, 0, +1}, {2, 0, +1}, {2, 0, -1}}, square));
 
       // full penetration (two edges penetrate)
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-2, 0, -2}, {-2, 0, +2}, {+2, 0, -2}, {+2, 0, +2}}, square));
+        Polyhedron{{-2, 0, -2}, {-2, 0, +2}, {+2, 0, -2}, {+2, 0, +2}}, square));
 
       // no intersection
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{{-1, 0, 5}, {+1, 0, 5}, {-1, 0, 6}, {+1, 0, 6}}, square));
+        Polyhedron{{-1, 0, 5}, {+1, 0, 5}, {-1, 0, 6}, {+1, 0, 6}}, square));
     }
 
     SECTION("With a polygon on the same plane as a polyhedron face")
     {
-      const Polyhedron3d cube{
+      const Polyhedron cube{
         {-1, -1, -1},
         {-1, -1, +1},
         {-1, +1, -1},
@@ -1912,7 +1978,7 @@ TEST_CASE("Polyhedron")
 
       // shared vertex
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {+1, +1, +1},
           {+2, +1, +1},
           {+2, +2, +1},
@@ -1921,15 +1987,15 @@ TEST_CASE("Polyhedron")
 
       // shared edge
       CHECK(
-        mutuallyIntersects(Polyhedron3d{{+1, +1, +1}, {-1, +1, +1}, {+1, +2, +1}}, cube));
+        mutuallyIntersects(Polyhedron{{+1, +1, +1}, {-1, +1, +1}, {+1, +2, +1}}, cube));
 
       // edge contains other edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-0.5, +1.0, +1.0}, {+0.5, +1.0, +1.0}, {+0.5, +2.0, +1.0}}, cube));
+        Polyhedron{{-0.5, +1.0, +1.0}, {+0.5, +1.0, +1.0}, {+0.5, +2.0, +1.0}}, cube));
 
       // one contains vertex of another
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {+0, +0, +1},
           {+2, +0, +1},
           {+2, +2, +1},
@@ -1939,7 +2005,7 @@ TEST_CASE("Polyhedron")
 
       // one contains another entirely
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-0.5, -0.5, +1.0},
           {-0.5, +0.5, +1.0},
           {+0.5, +0.5, +1.0},
@@ -1947,7 +2013,7 @@ TEST_CASE("Polyhedron")
         },
         cube));
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-2.5, -2.5, +1.0},
           {-2.5, +2.5, +1.0},
           {+2.5, +2.5, +1.0},
@@ -1957,7 +2023,7 @@ TEST_CASE("Polyhedron")
 
       // one penetrates the other
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-2.0, -0.5, +1.0},
           {+2.0, -0.5, +1.0},
           {-2.0, +0.5, +1.0},
@@ -1967,7 +2033,7 @@ TEST_CASE("Polyhedron")
 
       // no intersection
       CHECK(mutuallyNotIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {+2, +2, +1},
           {+3, +2, +1},
           {+3, +3, +1},
@@ -1978,7 +2044,7 @@ TEST_CASE("Polyhedron")
 
     SECTION("With a polygon and a polyhedron in an arbitrary orientation")
     {
-      const Polyhedron3d cube{
+      const Polyhedron cube{
         {-1, -1, -1},
         {-1, -1, +1},
         {-1, +1, -1},
@@ -1991,21 +2057,21 @@ TEST_CASE("Polyhedron")
 
       // shared vertex
       CHECK(
-        mutuallyIntersects(Polyhedron3d{{+1, +1, +1}, {+2, +1, +2}, {+2, +2, +2}}, cube));
+        mutuallyIntersects(Polyhedron{{+1, +1, +1}, {+2, +1, +2}, {+2, +2, +2}}, cube));
 
       // polygon vertex on polyhedron edge
       CHECK(
-        mutuallyIntersects(Polyhedron3d{{+0, +1, +1}, {+2, +1, +2}, {+2, +2, +2}}, cube));
+        mutuallyIntersects(Polyhedron{{+0, +1, +1}, {+2, +1, +2}, {+2, +2, +2}}, cube));
 
       // polyhedron vertex on polygon edge
-      CHECK(mutuallyIntersects(Polyhedron3d{{0, 2, 1}, {2, 0, 1}, {0, 0, 2}}, cube));
+      CHECK(mutuallyIntersects(Polyhedron{{0, 2, 1}, {2, 0, 1}, {0, 0, 2}}, cube));
 
       // shared edge
-      CHECK(mutuallyIntersects(Polyhedron3d{{-1, 1, 1}, {+1, 1, 1}, {0, 2, 2}}, cube));
+      CHECK(mutuallyIntersects(Polyhedron{{-1, 1, 1}, {+1, 1, 1}, {0, 2, 2}}, cube));
 
       // polygon edge inside polyhedron edge
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-0.5, 1.0, 1.0},
           {+0.5, 1.0, 1.0},
           {0, 2, 2},
@@ -2013,14 +2079,14 @@ TEST_CASE("Polyhedron")
         cube));
 
       // polyhedorn edge inside polygon edge
-      CHECK(mutuallyIntersects(Polyhedron3d{{-2, 1, 1}, {+2, 1, 1}, {0, 2, 2}}, cube));
+      CHECK(mutuallyIntersects(Polyhedron{{-2, 1, 1}, {+2, 1, 1}, {0, 2, 2}}, cube));
 
       // edges intersect
-      CHECK(mutuallyIntersects(Polyhedron3d{{0, -2, 0}, {0, 0, 2}, {0, -2, 2}}, cube));
+      CHECK(mutuallyIntersects(Polyhedron{{0, -2, 0}, {0, 0, 2}, {0, -2, 2}}, cube));
 
       // penetration (two polygon edges intersect)
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {0, 0, 0},
           {0, -3, 0},
           {3, 0, 2},
@@ -2029,17 +2095,55 @@ TEST_CASE("Polyhedron")
 
       // polyhedron contains polygon
       CHECK(mutuallyIntersects(
-        Polyhedron3d{{-0.5, 0.0, 0.0}, {0.0, 0.5, 0.0}, {0.0, 0.0, 0.5}}, cube));
+        Polyhedron{{-0.5, 0.0, 0.0}, {0.0, 0.5, 0.0}, {0.0, 0.0, 0.5}}, cube));
 
       // polygon slices polyhedron (surrounds it)
       CHECK(mutuallyIntersects(
-        Polyhedron3d{
+        Polyhedron{
           {-2, -2, 0},
           {-2, +2, 0},
           {+2, -2, 0},
           {+2, +2, 0},
         },
         cube));
+    }
+  }
+
+  SECTION("facePointStatus")
+  {
+    constexpr auto epsilon = vm::constants<double>::point_status_epsilon();
+
+    SECTION("Returns the position of a point relative to the face's plane")
+    {
+      const auto cuboid = Polyhedron{vm::bbox3d{{-16, -32, -64}, {16, 32, 64}}};
+      const auto topFace = cuboid.pickFace(vm::ray3d{{0, 0, 128}, {0, 0, -1}});
+      REQUIRE(topFace);
+
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {0, 0, 65}, epsilon)
+        == vm::plane_status::above);
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {128, 0, 64}, epsilon)
+        == vm::plane_status::inside);
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {0, 0, 63}, epsilon)
+        == vm::plane_status::below);
+    }
+
+    SECTION("Uses the face's plane if the vertices are colinear")
+    {
+      auto polygon = Polyhedron{{0, 0, 0}, {128, 0, 0}, {64, 0.0625, 0}};
+      REQUIRE(polygon.polygon());
+
+      // moves the third vertex onto the line through the other two
+      polygon.correctVertices(0, 0.1);
+      REQUIRE(polygon.polygon());
+      REQUIRE(polygon.hasVertex({64, 0, 0}));
+
+      const auto& normal = polygon.face(0).plane.normal;
+      CHECK(polygon.facePointStatus(0, normal, epsilon) == vm::plane_status::above);
+      CHECK(polygon.facePointStatus(0, {32, 0, 0}, epsilon) == vm::plane_status::inside);
+      CHECK(polygon.facePointStatus(0, -normal, epsilon) == vm::plane_status::below);
     }
   }
 
@@ -2054,7 +2158,7 @@ TEST_CASE("Polyhedron")
     const auto p7 = vm::vec3d{+64, +64, -64};
     const auto p8 = vm::vec3d{+64, +64, +64};
 
-    const auto cube = Polyhedron3d{p1, p2, p3, p4, p5, p6, p7, p8};
+    const auto cube = Polyhedron{p1, p2, p3, p4, p5, p6, p7, p8};
 
     SECTION("With a ray that hits the top face")
     {
@@ -2063,7 +2167,7 @@ TEST_CASE("Polyhedron")
       const auto hit = cube.pickFace(ray);
       REQUIRE(hit.has_value());
       CHECK(hit->distance == vm::approx{136.0});
-      CHECK(hit->face.plane().normal == vm::vec3d{0, 0, 1});
+      CHECK(cube.face(hit->face).plane.normal == vm::vec3d{0, 0, 1});
     }
 
     SECTION("With a ray that misses the cube")

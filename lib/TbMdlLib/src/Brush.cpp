@@ -22,7 +22,7 @@
 #include "mdl/BrushFace.h"
 #include "mdl/BrushGeometry.h"
 #include "mdl/MapFormat.h"
-#include "mdl/Polyhedron_Matcher.h"
+#include "mdl/PolyhedronMatcher.h"
 #include "mdl/UvCoordSystem.h"
 
 #include "kd/contracts.h"
@@ -56,16 +56,6 @@ namespace tb::mdl
 
 namespace
 {
-
-class CopyCallback : public BrushGeometry::CopyCallback
-{
-public:
-  void faceWasCopied(
-    const BrushFaceGeometry* original, BrushFaceGeometry* copy) const override
-  {
-    copy->setPayload(original->payload());
-  }
-};
 
 const BrushFace* findBestMatchingFace(
   const BrushFace& face, const std::vector<const BrushFace*>& candidates)
@@ -107,32 +97,35 @@ const BrushFace* findBestMatchingFace(
  * vertices.
  */
 bool isPlaneUnchanged(
-  const BrushFaceGeometry& oldGeometry, const BrushFaceGeometry& newGeometry)
+  const BrushGeometry& oldGeometry,
+  const size_t oldFaceIndex,
+  const BrushGeometry& newGeometry,
+  const size_t newFaceIndex)
 {
-  const auto& oldPlane = oldGeometry.plane();
-  return vm::dot(newGeometry.plane().normal, oldPlane.normal) > 0.0
-         && std::ranges::all_of(newGeometry.vertexPositions(), [&](const auto& position) {
-              return oldPlane.point_status(position) == vm::plane_status::inside
-                     || oldGeometry.hasVertexPosition(position);
-            });
+  const auto& oldPlane = oldGeometry.face(oldFaceIndex).plane;
+  return vm::dot(newGeometry.face(newFaceIndex).plane.normal, oldPlane.normal) > 0.0
+         && std::ranges::all_of(
+           newGeometry.faceVertices(newFaceIndex), [&](const auto& position) {
+             return oldPlane.point_status(position) == vm::plane_status::inside
+                    || oldGeometry.faceHasVertex(oldFaceIndex, position);
+           });
 }
 
 BrushGeometry removeVerticesFromGeometry(
-  const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertexPositions)
+  const BrushGeometry& geometry, const std::vector<vm::vec3d>& vertices)
 {
   auto points = std::vector<vm::vec3d>{};
   points.reserve(geometry.vertexCount());
 
-  for (const auto* vertex : geometry.vertices())
+  for (const auto& position : geometry.vertices())
   {
-    const auto& position = vertex->position();
-    if (!kdl::ranges::contains(vertexPositions, position))
+    if (!kdl::ranges::contains(vertices, position))
     {
       points.push_back(position);
     }
   }
 
-  return BrushGeometry{points};
+  return BrushGeometry{std::move(points)};
 }
 
 BrushGeometry snappedGeometry(const BrushGeometry& geometry, const double snapToF)
@@ -140,9 +133,9 @@ BrushGeometry snappedGeometry(const BrushGeometry& geometry, const double snapTo
   auto points = std::vector<vm::vec3d>{};
   points.reserve(geometry.vertexCount());
 
-  for (const auto* vertex : geometry.vertices())
+  for (const auto& position : geometry.vertices())
   {
-    points.push_back(snapToF * vm::round(vertex->position() / snapToF));
+    points.push_back(snapToF * vm::round(position / snapToF));
   }
 
   return BrushGeometry{std::move(points)};
@@ -157,18 +150,15 @@ Brush::Brush() {}
 Brush::Brush(const Brush& other)
   : m_faces{other.m_faces}
   , m_geometry{
-      other.m_geometry
-        ? std::make_unique<BrushGeometry>(*other.m_geometry, CopyCallback())
-        : nullptr}
+      other.m_geometry ? std::make_unique<BrushGeometry>(*other.m_geometry) : nullptr}
 {
   if (m_geometry)
   {
-    for (auto* faceGeometry : m_geometry->faces())
+    for (size_t i = 0; i < m_geometry->faceCount(); ++i)
     {
-      if (const auto faceIndex = faceGeometry->payload())
+      if (const auto faceIndex = m_geometry->face(i).payload)
       {
-        auto& face = m_faces[*faceIndex];
-        face.setGeometry(faceGeometry);
+        m_faces[*faceIndex].setGeometry(m_geometry.get(), i);
       }
     }
   }
@@ -205,24 +195,16 @@ Result<void> Brush::updateGeometryFromFaces(const vm::bbox3d& worldBounds)
 
   auto geometry = std::make_unique<BrushGeometry>(worldBounds);
 
-  for (size_t i = 0u; i < m_faces.size(); ++i)
+  const auto planes =
+    m_faces | std::views::transform([](const auto& face) { return face.boundary(); })
+    | kdl::ranges::to<std::vector>();
+  if (!geometry->clip(planes))
   {
-    auto& face = m_faces[i];
-    const auto result = geometry->clip(face.boundary());
-    if (result.success())
-    {
-      auto* faceGeometry = result.face();
-      face.setGeometry(faceGeometry);
-      faceGeometry->setPayload(i);
-    }
-    else if (result.empty())
-    {
-      return Error{"Brush is empty"};
-    }
+    return Error{"Brush is empty"};
   }
 
-  // Correct vertex positions and heal short edges
-  geometry->correctVertexPositions();
+  // Correct vertices and heal short edges
+  geometry->correctVertices();
   if (!geometry->healEdges())
   {
     return Error{"Brush is invalid"};
@@ -232,12 +214,13 @@ Result<void> Brush::updateGeometryFromFaces(const vm::bbox3d& worldBounds)
   auto remainingFaces = std::vector<BrushFace>{};
   remainingFaces.reserve(m_faces.size());
 
-  for (auto* faceGeometry : geometry->faces())
+  for (size_t i = 0; i < geometry->faceCount(); ++i)
   {
-    if (const auto faceIndex = faceGeometry->payload())
+    if (const auto faceIndex = geometry->face(i).payload)
     {
-      remainingFaces.push_back(std::move(m_faces[*faceIndex]));
-      faceGeometry->setPayload(remainingFaces.size() - 1u);
+      auto& face = remainingFaces.emplace_back(std::move(m_faces[*faceIndex]));
+      face.setGeometry(geometry.get(), i);
+      geometry->setFacePayload(i, i);
     }
     else
     {
@@ -341,9 +324,8 @@ bool Brush::fullySpecified() const
 {
   contract_pre(m_geometry != nullptr);
 
-  return std::ranges::all_of(m_geometry->faces(), [](const auto* face) {
-    return face->payload() != std::nullopt;
-  });
+  return std::ranges::all_of(
+    m_geometry->faces(), [](const auto& face) { return face.payload != std::nullopt; });
 }
 
 void Brush::cloneFaceAttributesFrom(const Brush& brush)
@@ -458,35 +440,28 @@ size_t Brush::vertexCount() const
   return m_geometry->vertexCount();
 }
 
-const Brush::VertexList& Brush::vertices() const
+const std::vector<vm::vec3d>& Brush::vertices() const
 {
   contract_pre(m_geometry != nullptr);
 
   return m_geometry->vertices();
 }
 
-const std::vector<vm::vec3d> Brush::vertexPositions() const
-{
-  contract_pre(m_geometry != nullptr);
-
-  return m_geometry->vertexPositions();
-}
-
 bool Brush::hasVertex(const vm::vec3d& position, const double epsilon) const
 {
   contract_pre(m_geometry != nullptr);
 
-  return m_geometry->findVertexByPosition(position, epsilon) != nullptr;
+  return m_geometry->findVertexByPosition(position, epsilon) != std::nullopt;
 }
 
-vm::vec3d Brush::findClosestVertexPosition(const vm::vec3d& position) const
+vm::vec3d Brush::findClosestVertex(const vm::vec3d& position) const
 {
   contract_pre(m_geometry != nullptr);
 
-  return m_geometry->findClosestVertex(position)->position();
+  return m_geometry->vertex(*m_geometry->findClosestVertex(position));
 }
 
-std::vector<vm::vec3d> Brush::findClosestVertexPositions(
+std::vector<vm::vec3d> Brush::findClosestVertices(
   const std::vector<vm::vec3d>& positions) const
 {
   contract_pre(m_geometry != nullptr);
@@ -497,9 +472,9 @@ std::vector<vm::vec3d> Brush::findClosestVertexPositions(
   for (const auto& position : positions)
   {
     if (
-      const auto* newVertex = m_geometry->findClosestVertex(position, CloseVertexEpsilon))
+      const auto newVertex = m_geometry->findClosestVertex(position, CloseVertexEpsilon))
     {
-      result.push_back(newVertex->position());
+      result.push_back(m_geometry->vertex(*newVertex));
     }
   }
 
@@ -517,11 +492,10 @@ std::vector<vm::segment3d> Brush::findClosestEdgePositions(
   for (const auto& edgePosition : positions)
   {
     if (
-      const auto* newEdge = m_geometry->findClosestEdge(
+      const auto newEdge = m_geometry->findClosestEdge(
         edgePosition.start(), edgePosition.end(), CloseVertexEpsilon))
     {
-      result.emplace_back(
-        newEdge->firstVertex()->position(), newEdge->secondVertex()->position());
+      result.push_back(m_geometry->edgeSegment(m_geometry->edges()[*newEdge]));
     }
   }
 
@@ -539,10 +513,11 @@ std::vector<vm::polygon3d> Brush::findClosestFacePositions(
   for (const auto& facePosition : positions)
   {
     if (
-      const auto* newFace =
+      const auto newFace =
         m_geometry->findClosestFace(facePosition.vertices(), CloseVertexEpsilon))
     {
-      result.emplace_back(newFace->vertexPositions());
+      result.emplace_back(
+        m_geometry->faceVertices(*newFace) | kdl::ranges::to<std::vector>());
     }
   }
 
@@ -553,7 +528,8 @@ bool Brush::hasEdge(const vm::segment3d& edge, const double epsilon) const
 {
   contract_pre(m_geometry != nullptr);
 
-  return m_geometry->findEdgeByPositions(edge.start(), edge.end(), epsilon) != nullptr;
+  return m_geometry->findEdgeByPositions(edge.start(), edge.end(), epsilon)
+         != std::nullopt;
 }
 
 bool Brush::hasFace(const vm::polygon3d& face, const double epsilon) const
@@ -570,11 +546,18 @@ size_t Brush::edgeCount() const
   return m_geometry->edgeCount();
 }
 
-const Brush::EdgeList& Brush::edges() const
+const std::vector<BrushGeometry::Edge>& Brush::edges() const
 {
   contract_pre(m_geometry != nullptr);
 
   return m_geometry->edges();
+}
+
+vm::segment3d Brush::edgeSegment(const BrushGeometry::Edge& edge) const
+{
+  contract_pre(m_geometry != nullptr);
+
+  return m_geometry->edgeSegment(edge);
 }
 
 bool Brush::containsPoint(const vm::vec3d& point) const
@@ -589,22 +572,21 @@ bool Brush::containsPoint(const vm::vec3d& point) const
   });
 }
 
-std::vector<const BrushFace*> Brush::incidentFaces(const BrushVertex* vertex) const
+std::vector<const BrushFace*> Brush::incidentFaces(const vm::vec3d& vertex) const
 {
+  contract_pre(m_geometry != nullptr);
+
   auto result = std::vector<const BrushFace*>{};
-  result.reserve(m_faces.size());
-
-  auto* first = vertex->leaving();
-  auto* current = first;
-  do
+  if (const auto vertexIndex = m_geometry->findVertexByPosition(vertex))
   {
-    if (const auto faceIndex = current->face()->payload())
+    for (const auto faceIndex : m_geometry->incidentFaces(*vertexIndex))
     {
-      result.push_back(&m_faces[*faceIndex]);
+      if (const auto brushFaceIndex = m_geometry->face(faceIndex).payload)
+      {
+        result.push_back(&m_faces[*brushFaceIndex]);
+      }
     }
-    current = current->nextIncident();
-  } while (current != first);
-
+  }
   return result;
 }
 
@@ -618,11 +600,11 @@ bool Brush::canTransformVertices(
 
 Result<void> Brush::transformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   const vm::mat4x4d& transform,
   const bool uvLock)
 {
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 bool Brush::canAddVertex(const vm::bbox3d& worldBounds, const vm::vec3d& position) const
@@ -635,7 +617,7 @@ bool Brush::canAddVertex(const vm::bbox3d& worldBounds, const vm::vec3d& positio
   }
 
   auto newGeometry = BrushGeometry{
-    kdl::views::concat(m_geometry->vertexPositions(), std::vector<vm::vec3d>{position})
+    kdl::views::concat(m_geometry->vertices(), std::vector<vm::vec3d>{position})
     | kdl::ranges::to<std::vector>()};
 
   return newGeometry.hasVertex(position);
@@ -644,10 +626,10 @@ bool Brush::canAddVertex(const vm::bbox3d& worldBounds, const vm::vec3d& positio
 Result<void> Brush::addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& position)
 {
   auto newGeometry = BrushGeometry{
-    kdl::views::concat(m_geometry->vertexPositions(), std::vector<vm::vec3d>{position})
+    kdl::views::concat(m_geometry->vertices(), std::vector<vm::vec3d>{position})
     | kdl::ranges::to<std::vector>()};
 
-  const auto matcher = PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
+  const auto matcher = PolyhedronMatcher{*m_geometry, newGeometry};
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry)
          | kdl::and_then([&]() -> Result<void> {
              if (!hasVertex(position, CloseVertexEpsilon))
@@ -659,24 +641,23 @@ Result<void> Brush::addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& po
 }
 
 bool Brush::canRemoveVertices(
-  const vm::bbox3d& /* worldBounds */,
-  const std::vector<vm::vec3d>& vertexPositions) const
+  const vm::bbox3d& /* worldBounds */, const std::vector<vm::vec3d>& vertices) const
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
+  contract_pre(!vertices.empty());
 
-  return removeVerticesFromGeometry(*m_geometry, vertexPositions).polyhedron();
+  return removeVerticesFromGeometry(*m_geometry, vertices).polyhedron();
 }
 
 Result<void> Brush::removeVertices(
-  const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertexPositions)
+  const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertices)
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
-  contract_pre(canRemoveVertices(worldBounds, vertexPositions));
+  contract_pre(!vertices.empty());
+  contract_pre(canRemoveVertices(worldBounds, vertices));
 
-  const auto newGeometry = removeVerticesFromGeometry(*m_geometry, vertexPositions);
-  const auto matcher = PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
+  const auto newGeometry = removeVerticesFromGeometry(*m_geometry, vertices);
+  const auto matcher = PolyhedronMatcher{*m_geometry, newGeometry};
 
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry);
 }
@@ -697,9 +678,8 @@ Result<void> Brush::snapVertices(
   const auto newGeometry = snappedGeometry(*m_geometry, snapToF);
 
   auto vertexMapping = kdl::flat_map<vm::vec3d, vm::vec3d>{};
-  for (const auto* vertex : m_geometry->vertices())
+  for (const auto& origin : m_geometry->vertices())
   {
-    const auto& origin = vertex->position();
     if (const auto destination = snapToF * round(origin / snapToF);
         newGeometry.hasVertex(destination))
     {
@@ -707,8 +687,7 @@ Result<void> Brush::snapVertices(
     }
   }
 
-  const auto matcher =
-    PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
+  const auto matcher = PolyhedronMatcher{*m_geometry, newGeometry, vertexMapping};
 
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry, uvLock);
 }
@@ -721,13 +700,10 @@ bool Brush::canTransformEdges(
   contract_pre(m_geometry != nullptr);
   contract_pre(!edgePositions.empty());
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::segment3d::get_vertices(
-    std::begin(edgePositions),
-    std::end(edgePositions),
-    std::back_inserter(vertexPositions));
-  const auto result =
-    doCanTransformVertices(worldBounds, vertexPositions, transform, false);
+    std::begin(edgePositions), std::end(edgePositions), std::back_inserter(vertices));
+  const auto result = doCanTransformVertices(worldBounds, vertices, transform, false);
 
   if (!result.success)
   {
@@ -748,12 +724,10 @@ Result<void> Brush::transformEdges(
   // too expensive for contract_pre
   assert(canTransformEdges(worldBounds, edgePositions, transform));
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::segment3d::get_vertices(
-    std::begin(edgePositions),
-    std::end(edgePositions),
-    std::back_inserter(vertexPositions));
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+    std::begin(edgePositions), std::end(edgePositions), std::back_inserter(vertices));
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 bool Brush::canTransformFaces(
@@ -764,13 +738,10 @@ bool Brush::canTransformFaces(
   contract_pre(m_geometry != nullptr);
   contract_pre(!facePositions.empty());
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::polygon3d::get_vertices(
-    std::begin(facePositions),
-    std::end(facePositions),
-    std::back_inserter(vertexPositions));
-  const auto result =
-    doCanTransformVertices(worldBounds, vertexPositions, transform, false);
+    std::begin(facePositions), std::end(facePositions), std::back_inserter(vertices));
+  const auto result = doCanTransformVertices(worldBounds, vertices, transform, false);
 
   if (!result.success)
   {
@@ -791,12 +762,10 @@ Result<void> Brush::transformFaces(
   // too expensive for contract_pre
   assert(canTransformFaces(worldBounds, facePositions, transform));
 
-  auto vertexPositions = std::vector<vm::vec3d>{};
+  auto vertices = std::vector<vm::vec3d>{};
   vm::polygon3d::get_vertices(
-    std::begin(facePositions),
-    std::end(facePositions),
-    std::back_inserter(vertexPositions));
-  return doTransformVertices(worldBounds, vertexPositions, transform, uvLock);
+    std::begin(facePositions), std::end(facePositions), std::back_inserter(vertices));
+  return doTransformVertices(worldBounds, vertices, transform, uvLock);
 }
 
 Brush::CanTransformVerticesResult::CanTransformVerticesResult(
@@ -852,20 +821,20 @@ Brush::CanTransformVerticesResult Brush::CanTransformVerticesResult::accept(
  */
 Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   vm::mat4x4d transform,
   const bool allowVertexRemoval) const
 {
   // Should never occur, takes care of the first row.
   if (
-    vertexPositions.empty()
+    vertices.empty()
     || vm::is_equal(transform, vm::mat4x4d::identity(), vm::Cd::almost_zero()))
   {
     return CanTransformVerticesResult::reject();
   }
 
   const auto vertexSet =
-    kdl::flat_set<vm::vec3d>{std::begin(vertexPositions), std::end(vertexPositions)};
+    kdl::flat_set<vm::vec3d>{std::begin(vertices), std::end(vertices)};
 
   auto remainingPoints = std::vector<vm::vec3d>{};
   remainingPoints.reserve(vertexCount());
@@ -876,9 +845,8 @@ Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
   auto resultPoints = std::vector<vm::vec3d>{};
   resultPoints.reserve(vertexCount());
 
-  for (const auto* vertex : m_geometry->vertices())
+  for (const auto& position : m_geometry->vertices())
   {
-    const auto& position = vertex->position();
     if (!vertexSet.count(position))
     {
       // the vertex is not transformed
@@ -913,7 +881,7 @@ Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
   if (!allowVertexRemoval)
   {
     // All moving vertices must still be present in the result
-    if (!std::ranges::all_of(transformed.vertexPositions(), [&](const auto& vertex) {
+    if (!std::ranges::all_of(transformed.vertices(), [&](const auto& vertex) {
           return result.hasVertex(transform * vertex);
         }))
     {
@@ -953,21 +921,22 @@ Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
 
   // Now check if any of the moving vertices would travel through the remaining fragment
   // and out the other side.
-  for (const auto* vertex : transformed.vertices())
+  for (const auto& oldPos : transformed.vertices())
   {
-    const auto& oldPos = vertex->position();
     const auto newPos = transform * oldPos;
 
-    for (const auto* face : remaining.faces())
+    for (size_t faceIndex = 0; faceIndex < remaining.faceCount(); ++faceIndex)
     {
       if (
-        face->pointStatus(oldPos, vm::constants<double>::point_status_epsilon())
+        remaining.facePointStatus(
+          faceIndex, oldPos, vm::constants<double>::point_status_epsilon())
           == vm::plane_status::below
-        && face->pointStatus(newPos, vm::constants<double>::point_status_epsilon())
+        && remaining.facePointStatus(
+             faceIndex, newPos, vm::constants<double>::point_status_epsilon())
              == vm::plane_status::above)
       {
         const auto ray = vm::ray3d{oldPos, normalize(newPos - oldPos)};
-        if (face->intersectWithRay(ray, vm::side::back))
+        if (remaining.intersectFaceWithRay(faceIndex, ray, vm::side::back))
         {
           return CanTransformVerticesResult::reject();
         }
@@ -980,23 +949,22 @@ Brush::CanTransformVerticesResult Brush::doCanTransformVertices(
 
 Result<void> Brush::doTransformVertices(
   const vm::bbox3d& worldBounds,
-  const std::vector<vm::vec3d>& vertexPositions,
+  const std::vector<vm::vec3d>& vertices,
   const vm::mat4x4d& transform,
   const bool uvLock)
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!vertexPositions.empty());
+  contract_pre(!vertices.empty());
 
   // too expensive for contract_pre
-  assert(canTransformVertices(worldBounds, vertexPositions, transform));
+  assert(canTransformVertices(worldBounds, vertices, transform));
 
   auto newVertices = std::vector<vm::vec3d>{};
   newVertices.reserve(vertexCount());
 
-  for (const auto* vertex : m_geometry->vertices())
+  for (const auto& position : m_geometry->vertices())
   {
-    const auto& position = vertex->position();
-    if (kdl::ranges::contains(vertexPositions, position))
+    if (kdl::ranges::contains(vertices, position))
     {
       newVertices.push_back(transform * position);
     }
@@ -1009,36 +977,36 @@ Result<void> Brush::doTransformVertices(
   auto newGeometry = BrushGeometry{newVertices};
 
   auto vertexMapping = kdl::flat_map<vm::vec3d, vm::vec3d>{};
-  for (auto* oldVertex : m_geometry->vertices())
+  for (const auto& oldPosition : m_geometry->vertices())
   {
-    const auto& oldPosition = oldVertex->position();
-    const auto transformed = kdl::ranges::contains(vertexPositions, oldPosition);
+    const auto transformed = kdl::ranges::contains(vertices, oldPosition);
     const auto newPosition = transformed ? transform * oldPosition : oldPosition;
-    const auto* newVertex =
-      newGeometry.findClosestVertex(newPosition, CloseVertexEpsilon);
-    if (newVertex != nullptr)
+    if (
+      const auto newVertex =
+        newGeometry.findClosestVertex(newPosition, CloseVertexEpsilon))
     {
-      vertexMapping.insert(std::make_pair(oldPosition, newVertex->position()));
+      vertexMapping.insert(std::make_pair(oldPosition, newGeometry.vertex(*newVertex)));
     }
   }
 
-  const auto matcher =
-    PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
+  const auto matcher = PolyhedronMatcher{*m_geometry, newGeometry, vertexMapping};
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry, uvLock);
 }
 
 std::optional<vm::mat4x4d> Brush::findTransformForUvLock(
-  const PolyhedronMatcher<BrushGeometry>& matcher,
-  BrushFaceGeometry* left,
-  BrushFaceGeometry* right)
+  const PolyhedronMatcher& matcher,
+  const BrushGeometry& leftGeometry,
+  const size_t leftFaceIndex,
+  const BrushGeometry& rightGeometry,
+  const size_t rightFaceIndex)
 {
   auto unmovedVerts = std::vector<vm::vec3d>{};
   auto movedVerts = std::vector<std::pair<vm::vec3d, vm::vec3d>>{};
 
   matcher.visitMatchingVertexPairs(
-    left, right, [&](BrushVertex* leftVertex, BrushVertex* rightVertex) {
-      const auto leftPosition = leftVertex->position();
-      const auto rightPosition = rightVertex->position();
+    leftFaceIndex, rightFaceIndex, [&](const auto leftVertex, const auto rightVertex) {
+      const auto& leftPosition = leftGeometry.vertex(leftVertex);
+      const auto& rightPosition = rightGeometry.vertex(rightVertex);
 
       if (vm::is_equal(leftPosition, rightPosition, vm::constants<double>::almost_zero()))
       {
@@ -1095,13 +1063,15 @@ std::optional<vm::mat4x4d> Brush::findTransformForUvLock(
 }
 
 void Brush::applyUvLock(
-  const PolyhedronMatcher<BrushGeometry>& matcher,
-  const BrushFace& leftFace,
-  BrushFace& rightFace)
+  const PolyhedronMatcher& matcher, const BrushFace& leftFace, BrushFace& rightFace)
 {
   if (
-    const auto M =
-      findTransformForUvLock(matcher, leftFace.geometry(), rightFace.geometry()))
+    const auto M = findTransformForUvLock(
+      matcher,
+      *leftFace.geometry(),
+      leftFace.geometryFaceIndex(),
+      *rightFace.geometry(),
+      rightFace.geometryFaceIndex()))
   {
 
     // We want to re-set the alignment of `rightFace` using the alignment from M *
@@ -1131,25 +1101,25 @@ void Brush::applyUvLock(
 
 Result<void> Brush::updateFacesFromGeometry(
   const vm::bbox3d& worldBounds,
-  const PolyhedronMatcher<BrushGeometry>& matcher,
+  const PolyhedronMatcher& matcher,
   const BrushGeometry& newGeometry,
   const bool uvLock)
 {
   auto newFaces = std::vector<BrushFace>{};
-  newFaces.reserve(newGeometry.faces().size());
+  newFaces.reserve(newGeometry.faceCount());
 
   auto error = std::optional<Error>{};
-  matcher.processRightFaces([&](BrushFaceGeometry* left, BrushFaceGeometry* right) {
-    if (const auto leftFaceIndex = left->payload())
+  matcher.processRightFaces([&](const auto left, const auto right) {
+    if (const auto leftFaceIndex = m_geometry->face(left).payload)
     {
       const auto& leftFace = m_faces[*leftFaceIndex];
       auto& rightFace = newFaces.emplace_back(leftFace);
 
-      rightFace.setGeometry(right);
+      rightFace.setGeometry(&newGeometry, right);
 
       // If the face's plane is unchanged, keep its plane points. UV lock still applies
       // because vertices may have moved within the plane.
-      auto pointsUpdated = isPlaneUnchanged(*left, *right)
+      auto pointsUpdated = isPlaneUnchanged(*m_geometry, left, newGeometry, right)
                              ? Result<void>{kdl::void_success}
                              : rightFace.updatePointsFromVertices();
 
@@ -1279,24 +1249,20 @@ Result<Brush> Brush::createBrush(
   const auto sourceBrushes = kdl::views::concat(std::views::single(this), subtrahends)
                              | kdl::ranges::to<std::vector>();
 
-  const auto planePoints = [&](const auto* face) {
-    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+  const auto planePoints = [&](const auto& face) {
+    if (const auto points = findPointsOnPlane(face.plane, sourceBrushes))
     {
       return *points;
     }
 
-    const auto* h1 = face->boundary().front();
-    const auto* h0 = h1->next();
-    const auto* h2 = h0->next();
-
     return BrushFace::Points{
-      h0->origin()->position(),
-      h1->origin()->position(),
-      h2->origin()->position(),
+      geometry.vertex(face.vertices[1]),
+      geometry.vertex(face.vertices[0]),
+      geometry.vertex(face.vertices[2]),
     };
   };
 
-  return geometry.faces() | std::views::transform([&](const auto* face) {
+  return geometry.faces() | std::views::transform([&](const auto& face) {
            const auto points = planePoints(face);
 
            return BrushFace::create(
@@ -1345,53 +1311,12 @@ bool Brush::checkFaceLinks() const
     return false;
   }
 
-  const auto findFaceGeometry = [&](const BrushFaceGeometry* g) {
-    return kdl::ranges::contains(m_geometry->faces(), g);
-  };
-
-  for (const auto* faceGeometry : m_geometry->faces())
+  for (size_t i = 0; i < m_faces.size(); ++i)
   {
-    if (const auto faceIndex = faceGeometry->payload())
-    {
-      if (*faceIndex >= m_faces.size())
-      {
-        return false;
-      }
-    }
-    else
-    {
-      return false;
-    }
-  }
-
-  auto faceGeometries = kdl::flat_set<const BrushFaceGeometry*>{};
-  for (const auto& face : m_faces)
-  {
-    const auto* faceGeometry = face.geometry();
-    if (faceGeometry == nullptr)
-    {
-      return false;
-    }
-    if (!findFaceGeometry(faceGeometry))
-    {
-      return false;
-    }
-    if (const auto faceIndex = faceGeometry->payload())
-    {
-      if (*faceIndex >= m_faces.size())
-      {
-        return false;
-      }
-      if (&m_faces[*faceIndex] != &face)
-      {
-        return false;
-      }
-    }
-    else
-    {
-      return false;
-    }
-    if (!faceGeometries.insert(faceGeometry).second)
+    const auto& face = m_faces[i];
+    if (
+      face.geometry() != m_geometry.get() || face.geometryFaceIndex() != i
+      || m_geometry->face(i).payload != i)
     {
       return false;
     }

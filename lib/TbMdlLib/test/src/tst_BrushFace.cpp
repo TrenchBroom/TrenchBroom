@@ -70,12 +70,12 @@ void getFaceVertsAndUvCoords(
   std::vector<vm::vec3d>* vertPositions,
   std::vector<vm::vec2f>* vertUvCoords)
 {
-  for (const auto* vertex : face.vertices())
+  for (const auto& position : face.vertices())
   {
-    vertPositions->push_back(vertex->position());
+    vertPositions->push_back(position);
     if (vertUvCoords)
     {
-      vertUvCoords->push_back(face.uvCoords(vm::vec3d{vertex->position()}));
+      vertUvCoords->push_back(face.uvCoords(position));
     }
   }
 }
@@ -155,11 +155,10 @@ void checkFaceUvsEqual(const BrushFace& face, const BrushFace& other)
   auto faceUvs = std::vector<vm::vec2f>{};
   auto otherFaceUvs = std::vector<vm::vec2f>{};
 
-  for (const auto* vertex : face.vertices())
+  for (const auto& position : face.vertices())
   {
-    verts.push_back(vertex->position());
+    verts.push_back(position);
 
-    const auto position = vm::vec3d{vertex->position()};
     faceUvs.push_back(face.uvCoords(position));
     otherFaceUvs.push_back(other.uvCoords(position));
   }
@@ -410,10 +409,10 @@ void checkAlignmentLockOffWithVerticalFlip(const Brush& cube)
   // get UV of each vert using `face` and `resetFace`
   auto face_Uvs = std::vector<vm::vec2f>{};
   auto origFace_Uvs = std::vector<vm::vec2f>{};
-  for (const auto vert : origFace.vertices())
+  for (const auto& vert : origFace.vertices())
   {
-    face_Uvs.push_back(face.uvCoords(vert->position()));
-    origFace_Uvs.push_back(origFace.uvCoords(vert->position()));
+    face_Uvs.push_back(face.uvCoords(vert));
+    origFace_Uvs.push_back(origFace.uvCoords(vert));
   }
 
   checkUvListsEqual(face_Uvs, origFace_Uvs, face);
@@ -1047,7 +1046,7 @@ TEST_CASE("BrushFace")
         worldBounds, vm::rotation_matrix(0.0, 0.0, vm::to_radians(45.0)), false));
 
       const auto& face = brush.faces().front();
-      const auto vertexPositions = face.vertexPositions();
+      const auto vertexPositions = face.vertices();
 
       auto expectedCenter = vm::vec3d{0, 0, 0};
       for (const auto& position : vertexPositions)
@@ -1628,7 +1627,7 @@ TEST_CASE("BrushFace")
     auto& face = cube.face(*faceIndex);
 
     const auto boundary = face.boundary();
-    const auto vertexPositions = face.vertexPositions();
+    const auto vertexPositions = face.vertices() | kdl::ranges::to<std::vector>();
     REQUIRE(!kdl::ranges::contains(vertexPositions, face.points()[1]));
 
     REQUIRE(face.updatePointsFromVertices().is_success());
@@ -1709,8 +1708,8 @@ TEST_CASE("BrushFace")
 
     const auto edges = face.edges() | kdl::ranges::to<std::vector>();
     const auto hasEdge = [&](const vm::vec3d& position1, const vm::vec3d& position2) {
-      return std::ranges::any_of(edges, [&](const auto* edge) {
-        return edge->hasPositions(position1, position2);
+      return std::ranges::any_of(edges, [&](const auto& edge) {
+        return edge == vm::segment3d{position1, position2};
       });
     };
 

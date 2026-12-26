@@ -25,6 +25,7 @@
 
 #include "kd/contracts.h"
 #include "kd/range_utils.h"
+#include "kd/ranges/cyclic_adjacent_transform_view.h"
 #include "kd/ranges/to.h"
 
 #include "vm/scalar.h"
@@ -98,7 +99,7 @@ auto scaleFactorToFit(
     brushFace.vertices()
     | std::views::transform(
       [toUv = brushFace.toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1})](
-        const auto* vertex) { return vm::vec2f{toUv * vertex->position()}; })
+        const auto& position) { return vm::vec2f{toUv * position}; })
     | std::views::transform([&](const auto& v) { return vm::dot(v, axis); })
     | kdl::ranges::to<std::vector>();
 
@@ -132,16 +133,17 @@ std::tuple<vm::vec2d, bool> findEdgeToAlignTo(
 
   const auto dot = [&](const auto& v) { return vm::dot(v, uAxis); };
 
-  const auto edgeVecs =
-    brushFace.geometry()->boundary()
-    | std::views::transform(
-      [toUv = brushFace.toUvCoordSystemMatrix(
-         brushFace.uvAttributes().offset, vm::vec2f{1, 1})](const auto* halfEdge) {
-        const auto start = vm::vec2d{toUv * halfEdge->origin()->position()};
-        const auto end = vm::vec2d{toUv * halfEdge->next()->origin()->position()};
-        return vm::normalize(end - start);
-      })
-    | kdl::ranges::to<std::vector>();
+  const auto toUv =
+    brushFace.toUvCoordSystemMatrix(brushFace.uvAttributes().offset, vm::vec2f{1, 1});
+
+  const auto edgeVecs = brushFace.vertices()
+                        | kdl::views::cyclic_pairwise_transform(
+                          [&](const auto& origin, const auto& destination) {
+                            const auto start = vm::vec2d{toUv * origin};
+                            const auto end = vm::vec2d{toUv * destination};
+                            return vm::normalize(end - start);
+                          })
+                        | kdl::ranges::to<std::vector>();
 
   // find the edge vec that is closest to the U axis
   const auto iBestMatch = std::ranges::max_element(edgeVecs, std::less<double>{}, dot);
@@ -197,8 +199,8 @@ auto makeVertexToUvAxisTransform(
   const auto toUv =
     brushFace.toUvCoordSystemMatrix(vm::vec2f{0, 0}, brushFace.uvAttributes().scale);
 
-  return [=](const auto& vertex) {
-    const auto uvCoords = vm::vec2f{toUv * vertex->position()};
+  return [=](const auto& position) {
+    const auto uvCoords = vm::vec2f{toUv * position};
     return vm::dot(uvCoords, dirFactor * axis);
   };
 }
@@ -275,7 +277,7 @@ vm::vec3d anchorVertex(
       makeVertexToUvAxisTransform(brushFace, uvAxis, uvSign));
     contract_assert(iMax != std::ranges::end(vertices));
 
-    return (*iMax)->position();
+    return *iMax;
   };
 
   const auto otherSign = static_cast<UvSign>(1 - static_cast<int>(preferredSign));

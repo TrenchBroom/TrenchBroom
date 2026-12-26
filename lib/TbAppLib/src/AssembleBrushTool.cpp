@@ -26,7 +26,7 @@
 #include "mdl/GameConfig.h"
 #include "mdl/GameInfo.h"
 #include "mdl/Map.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "mdl/WorldNode.h"
 #include "ui/MapDocument.h"
 
@@ -38,16 +38,16 @@ namespace tb::ui
 
 AssembleBrushTool::AssembleBrushTool(MapDocument& document)
   : CreateBrushesToolBase{false, document}
-  , m_polyhedron{std::make_unique<mdl::Polyhedron3>()}
+  , m_polyhedron{std::make_unique<mdl::Polyhedron>()}
 {
 }
 
-const mdl::Polyhedron3& AssembleBrushTool::polyhedron() const
+const mdl::Polyhedron& AssembleBrushTool::polyhedron() const
 {
   return *m_polyhedron;
 }
 
-void AssembleBrushTool::update(const mdl::Polyhedron3& polyhedron)
+void AssembleBrushTool::update(const mdl::Polyhedron& polyhedron)
 {
   *m_polyhedron = polyhedron;
   if (m_polyhedron->closed())
@@ -75,19 +75,19 @@ void AssembleBrushTool::update(const mdl::Polyhedron3& polyhedron)
 
 bool AssembleBrushTool::doActivate()
 {
-  update(mdl::Polyhedron3{});
+  update(mdl::Polyhedron{});
   return true;
 }
 
 bool AssembleBrushTool::doDeactivate()
 {
-  update(mdl::Polyhedron3{});
+  update(mdl::Polyhedron{});
   return true;
 }
 
 void AssembleBrushTool::doBrushesWereCreated()
 {
-  update(mdl::Polyhedron3{});
+  update(mdl::Polyhedron{});
 }
 
 } // namespace tb::ui

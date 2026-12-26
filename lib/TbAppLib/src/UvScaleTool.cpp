@@ -110,8 +110,8 @@ vm::vec2f snap(const UvViewHelper& helper, const vm::vec2f& position)
     std::begin(vertices),
     std::end(vertices),
     vm::vec2f::max(),
-    [&](const vm::vec2f& current, const mdl::BrushVertex* vertex) {
-      const auto vertex2 = vm::vec2f{toTex * vertex->position()};
+    [&](const auto& current, const auto& vertex) {
+      const auto vertex2 = vm::vec2f{toTex * vertex};
       return vm::abs_min(current, position - vertex2);
     });
 
