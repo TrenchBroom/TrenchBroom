@@ -927,17 +927,6 @@ public:
     T maxDistance = std::numeric_limits<T>::max()) const;
 
   /**
-   * Returns the normal of this face. The normal is computed by finding three non colinear
-   * vertices in the boundary of this face, and taking the cross product of the vectors
-   * between these vertices.
-   *
-   * If no colinear vertices are found, then a zero vector is returned.
-   *
-   * @return the normal of this face
-   */
-  vm::vec<T, 3> normal() const;
-
-  /**
    * Returns the center of this face.
    */
   vm::vec<T, 3> center() const;
@@ -960,9 +949,8 @@ public:
   std::optional<T> intersectWithRay(const vm::ray<T, 3>& ray, vm::side side) const;
 
   /**
-   * Computes the position of the given point in relation to the plane on which this face
-   * lies. This plane is determined by the position of the origin of the first half edge
-   * of this face and the face normal.
+   * Computes the position of the given point in relation to the plane that contains this
+   * face.
    *
    * @param point the point to check
    * @param epsilon the epsilon value to use for the position check

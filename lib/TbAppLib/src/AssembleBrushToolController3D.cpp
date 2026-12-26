@@ -274,7 +274,7 @@ private:
 
     const vm::vec3d initialHandlePosition =
       vm::point_at_distance(inputState.pickRay(), hit->distance);
-    const vm::vec3d normal = hit->face.normal();
+    const vm::vec3d normal = hit->face.plane().normal;
 
     return createHandleDragTracker(
       DuplicateFaceDragDelegate{m_tool, normal},
