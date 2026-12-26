@@ -320,27 +320,6 @@ private:
 } // namespace detail
 
 template <typename T, typename FP, typename VP>
-Polyhedron<T, FP, VP> Polyhedron<T, FP, VP>::intersect(Polyhedron other) const
-{
-  if (!polyhedron() || !other.polyhedron())
-  {
-    return Polyhedron{};
-  }
-
-  for (const auto* currentFace : m_faces)
-  {
-    const auto& plane = currentFace->plane();
-    const auto result = other.clip(plane);
-    if (result.empty())
-    {
-      return Polyhedron{};
-    }
-  }
-
-  return other;
-}
-
-template <typename T, typename FP, typename VP>
 std::vector<Polyhedron<T, FP, VP>> Polyhedron<T, FP, VP>::subtract(
   const Polyhedron& subtrahend) const
 {
