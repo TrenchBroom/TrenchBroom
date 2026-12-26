@@ -2380,16 +2380,6 @@ private:
     HalfEdge* searchFrom, const vm::plane<T, 3>& plane) const;
 
   /* ====================== Implementation in Polyhedron_CSG.h ====================== */
-public: // Intersection
-  /**
-   * Clips this polyhedron with all faces of the given polyhedron. The result is the
-   * intersection of this and the given polyhedron. This polyhedron remains unchanged.
-   *
-   * @param other the polyhedron to clip with
-   * @return the result of the clipping operation
-   */
-  Polyhedron intersect(Polyhedron other) const;
-
 public: // Subtraction
   /**
    * Subtracts the given polyhedron from this polyhedron and returns the resulting
