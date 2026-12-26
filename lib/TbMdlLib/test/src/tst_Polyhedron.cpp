@@ -2043,6 +2043,39 @@ TEST_CASE("Polyhedron")
     }
   }
 
+  SECTION("pointStatus")
+  {
+    constexpr auto epsilon = vm::constants<double>::point_status_epsilon();
+
+    SECTION("Returns the position of a point relative to the face's plane")
+    {
+      const auto cuboid = Polyhedron3d{vm::bbox3d{{-16, -32, -64}, {16, 32, 64}}};
+      const auto topFace = cuboid.pickFace(vm::ray3d{{0, 0, 128}, {0, 0, -1}});
+      REQUIRE(topFace);
+
+      CHECK(topFace->face.pointStatus({0, 0, 65}, epsilon) == vm::plane_status::above);
+      CHECK(topFace->face.pointStatus({128, 0, 64}, epsilon) == vm::plane_status::inside);
+      CHECK(topFace->face.pointStatus({0, 0, 63}, epsilon) == vm::plane_status::below);
+    }
+
+    SECTION("Uses the face's plane if the vertices are colinear")
+    {
+      auto polygon = Polyhedron3d{{0, 0, 0}, {128, 0, 0}, {64, 0.0625, 0}};
+      REQUIRE(polygon.polygon());
+
+      // moves the third vertex onto the line through the other two
+      polygon.correctVertexPositions(0, 0.1);
+      REQUIRE(polygon.polygon());
+      REQUIRE(polygon.hasVertex({64, 0, 0}));
+
+      const auto& face = *polygon.faces().front();
+      const auto& normal = face.plane().normal;
+      CHECK(face.pointStatus(normal, epsilon) == vm::plane_status::above);
+      CHECK(face.pointStatus({32, 0, 0}, epsilon) == vm::plane_status::inside);
+      CHECK(face.pointStatus(-normal, epsilon) == vm::plane_status::below);
+    }
+  }
+
   SECTION("pickFace")
   {
     const auto p1 = vm::vec3d{-64, -64, -64};

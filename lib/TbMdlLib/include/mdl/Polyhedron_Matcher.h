@@ -160,13 +160,14 @@ private:
     auto it = matchingFaces.begin();
 
     auto* result = *it++;
-    auto bestDot = vm::dot(rightFace->normal(), result->normal());
+    auto bestDot = vm::dot(rightFace->plane().normal, result->plane().normal);
 
     // exit early if we find a face with an identical normal
     while (it != matchingFaces.end() && bestDot < 1.0)
     {
       auto* currentFace = *it;
-      const auto currentDot = dot(rightFace->normal(), currentFace->normal());
+      const auto currentDot =
+        vm::dot(rightFace->plane().normal, currentFace->plane().normal);
       if (currentDot > bestDot)
       {
         result = currentFace;
