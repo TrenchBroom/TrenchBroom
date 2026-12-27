@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 #include "kd/range_utils.h"
@@ -37,7 +37,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -1261,4 +1261,4 @@ std::string Polyhedron<T, FP, VP>::exportObjSelectedFaces(
   return ss.str();
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

@@ -19,23 +19,23 @@
 
 // clang-format off
 // order of includes is important
-#include "mdl/Polyhedron.h"
-#include "mdl/Polyhedron_Misc.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Vertex.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Edge.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_HalfEdge.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Face.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_ConvexHull.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Clip.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_CSG.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Queries.h" // IWYU pragma: keep
-#include "mdl/Polyhedron_Checks.h"
+#include "mdl/legacy/Polyhedron.h"
+#include "mdl/legacy/Polyhedron_Misc.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Vertex.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Edge.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_HalfEdge.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Face.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_ConvexHull.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Clip.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_CSG.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Queries.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron_Checks.h"
 
-#include "mdl/Polyhedron_BrushGeometryPayload.h"
-#include "mdl/Polyhedron_DefaultPayload.h"
+#include "mdl/legacy/Polyhedron_BrushGeometryPayload.h"
+#include "mdl/legacy/Polyhedron_DefaultPayload.h"
 // clang-format on
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template struct Polyhedron_GetVertexLink<
@@ -89,4 +89,4 @@ template class Polyhedron_Face<double, BrushFacePayload, BrushVertexPayload>;
 template class Polyhedron<double, DefaultPolyhedronPayload, DefaultPolyhedronPayload>;
 template class Polyhedron<double, BrushFacePayload, BrushVertexPayload>;
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

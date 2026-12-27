@@ -20,7 +20,7 @@
 #pragma once
 
 #include "base/Macros.h"
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 #include "kd/vector_utils.h"
@@ -35,7 +35,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 namespace detail
@@ -1056,4 +1056,4 @@ bool Polyhedron<T, FP, VP>::mergeCoplanarIncidentFaces(
   return true;
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

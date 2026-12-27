@@ -19,7 +19,7 @@
 
 #include "mdl/CatchConfig.h"
 #include "mdl/Polyhedron3.h"
-#include "mdl/Polyhedron_Matcher.h"
+#include "mdl/legacy/Polyhedron_Matcher.h"
 
 #include "kd/flat_map.h"
 
@@ -64,7 +64,8 @@ template <typename... Args>
 FaceMatches processRightFaces(
   const Polyhedron3& left, const Polyhedron3& right, const Args&... matcherArgs)
 {
-  const auto matcher = PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
+  const auto matcher =
+    legacy::PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
 
   auto result = FaceMatches{};
   matcher.processRightFaces([&](const auto* leftFace, const auto* rightFace) {
@@ -83,7 +84,8 @@ VertexPairs visitMatchingVertexPairs(
   const FaceVertices& rightFace,
   const Args&... matcherArgs)
 {
-  const auto matcher = PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
+  const auto matcher =
+    legacy::PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
 
   auto result = VertexPairs{};
   matcher.visitMatchingVertexPairs(

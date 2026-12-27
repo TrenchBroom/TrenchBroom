@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 
@@ -29,7 +29,7 @@
 #include "vm/segment.h"
 #include "vm/vec.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -355,4 +355,4 @@ void Polyhedron_Edge<T, FP, VP>::setSecondEdge(HalfEdge* second)
   m_second->setEdge(this);
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

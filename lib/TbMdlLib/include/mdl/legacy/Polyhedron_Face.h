@@ -20,7 +20,7 @@
 #pragma once
 
 #include "base/Macros.h"
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 #include "kd/optional_utils.h"
@@ -33,7 +33,7 @@
 #include "vm/util.h"
 #include "vm/vec.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -492,4 +492,4 @@ Polyhedron_Face<T, FP, VP>::intersectWithRay(const vm::ray<T, 3>& ray) const
            });
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

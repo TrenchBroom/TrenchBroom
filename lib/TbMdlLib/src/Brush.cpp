@@ -22,8 +22,8 @@
 #include "mdl/BrushFace.h"
 #include "mdl/BrushGeometry.h"
 #include "mdl/MapFormat.h"
-#include "mdl/Polyhedron_Matcher.h"
 #include "mdl/UvCoordSystem.h"
+#include "mdl/legacy/Polyhedron_Matcher.h"
 
 #include "kd/contracts.h"
 #include "kd/flat_map.h"
@@ -636,7 +636,7 @@ Result<void> Brush::addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& po
     kdl::views::concat(m_geometry->vertexPositions(), std::vector<vm::vec3d>{position})
     | kdl::ranges::to<std::vector>()};
 
-  const auto matcher = PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
+  const auto matcher = legacy::PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry)
          | kdl::and_then([&]() -> Result<void> {
              if (!hasVertex(position, CloseVertexEpsilon))
@@ -664,7 +664,7 @@ Result<void> Brush::removeVertices(
   contract_pre(canRemoveVertices(worldBounds, vertices));
 
   const auto newGeometry = removeVerticesFromGeometry(*m_geometry, vertices);
-  const auto matcher = PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
+  const auto matcher = legacy::PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry};
 
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry);
 }
@@ -696,7 +696,7 @@ Result<void> Brush::snapVertices(
   }
 
   const auto matcher =
-    PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
+    legacy::PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
 
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry, uvLock);
 }
@@ -1001,12 +1001,12 @@ Result<void> Brush::doTransformVertices(
   }
 
   const auto matcher =
-    PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
+    legacy::PolyhedronMatcher<BrushGeometry>{*m_geometry, newGeometry, vertexMapping};
   return updateFacesFromGeometry(worldBounds, matcher, newGeometry, uvLock);
 }
 
 std::optional<vm::mat4x4d> Brush::findTransformForUvLock(
-  const PolyhedronMatcher<BrushGeometry>& matcher,
+  const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
   BrushFaceGeometry* left,
   BrushFaceGeometry* right)
 {
@@ -1073,7 +1073,7 @@ std::optional<vm::mat4x4d> Brush::findTransformForUvLock(
 }
 
 void Brush::applyUvLock(
-  const PolyhedronMatcher<BrushGeometry>& matcher,
+  const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
   const BrushFace& leftFace,
   BrushFace& rightFace)
 {
@@ -1109,7 +1109,7 @@ void Brush::applyUvLock(
 
 Result<void> Brush::updateFacesFromGeometry(
   const vm::bbox3d& worldBounds,
-  const PolyhedronMatcher<BrushGeometry>& matcher,
+  const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
   const BrushGeometry& newGeometry,
   const bool uvLock)
 {

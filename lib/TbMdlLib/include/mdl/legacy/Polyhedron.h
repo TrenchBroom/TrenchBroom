@@ -37,7 +37,7 @@
 #include <variant>
 #include <vector>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 /* ====================== Forward Declarations ====================== */
 
@@ -2490,4 +2490,4 @@ private: // invariants and checks
   bool checkEdgeLengths(T minLength = MinEdgeLength) const;
   bool checkLeavingEdges(const Vertex* v) const;
 };
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

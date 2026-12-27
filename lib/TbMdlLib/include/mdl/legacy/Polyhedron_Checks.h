@@ -17,7 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/adjacent_view.h"
@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 template <typename T, typename FP, typename VP>
 bool Polyhedron<T, FP, VP>::checkInvariant() const
@@ -502,4 +502,4 @@ bool Polyhedron<T, FP, VP>::checkLeavingEdges(const Vertex* v) const
   return true;
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

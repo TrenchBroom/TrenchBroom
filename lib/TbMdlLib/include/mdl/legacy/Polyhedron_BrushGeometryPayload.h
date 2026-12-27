@@ -19,13 +19,24 @@
 
 #pragma once
 
-namespace tb::mdl
-{
+// #include "gl/GlUtils.h"
 
-struct DefaultPolyhedronPayload
+#include <cstdint>
+#include <limits>
+#include <optional>
+
+namespace tb::mdl::legacy
 {
-  using Type = char;
-  static Type defaultValue() { return '0'; }
+struct BrushVertexPayload
+{
+  using Type = uint32_t; // FIXME: GLuint
+  static Type defaultValue() { return std::numeric_limits<Type>::max(); }
 };
 
-} // namespace tb::mdl
+struct BrushFacePayload
+{
+  using Type = std::optional<size_t>;
+  static Type defaultValue() { return std::nullopt; }
+};
+
+} // namespace tb::mdl::legacy

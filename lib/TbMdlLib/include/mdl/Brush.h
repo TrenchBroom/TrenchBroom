@@ -39,8 +39,13 @@
 
 namespace tb::mdl
 {
+class BrushFace;
+
+namespace legacy
+{
 template <typename P>
 class PolyhedronMatcher;
+}
 
 enum class MapFormat;
 
@@ -245,7 +250,7 @@ private:
    * @return the transformation matrix or nullopt if it cannot be found
    */
   static std::optional<vm::mat4x4d> findTransformForUvLock(
-    const PolyhedronMatcher<BrushGeometry>& matcher,
+    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
     BrushFaceGeometry* left,
     BrushFaceGeometry* right);
 
@@ -269,12 +274,12 @@ private:
    * @param rightFace the face of the right polyhedron
    */
   static void applyUvLock(
-    const PolyhedronMatcher<BrushGeometry>& matcher,
+    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
     const BrushFace& leftFace,
     BrushFace& rightFace);
   Result<void> updateFacesFromGeometry(
     const vm::bbox3d& worldBounds,
-    const PolyhedronMatcher<BrushGeometry>& matcher,
+    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
     const BrushGeometry& newGeometry,
     bool uvLock = false);
 

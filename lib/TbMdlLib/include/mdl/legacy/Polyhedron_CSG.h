@@ -19,13 +19,13 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 
 #include <vector>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 namespace detail
 {
@@ -327,4 +327,4 @@ std::vector<Polyhedron<T, FP, VP>> Polyhedron<T, FP, VP>::subtract(
   return subtract.result();
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

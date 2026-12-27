@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron.h" // IWYU pragma: keep
 
 #include "kd/binary_relation.h"
 #include "kd/contracts.h"
@@ -28,7 +28,7 @@
 
 #include <vector>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 /**
  * This template is used to match the faces of two polyhedra. The two polyhedra are
@@ -546,4 +546,4 @@ private:
   }
 };
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

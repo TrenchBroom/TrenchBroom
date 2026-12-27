@@ -19,11 +19,11 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 template <typename T, typename FP, typename VP>
 kdl::intrusive_circular_link<Polyhedron_HalfEdge<T, FP, VP>>& Polyhedron_GetHalfEdgeLink<
@@ -215,4 +215,4 @@ void Polyhedron_HalfEdge<T, FP, VP>::setAsLeaving()
   m_origin->setLeaving(this);
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

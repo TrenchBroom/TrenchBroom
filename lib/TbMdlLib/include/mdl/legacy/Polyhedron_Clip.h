@@ -20,7 +20,7 @@
 #pragma once
 
 #include "base/Macros.h"
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 
@@ -30,7 +30,7 @@
 #include <algorithm>
 #include <exception>
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -532,4 +532,4 @@ typename Polyhedron<T, FP, VP>::HalfEdge* Polyhedron<T, FP, VP>::findNextInterse
   return nullptr;
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

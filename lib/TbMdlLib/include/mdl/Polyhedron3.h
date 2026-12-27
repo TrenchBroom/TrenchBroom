@@ -19,10 +19,10 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
-#include "mdl/Polyhedron_DefaultPayload.h"
+#include "mdl/legacy/Polyhedron.h"
+#include "mdl/legacy/Polyhedron_DefaultPayload.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 extern template class Polyhedron_Vertex<
@@ -48,5 +48,12 @@ extern template class Polyhedron<
 
 using Polyhedron3 =
   Polyhedron<double, DefaultPolyhedronPayload, DefaultPolyhedronPayload>;
+
+} // namespace tb::mdl::legacy
+
+namespace tb::mdl
+{
+
+using legacy::Polyhedron3;
 
 } // namespace tb::mdl

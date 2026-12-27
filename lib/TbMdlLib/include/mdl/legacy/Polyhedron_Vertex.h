@@ -19,12 +19,12 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 #include "kd/intrusive_circular_list.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -148,4 +148,4 @@ void Polyhedron_Vertex<T, FP, VP>::correctPosition(const size_t decimals, const 
   m_position = vm::correct(m_position, decimals, epsilon);
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

@@ -18,10 +18,10 @@
  */
 
 #include "mdl/CatchConfig.h"
-#include "mdl/Polyhedron.h"
 #include "mdl/Polyhedron3.h"
-#include "mdl/Polyhedron_DefaultPayload.h"
-#include "mdl/Polyhedron_IO.h" // IWYU pragma: keep
+#include "mdl/legacy/Polyhedron.h"
+#include "mdl/legacy/Polyhedron_DefaultPayload.h"
+#include "mdl/legacy/Polyhedron_IO.h" // IWYU pragma: keep
 
 #include "vm/approx.h"
 #include "vm/ray.h"
@@ -40,8 +40,7 @@ using namespace Catch::Matchers;
 
 namespace
 {
-using Polyhedron3d =
-  Polyhedron<double, DefaultPolyhedronPayload, DefaultPolyhedronPayload>;
+using Polyhedron3d = Polyhedron3;
 using PVertex = Polyhedron3d::Vertex;
 using VertexList = Polyhedron3d::VertexList;
 using PEdge = Polyhedron3d::Edge;

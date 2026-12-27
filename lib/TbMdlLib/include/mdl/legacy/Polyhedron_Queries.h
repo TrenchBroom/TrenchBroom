@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
+#include "mdl/legacy/Polyhedron.h"
 
 #include "kd/contracts.h"
 
@@ -31,7 +31,7 @@
 #include "vm/segment.h"
 #include "vm/util.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 template <typename T, typename FP, typename VP>
@@ -508,4 +508,4 @@ vm::plane_status Polyhedron<T, FP, VP>::pointStatus(
   return above > 0u ? vm::plane_status::above : vm::plane_status::below;
 }
 
-} // namespace tb::mdl
+} // namespace tb::mdl::legacy

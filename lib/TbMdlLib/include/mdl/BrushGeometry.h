@@ -19,10 +19,10 @@
 
 #pragma once
 
-#include "mdl/Polyhedron.h"
-#include "mdl/Polyhedron_BrushGeometryPayload.h"
+#include "mdl/legacy/Polyhedron.h"
+#include "mdl/legacy/Polyhedron_BrushGeometryPayload.h"
 
-namespace tb::mdl
+namespace tb::mdl::legacy
 {
 
 extern template class Polyhedron_Vertex<double, BrushFacePayload, BrushVertexPayload>;
@@ -43,5 +43,19 @@ using BrushVertexList =
 using BrushEdgeList = Polyhedron_EdgeList<double, BrushFacePayload, BrushVertexPayload>;
 using BrushHalfEdgeList =
   Polyhedron_HalfEdgeList<double, BrushFacePayload, BrushVertexPayload>;
+
+} // namespace tb::mdl::legacy
+
+namespace tb::mdl
+{
+
+using legacy::BrushEdge;
+using legacy::BrushEdgeList;
+using legacy::BrushFaceGeometry;
+using legacy::BrushGeometry;
+using legacy::BrushHalfEdge;
+using legacy::BrushHalfEdgeList;
+using legacy::BrushVertex;
+using legacy::BrushVertexList;
 
 } // namespace tb::mdl
