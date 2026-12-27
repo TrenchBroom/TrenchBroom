@@ -34,11 +34,13 @@
 
 #include "kd/contracts.h"
 #include "kd/flat_set.h"
+#include "kd/ranges/cyclic_adjacent_view.h"
 #include "kd/ranges/to.h"
 #include "kd/reflection_impl.h"
 
 #include "vm/bbox.h"
 #include "vm/distance.h"
+#include "vm/intersection.h"
 #include "vm/polygon.h"
 #include "vm/vec.h"
 #include "vm/vec_io.h" // IWYU pragma: keep
@@ -78,11 +80,11 @@ std::vector<BBoxSide> sidesForEdgeSelection(const BBoxEdge& edge)
       const vm::vec3d verts[4] = {p0, p1, p2, p3};
 
       // look for the edge
-      for (size_t i = 0; i < 4; ++i)
+      for (const auto& [start, end] : verts | kdl::views::cyclic_pairwise)
       {
         if (
-          (verts[i] == edge.point0 && verts[(i + 1) % 4] == edge.point1)
-          || (verts[i] == edge.point1 && verts[(i + 1) % 4] == edge.point0))
+          (start == edge.point0 && end == edge.point1)
+          || (start == edge.point1 && end == edge.point0))
         {
           result.emplace_back(n);
         }
@@ -712,10 +714,9 @@ BackSide pickBackSideOfBox(
         // but not equal to the camera direction (important for 2D views)
 
         const vm::vec3d points[] = {p0, p1, p2, p3};
-        for (size_t i = 0; i < 4; i++)
+        for (const auto& [start, end] : points | kdl::views::cyclic_pairwise)
         {
-          const auto result =
-            vm::distance(pickRay, vm::segment3d(points[i], points[(i + 1) % 4]));
+          const auto result = vm::distance(pickRay, vm::segment3d{start, end});
           if (result.distance < closestDistToRay)
           {
             closestDistToRay = result.distance;

@@ -28,6 +28,7 @@
 #include "mdl/UvCoordSystem.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/cyclic_adjacent_view.h"
 #include "kd/reflection_impl.h"
 #include "kd/result.h"
 
@@ -398,10 +399,10 @@ double BrushFace::projectedArea(const vm::axis::type axis) const
 {
   auto c1 = 0.0;
   auto c2 = 0.0;
-  for (const BrushHalfEdge* halfEdge : m_geometry->boundary())
+  for (const auto& [start, end] : vertexPositions() | kdl::views::cyclic_pairwise)
   {
-    const auto origin = vm::swizzle(halfEdge->origin()->position(), axis);
-    const auto destination = vm::swizzle(halfEdge->destination()->position(), axis);
+    const auto origin = vm::swizzle(start, axis);
+    const auto destination = vm::swizzle(end, axis);
     c1 += origin.x() * destination.y();
     c2 += origin.y() * destination.x();
   }

@@ -23,6 +23,8 @@
 #include "mdl/BrushFace.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/cyclic_adjacent_transform_view.h"
+#include "kd/ranges/to.h"
 
 #include "vm/scalar.h"
 #include "vm/vec.h"
@@ -127,22 +129,20 @@ auto selectStartVertex(std::vector<vm::vec3d> vertices, const vm::vec3d& normal)
 {
   std::ranges::reverse(vertices);
 
-  const auto n = vertices.size();
-  if (n >= 4)
+  if (vertices.size() >= 4)
   {
     // For quads and higher, try all possible consecutive quads and pick the most
     // symmetric
-    const auto mapToScore = [&](const auto i) {
-      // Indices of the quad: i, i+1, i+2, i+3 (mod n)
-      const auto& v0 = vertices[i % n];
-      const auto& v1 = vertices[(i + 1) % n];
-      const auto& v2 = vertices[(i + 2) % n];
-      const auto& v3 = vertices[(i + 3) % n];
-      return computeQuadSymmetryScore(v0, v1, v2, v3, normal);
-    };
+    const auto scores =
+      vertices
+      | kdl::views::cyclic_adjacent_transform<4>(
+        [&](const auto& v0, const auto& v1, const auto& v2, const auto& v3) {
+          return computeQuadSymmetryScore(v0, v1, v2, v3, normal);
+        })
+      | kdl::ranges::to<std::vector>();
 
-    const auto bestStartIndex = *std::ranges::min_element(
-      std::views::iota(0u, n), std::less<std::tuple<double, double>>{}, mapToScore);
+    const auto bestStartIndex =
+      std::ranges::distance(scores.begin(), std::ranges::min_element(scores));
 
     // Rotate so that bestStart is first
     std::ranges::rotate(vertices, std::next(vertices.begin(), bestStartIndex));

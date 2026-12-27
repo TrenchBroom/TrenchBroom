@@ -22,11 +22,10 @@
 #include "base/Macros.h"
 #include "base/Notifier.h"
 
-#include "kd/contracts.h"
-
-#include "vm/intersection.h"
+#include "vm/bbox.h"
+#include "vm/line.h"
 #include "vm/plane.h"
-#include "vm/polygon.h"
+#include "vm/ray.h"
 #include "vm/scalar.h"
 #include "vm/segment.h"
 #include "vm/vec.h"
@@ -379,48 +378,6 @@ public:
     const auto dist = vm::dot(dir, snapped - orig);
 
     return dist >= 0.0 && dist <= len ? std::optional{snapped} : std::nullopt;
-  }
-
-  template <typename T>
-  std::optional<vm::vec<T, 3>> snap(
-    const vm::vec<T, 3>& p,
-    const vm::polygon<T, 3>& polygon,
-    const vm::vec<T, 3>& normal) const
-  {
-    contract_pre(polygon.vertexCount() >= 3);
-
-    const auto plane = vm::plane<T, 3>{polygon.vertices().front(), normal};
-    auto ps = std::optional{snap(p, plane)};
-    auto err = vm::squared_length(p - *ps);
-
-    if (!vm::polygon_contains_point(
-          *ps, plane.normal, polygon.vertices().begin(), polygon.vertices().end()))
-    {
-      ps = std::nullopt;
-      err = std::numeric_limits<T>::max();
-    }
-
-    auto last = polygon.vertices().begin();
-    auto cur = std::next(last);
-    auto end = polygon.vertices().end();
-
-    while (cur != end)
-    {
-      if (const auto cand = snap(p, vm::segment<T, 3>{*last, *cur}))
-      {
-        const auto cerr = vm::squared_length(p - *cand);
-        if (cerr < err)
-        {
-          ps = cand;
-          err = cerr;
-        }
-      }
-
-      last = cur;
-      ++cur;
-    }
-
-    return ps;
   }
 
 public:

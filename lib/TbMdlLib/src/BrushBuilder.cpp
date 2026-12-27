@@ -26,6 +26,7 @@
 #include "kd/contracts.h"
 #include "kd/range_utils.h"
 #include "kd/ranges/concat_view.h"
+#include "kd/ranges/cyclic_adjacent_transform_view.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/result_fold.h"
@@ -227,14 +228,12 @@ auto makeHollowCylinderInnerCircle(
       },
       [&](const auto& axisOrVertexAligned) -> Result<std::vector<vm::vec2d>> {
         const auto numSides = axisOrVertexAligned.numSides;
-        auto outerLines = std::vector<vm::line2d>{};
-        outerLines.reserve(numSides);
-        for (size_t i = 0; i < numSides; ++i)
-        {
-          const auto p1 = outerCircle[i];
-          const auto p2 = outerCircle[(i + 1) % numSides];
-          outerLines.emplace_back(p1, vm::normalize(p2 - p1));
-        }
+        const auto outerLines =
+          outerCircle
+          | kdl::views::cyclic_pairwise_transform([](const auto& p1, const auto& p2) {
+              return vm::line2d{p1, vm::normalize(p2 - p1)};
+            })
+          | kdl::ranges::to<std::vector>();
 
         const auto innerLines =
           outerLines | std::views::transform([&](const auto& l) {
