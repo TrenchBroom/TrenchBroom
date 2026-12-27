@@ -267,24 +267,6 @@ T Polyhedron_Face<T, FP, VP>::distanceTo(
 }
 
 template <typename T, typename FP, typename VP>
-vm::vec<T, 3> Polyhedron_Face<T, FP, VP>::normal() const
-{
-  for (const auto* halfEdge : m_boundary)
-  {
-    const auto& p1 = halfEdge->origin()->position();
-    const auto& p2 = halfEdge->next()->origin()->position();
-    const auto& p3 = halfEdge->next()->next()->origin()->position();
-    const auto normal = vm::cross(p2 - p1, p3 - p1);
-    if (!vm::is_zero(normal, vm::constants<T>::almost_zero()))
-    {
-      return vm::normalize(normal);
-    }
-  }
-
-  return vm::vec<T, 3>{0, 0, 0};
-}
-
-template <typename T, typename FP, typename VP>
 vm::vec<T, 3> Polyhedron_Face<T, FP, VP>::center() const
 {
   return vm::average(m_boundary.begin(), m_boundary.end(), [](const auto* e) {
@@ -314,11 +296,7 @@ template <typename T, typename FP, typename VP>
 vm::plane_status Polyhedron_Face<T, FP, VP>::pointStatus(
   const vm::vec<T, 3>& point, const T epsilon) const
 {
-  const auto norm = normal();
-  const auto distance = vm::dot(point - origin(), norm);
-  return distance > epsilon    ? vm::plane_status::above
-         : distance < -epsilon ? vm::plane_status::below
-                               : vm::plane_status::inside;
+  return m_plane.point_status(point, epsilon);
 }
 
 template <typename T, typename FP, typename VP>
@@ -327,21 +305,15 @@ bool Polyhedron_Face<T, FP, VP>::coplanar(const Face* other, const T epsilon) co
   contract_pre(other != nullptr);
 
   // Test if the normals are colinear by checking their enclosed angle.
-  if (T(1) - vm::dot(normal(), other->normal()) >= vm::constants<T>::colinear_epsilon())
+  if (
+    T(1) - vm::dot(m_plane.normal, other->plane().normal)
+    >= vm::constants<T>::colinear_epsilon())
   {
     return false;
   }
 
-  const auto myPlane =
-    vm::plane<T, 3>{m_boundary.front()->origin()->position(), normal()};
-  if (!other->verticesOnPlane(myPlane, epsilon))
-  {
-    return false;
-  }
-
-  const auto otherPlane =
-    vm::plane<T, 3>{other->boundary().front()->origin()->position(), other->normal()};
-  return verticesOnPlane(otherPlane, epsilon);
+  return other->verticesOnPlane(m_plane, epsilon)
+         && verticesOnPlane(other->plane(), epsilon);
 }
 
 template <typename T, typename FP, typename VP>
@@ -502,8 +474,7 @@ template <typename T, typename FP, typename VP>
 typename std::optional<typename Polyhedron_Face<T, FP, VP>::RayIntersection>
 Polyhedron_Face<T, FP, VP>::intersectWithRay(const vm::ray<T, 3>& ray) const
 {
-  const auto plane = vm::plane<T, 3>{origin(), normal()};
-  const auto cos = vm::dot(plane.normal, ray.direction);
+  const auto cos = vm::dot(m_plane.normal, ray.direction);
 
   if (vm::is_zero(cos, vm::constants<T>::almost_zero()))
   {
@@ -512,7 +483,7 @@ Polyhedron_Face<T, FP, VP>::intersectWithRay(const vm::ray<T, 3>& ray) const
 
   return vm::intersect_ray_polygon(
            ray,
-           plane,
+           m_plane,
            m_boundary.begin(),
            m_boundary.end(),
            [](const HalfEdge* e) { return e->origin()->position(); })

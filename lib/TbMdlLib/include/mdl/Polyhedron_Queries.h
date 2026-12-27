@@ -300,7 +300,7 @@ bool Polyhedron<T, FP, VP>::edgeIntersectsFace(const Edge* lhsEdge, const Face* 
   }
 
   const auto& edgeDir = lhsRay.direction;
-  const auto faceNorm = rhsFace->normal();
+  const auto& faceNorm = rhsFace->plane().normal;
   if (vm::is_zero(vm::dot(faceNorm, edgeDir), vm::constants<T>::almost_zero()))
   {
     // ray and face are parallel, intersect with edges
