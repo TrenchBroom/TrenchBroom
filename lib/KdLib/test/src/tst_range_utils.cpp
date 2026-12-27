@@ -20,6 +20,9 @@
 
 #include "kd/range_utils.h"
 
+#include <memory>
+#include <optional>
+#include <ranges>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -50,6 +53,59 @@ TEST_CASE("range_utils")
     CHECK(index_of(vec{1, 2, 3}, [](const auto& i) { return i == 3; }) == 2u);
     CHECK(index_of(vec{1, 2, 2}, [](const auto& i) { return i == 2; }) == 1u);
     CHECK(index_of(vec{1, 2, 3}, [](const auto& i) { return i == 4; }) == std::nullopt);
+  }
+
+  SECTION("find_first_value")
+  {
+    const auto halfOfEven = [](const auto i) {
+      return i % 2 == 0 ? std::optional{i / 2} : std::nullopt;
+    };
+
+    SECTION("Returns the first value")
+    {
+      CHECK(find_first_value(std::vector{4}, halfOfEven) == 2);
+      CHECK(find_first_value(std::vector{1, 6, 3, 8}, halfOfEven) == 3);
+      CHECK(find_first_value(std::vector{1, 3, 8}, halfOfEven) == 4);
+    }
+
+    SECTION("Returns an empty optional if there is no value")
+    {
+      CHECK(find_first_value(std::vector<int>{}, halfOfEven) == std::nullopt);
+      CHECK(find_first_value(std::vector{1, 3}, halfOfEven) == std::nullopt);
+    }
+
+    SECTION("Returns a value that converts to false")
+    {
+      CHECK(find_first_value(std::vector{1, 0, 2}, halfOfEven) == 0);
+    }
+
+    SECTION("Doesn't apply the function to the remaining elements")
+    {
+      auto visited = std::vector<int>{};
+      find_first_value(std::vector{1, 2, 3, 4}, [&](const auto i) {
+        visited.push_back(i);
+        return halfOfEven(i);
+      });
+      CHECK(visited == std::vector{1, 2});
+    }
+
+    SECTION("Works with views that cannot be iterated if they are const")
+    {
+      CHECK(
+        find_first_value(
+          std::views::iota(1, 9) | std::views::filter([](const auto i) { return i > 4; }),
+          halfOfEven)
+        == 3);
+    }
+
+    SECTION("Works with move only values")
+    {
+      const auto result = find_first_value(std::vector{1, 2}, [](const auto i) {
+        return i == 2 ? std::optional{std::make_unique<int>(i)} : std::nullopt;
+      });
+      REQUIRE(result);
+      CHECK(**result == 2);
+    }
   }
 
   SECTION("pred")

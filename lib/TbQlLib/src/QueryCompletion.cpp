@@ -34,6 +34,7 @@
 #include "kd/contracts.h"
 #include "kd/flat_map.h"
 #include "kd/overload.h"
+#include "kd/range_utils.h"
 #include "kd/ranges/concat_view.h"
 #include "kd/ranges/generate_view.h"
 #include "kd/ranges/to.h"
@@ -174,15 +175,10 @@ std::optional<std::string> closingDelimiters(const std::vector<CompletionToken>&
 std::optional<el::ExpressionNode> dotAccessOperand(
   const el::ExpressionNode& expression, const FileLocation& dotLocation)
 {
-  const auto inAny = [&](const auto& expressions) -> std::optional<el::ExpressionNode> {
-    for (const auto& subExpression : expressions)
-    {
-      if (auto operand = dotAccessOperand(subExpression, dotLocation))
-      {
-        return operand;
-      }
-    }
-    return std::nullopt;
+  const auto inAny = [&](const auto& expressions) {
+    return kdl::find_first_value(expressions, [&](const auto& subExpression) {
+      return dotAccessOperand(subExpression, dotLocation);
+    });
   };
 
   return expression.accept(kdl::overload(

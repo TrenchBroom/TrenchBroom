@@ -42,6 +42,7 @@
 #include "kd/contracts.h"
 #include "kd/flat_set.h"
 #include "kd/overload.h"
+#include "kd/range_utils.h"
 #include "kd/ranges/contains.h"
 #include "kd/string_utils.h"
 
@@ -70,17 +71,13 @@ Result<std::string> convertEntityColor(
 std::optional<std::string> findUnprotectedPropertyValue(
   const std::string& key, const std::vector<EntityNodeBase*>& linkedEntities)
 {
-  for (const auto* entityNode : linkedEntities)
-  {
-    if (!kdl::ranges::contains(entityNode->entity().protectedProperties(), key))
-    {
-      if (const auto* value = entityNode->entity().property(key))
-      {
-        return *value;
-      }
-    }
-  }
-  return std::nullopt;
+  return kdl::find_first_value(linkedEntities, [&](const auto* entityNode) {
+    const auto& entity = entityNode->entity();
+    const auto* value = entity.property(key);
+    return value && !kdl::ranges::contains(entity.protectedProperties(), key)
+             ? std::optional{*value}
+             : std::nullopt;
+  });
 }
 
 /**

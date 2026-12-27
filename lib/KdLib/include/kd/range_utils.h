@@ -22,9 +22,12 @@
 
 #include "kd/contracts.h"
 
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <type_traits>
+#include <utility>
 
 namespace kdl
 {
@@ -97,6 +100,35 @@ template <std::ranges::range R, typename X>
 auto index_of(const R& r, const X& x)
 {
   return index_of(r, [&](const auto& e) { return e == x; });
+}
+
+/**
+ * Applies the given function to the elements of the given range until it returns an
+ * optional that contains a value, and returns that optional. The function is not applied
+ * to the remaining elements.
+ *
+ * @tparam R the type of the range
+ * @tparam F the type of the function
+ * @param r the range to search
+ * @param f the function to apply, must return an optional
+ * @return the first optional that contains a value or an empty optional if the function
+ * doesn't return a value for any element
+ */
+template <std::ranges::input_range R, typename F>
+auto find_first_value(R&& r, const F& f)
+{
+  using result_type = std::remove_cvref_t<
+    std::invoke_result_t<const F&, std::ranges::range_reference_t<R>>>;
+
+  for (auto&& x : r)
+  {
+    if (auto result = std::invoke(f, std::forward<decltype(x)>(x)))
+    {
+      return result;
+    }
+  }
+
+  return result_type{std::nullopt};
 }
 
 template <std::ranges::borrowed_range R>
