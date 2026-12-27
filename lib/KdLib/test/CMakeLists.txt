@@ -34,7 +34,6 @@ target_sources(KdLibTest PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_flat_set.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_functional.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_hash_utils.cpp"
-  "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_intrusive_circular_list.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_invoke.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_map_utils.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/tst_memory_utils.cpp"
