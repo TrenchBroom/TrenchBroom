@@ -3503,7 +3503,7 @@ TEST_CASE("Brush")
         }
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
       const auto expectedPositions = std::vector<vm::vec3d>{
         {40.000000, -144.000031, 180.999969},   {40.000000, -144.000000, -0.000023},
         {55.996799, -111.999001, -0.000018},    {55.996799, -111.999031, 178.999985},
@@ -3564,7 +3564,7 @@ TEST_CASE("Brush")
         kdl::vec_append(points, brushNode->brush().vertices());
       }
 
-      const auto polyhedron = Polyhedron3{std::move(points)};
+      const auto polyhedron = Polyhedron{std::move(points)};
 
       // The result should be a 24-sided cylinder
       CHECK(polyhedron.faceCount() == 26);

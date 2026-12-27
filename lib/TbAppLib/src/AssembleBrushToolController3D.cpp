@@ -28,7 +28,7 @@
 #include "mdl/HitAdapter.h"
 #include "mdl/HitFilter.h"
 #include "mdl/PickResult.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "prefs/Preferences.h"
 #include "render/RenderService.h"
 #include "ui/AssembleBrushTool.h"
@@ -57,7 +57,7 @@ class Part
 {
 protected:
   AssembleBrushTool& m_tool;
-  mdl::Polyhedron3 m_oldPolyhedron;
+  mdl::Polyhedron m_oldPolyhedron;
 
 protected:
   explicit Part(AssembleBrushTool& tool)
@@ -74,7 +74,7 @@ class DrawFaceDragDelegate : public HandleDragTrackerDelegate
 private:
   AssembleBrushTool& m_tool;
   vm::plane3d m_plane;
-  const mdl::Polyhedron3 m_oldPolyhedron;
+  const mdl::Polyhedron m_oldPolyhedron;
 
 public:
   DrawFaceDragDelegate(AssembleBrushTool& tool, const vm::plane3d plane)
@@ -136,7 +136,7 @@ private:
       vm::unswizzle(vm::vec3d{bottomLeft2, swizzledPlane.zAt(bottomLeft2)}, axis),
       vm::unswizzle(vm::vec3d{bottomRight2, swizzledPlane.zAt(bottomRight2)}, axis)};
 
-    m_tool.update(mdl::Polyhedron3{
+    m_tool.update(mdl::Polyhedron{
       kdl::views::concat(newVertices, m_oldPolyhedron.vertices())
       | kdl::ranges::to<std::vector>()});
   }
@@ -191,7 +191,7 @@ class DuplicateFaceDragDelegate : public HandleDragTrackerDelegate
 private:
   AssembleBrushTool& m_tool;
   vm::vec3d m_dragDir;
-  const mdl::Polyhedron3 m_oldPolyhedron;
+  const mdl::Polyhedron m_oldPolyhedron;
 
 public:
   DuplicateFaceDragDelegate(AssembleBrushTool& tool, const vm::vec3d dragDir)
@@ -225,7 +225,7 @@ public:
     const auto points =
       (m_oldPolyhedron.faceVertices(0) | kdl::ranges::to<std::vector>()) + delta;
 
-    m_tool.update(mdl::Polyhedron3{
+    m_tool.update(mdl::Polyhedron{
       kdl::views::concat(points, m_oldPolyhedron.vertices())
       | kdl::ranges::to<std::vector>()});
 
@@ -323,7 +323,7 @@ bool AssembleBrushToolController3D::mouseClick(const InputState& inputState)
     const auto snapped = grid.snap(hit.hitPoint(), face.boundary());
 
     m_tool.update(
-      mdl::Polyhedron3{kdl::vec_push_back(m_tool.polyhedron().vertices(), snapped)});
+      mdl::Polyhedron{kdl::vec_push_back(m_tool.polyhedron().vertices(), snapped)});
 
     return true;
   }
@@ -347,7 +347,7 @@ bool AssembleBrushToolController3D::mouseDoubleClick(const InputState& inputStat
   {
     const auto& face = faceHandle->face();
 
-    m_tool.update(mdl::Polyhedron3{
+    m_tool.update(mdl::Polyhedron{
       kdl::views::concat(face.vertices(), m_tool.polyhedron().vertices())
       | kdl::ranges::to<std::vector>()});
 
@@ -419,7 +419,7 @@ bool AssembleBrushToolController3D::cancel()
     return false;
   }
 
-  m_tool.update(mdl::Polyhedron3{});
+  m_tool.update(mdl::Polyhedron{});
   return true;
 }
 

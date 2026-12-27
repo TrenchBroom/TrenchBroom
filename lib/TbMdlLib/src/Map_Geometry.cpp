@@ -42,7 +42,7 @@
 #include "mdl/Node.h"
 #include "mdl/NodeHandles.h"
 #include "mdl/PatchNode.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "mdl/SetLinkIdsCommand.h"
 #include "mdl/SwapNodeContentsCommand.h"
 #include "mdl/Transaction.h"
@@ -684,7 +684,7 @@ bool csgConvexMerge(Map& map)
     }
   }
 
-  auto polyhedron = Polyhedron3{std::move(points)};
+  auto polyhedron = Polyhedron{std::move(points)};
   if (!polyhedron.polyhedron() || !polyhedron.closed())
   {
     return false;
