@@ -96,14 +96,16 @@ std::partial_ordering operator<=>(
 }
 
 std::optional<EdgeInfo> getEdgeInfo(
-  const mdl::BrushEdge* edge, mdl::BrushNode& brushNode, const vm::ray3d& pickRay)
+  const mdl::BrushGeometry::Edge& edge,
+  mdl::BrushNode& brushNode,
+  const vm::ray3d& pickRay)
 {
 
-  const auto segment = edge->segment();
+  const auto segment = brushNode.brush().edgeSegment(edge);
   const auto dist = vm::distance(pickRay, segment);
 
-  const auto leftFaceIndex = edge->firstFace()->payload();
-  const auto rightFaceIndex = edge->secondFace()->payload();
+  const auto leftFaceIndex = edge.firstFace;
+  const auto rightFaceIndex = edge.secondFace;
   contract_assert(leftFaceIndex && rightFaceIndex);
 
   const auto& leftFace = brushNode.brush().face(*leftFaceIndex);
@@ -199,7 +201,7 @@ std::optional<EdgeInfo> findClosestHorizonEdge(
       [](mdl::GroupNode&) {},
       [](mdl::EntityNode&) {},
       [&](mdl::BrushNode& brushNode) {
-        for (const auto* edge : brushNode.brush().edges())
+        for (const auto& edge : brushNode.brush().edges())
         {
           result = std::min(result, getEdgeInfo(edge, brushNode, pickRay));
         }
@@ -226,7 +228,7 @@ std::vector<EdgeInfo> findHorizonEdges(
       [](mdl::GroupNode&) {},
       [](mdl::EntityNode&) {},
       [&](mdl::BrushNode& brushNode) {
-        for (const auto* edge : brushNode.brush().edges())
+        for (const auto& edge : brushNode.brush().edges())
         {
           if (auto edgeInfo = getEdgeInfo(edge, brushNode, pickRay))
           {
@@ -287,8 +289,10 @@ bool hasOverlappingEdgeInOtherBrush(
       [](const mdl::GroupNode&) { return false; },
       [](const mdl::EntityNode&) { return false; },
       [&](const mdl::BrushNode& brushNode) {
-        return std::ranges::any_of(brushNode.brush().edges(), [&](const auto* edge) {
-          return vm::segments_overlap(segment, edge->segment(), vm::Cd::almost_zero());
+        const auto& brush = brushNode.brush();
+        return std::ranges::any_of(brush.edges(), [&](const auto& edge) {
+          return vm::segments_overlap(
+            segment, brush.edgeSegment(edge), vm::Cd::almost_zero());
         });
       },
       [](const mdl::PatchNode&) { return false; }));
@@ -542,19 +546,29 @@ const mdl::BrushFace& findStampAttributesSource(
     return dragFace;
   }
 
-  const auto distanceToStampedFace = [&](const auto* halfEdge) {
+  const auto& brush = dragHandle.brushAtDragStart;
+  const auto dragFaceIndex = dragHandle.faceHandle.faceIndex();
+
+  const auto distanceToStampedFace = [&](const auto& edge) {
     const auto& plane = stampedFace.boundary();
+    const auto segment = brush.edgeSegment(edge);
     return std::max(
-      vm::abs(plane.point_distance(halfEdge->origin()->position())),
-      vm::abs(plane.point_distance(halfEdge->destination()->position())));
+      vm::abs(plane.point_distance(segment.start())),
+      vm::abs(plane.point_distance(segment.end())));
   };
 
-  const auto* closestHalfEdge = *std::ranges::min_element(
-    dragFace.geometry()->boundary(), std::less{}, distanceToStampedFace);
-  const auto adjacentFaceIndex = closestHalfEdge->twin()->face()->payload();
+  auto dragFaceEdges =
+    brush.edges() | std::views::filter([&](const auto& edge) {
+      return edge.firstFace == dragFaceIndex || edge.secondFace == dragFaceIndex;
+    });
+  const auto& closestEdge =
+    *std::ranges::min_element(dragFaceEdges, std::less{}, distanceToStampedFace);
+  const auto adjacentFaceIndex = closestEdge.firstFace == dragFaceIndex
+                                   ? closestEdge.secondFace
+                                   : closestEdge.firstFace;
   contract_assert(adjacentFaceIndex);
 
-  return dragHandle.brushAtDragStart.face(*adjacentFaceIndex);
+  return brush.face(*adjacentFaceIndex);
 }
 
 /**

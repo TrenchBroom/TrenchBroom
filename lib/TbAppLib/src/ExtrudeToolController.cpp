@@ -106,10 +106,10 @@ auto buildEdgeRenderer(const std::vector<mdl::BrushFaceHandle>& dragHandles)
   for (const auto& dragHandle : dragHandles)
   {
     const auto& dragFace = dragHandle.face();
-    for (const auto* edge : dragFace.edges())
+    for (const auto& edge : dragFace.edges())
     {
-      vertices.emplace_back(vm::vec3f{edge->firstVertex()->position()});
-      vertices.emplace_back(vm::vec3f{edge->secondVertex()->position()});
+      vertices.emplace_back(vm::vec3f{edge.start()});
+      vertices.emplace_back(vm::vec3f{edge.end()});
     }
   }
 

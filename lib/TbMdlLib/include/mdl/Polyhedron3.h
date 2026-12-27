@@ -19,41 +19,11 @@
 
 #pragma once
 
-#include "mdl/legacy/Polyhedron.h"
-#include "mdl/legacy/Polyhedron_DefaultPayload.h"
-
-namespace tb::mdl::legacy
-{
-
-extern template class Polyhedron_Vertex<
-  double,
-  DefaultPolyhedronPayload,
-  DefaultPolyhedronPayload>;
-extern template class Polyhedron_Edge<
-  double,
-  DefaultPolyhedronPayload,
-  DefaultPolyhedronPayload>;
-extern template class Polyhedron_HalfEdge<
-  double,
-  DefaultPolyhedronPayload,
-  DefaultPolyhedronPayload>;
-extern template class Polyhedron_Face<
-  double,
-  DefaultPolyhedronPayload,
-  DefaultPolyhedronPayload>;
-extern template class Polyhedron<
-  double,
-  DefaultPolyhedronPayload,
-  DefaultPolyhedronPayload>;
-
-using Polyhedron3 =
-  Polyhedron<double, DefaultPolyhedronPayload, DefaultPolyhedronPayload>;
-
-} // namespace tb::mdl::legacy
+#include "mdl/Polyhedron.h" // IWYU pragma: export
 
 namespace tb::mdl
 {
 
-using legacy::Polyhedron3;
+using Polyhedron3 = Polyhedron;
 
 } // namespace tb::mdl

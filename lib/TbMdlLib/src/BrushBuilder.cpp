@@ -999,24 +999,20 @@ Result<Brush> BrushBuilder::createBrush(
     return Error{"Cannot create brush from empty polyhedron"};
   }
 
-  const auto planePoints = [&](const auto* face) {
-    if (const auto points = findPointsOnPlane(face->plane(), sourceBrushes))
+  const auto planePoints = [&](const auto& face) {
+    if (const auto points = findPointsOnPlane(face.plane, sourceBrushes))
     {
       return *points;
     }
 
-    const auto* h1 = face->boundary().front();
-    const auto* h2 = h1->next();
-    const auto* h3 = h2->next();
-
     return BrushFace::Points{
-      h1->origin()->position(),
-      h3->origin()->position(),
-      h2->origin()->position(),
+      polyhedron.vertex(face.vertices[0]),
+      polyhedron.vertex(face.vertices[2]),
+      polyhedron.vertex(face.vertices[1]),
     };
   };
 
-  return polyhedron.faces() | std::views::transform([&](const auto* face) {
+  return polyhedron.faces() | std::views::transform([&](const auto& face) {
            const auto points = planePoints(face);
 
            return BrushFace::create(

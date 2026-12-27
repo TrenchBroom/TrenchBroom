@@ -72,10 +72,8 @@ std::vector<vm::vec2f> getEdgeVectorsUv(const UvViewHelper& helper)
   {
     const auto toUv =
       helper.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{0, 0});
-    return face->edges() | std::views::transform([&](const auto* edge) {
-             const auto& segment3d = edge->segment();
-             return vm::vec2f{toUv * segment3d.end()}
-                    - vm::vec2f{toUv * segment3d.start()};
+    return face->edges() | std::views::transform([&](const auto& edge) {
+             return vm::vec2f{toUv * edge.end()} - vm::vec2f{toUv * edge.start()};
            })
            | kdl::ranges::to<std::vector>();
   }

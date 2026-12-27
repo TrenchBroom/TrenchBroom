@@ -19,43 +19,11 @@
 
 #pragma once
 
-#include "mdl/legacy/Polyhedron.h"
-#include "mdl/legacy/Polyhedron_BrushGeometryPayload.h"
-
-namespace tb::mdl::legacy
-{
-
-extern template class Polyhedron_Vertex<double, BrushFacePayload, BrushVertexPayload>;
-extern template class Polyhedron_Edge<double, BrushFacePayload, BrushVertexPayload>;
-extern template class Polyhedron_HalfEdge<double, BrushFacePayload, BrushVertexPayload>;
-extern template class Polyhedron_Face<double, BrushFacePayload, BrushVertexPayload>;
-extern template class Polyhedron<double, BrushFacePayload, BrushVertexPayload>;
-
-using BrushGeometry = Polyhedron<double, BrushFacePayload, BrushVertexPayload>;
-
-using BrushVertex = Polyhedron_Vertex<double, BrushFacePayload, BrushVertexPayload>;
-using BrushEdge = Polyhedron_Edge<double, BrushFacePayload, BrushVertexPayload>;
-using BrushHalfEdge = Polyhedron_HalfEdge<double, BrushFacePayload, BrushVertexPayload>;
-using BrushFaceGeometry = Polyhedron_Face<double, BrushFacePayload, BrushVertexPayload>;
-
-using BrushVertexList =
-  Polyhedron_VertexList<double, BrushFacePayload, BrushVertexPayload>;
-using BrushEdgeList = Polyhedron_EdgeList<double, BrushFacePayload, BrushVertexPayload>;
-using BrushHalfEdgeList =
-  Polyhedron_HalfEdgeList<double, BrushFacePayload, BrushVertexPayload>;
-
-} // namespace tb::mdl::legacy
+#include "mdl/Polyhedron.h" // IWYU pragma: export
 
 namespace tb::mdl
 {
 
-using legacy::BrushEdge;
-using legacy::BrushEdgeList;
-using legacy::BrushFaceGeometry;
-using legacy::BrushGeometry;
-using legacy::BrushHalfEdge;
-using legacy::BrushHalfEdgeList;
-using legacy::BrushVertex;
-using legacy::BrushVertexList;
+using BrushGeometry = Polyhedron;
 
 } // namespace tb::mdl

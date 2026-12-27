@@ -4052,6 +4052,8 @@ TEST_CASE("Brush")
       REQUIRE(brushNode != nullptr);
       const auto& brush = brushNode->brush();
 
+      // The last face cuts off the edge at x=852.571, z=48 and replaces it with the edge
+      // at x=856, z=56.
       CHECK_THAT(
         brush.vertices(),
         UnorderedApproxVecMatches(
@@ -4060,8 +4062,8 @@ TEST_CASE("Brush")
             {841.391, -256, 88.6956},
             {841.391, -272, 88.6956},
             {877.818, -272, 106.909},
-            {852.571, -272, 48},
-            {852.571, -256, 48},
+            {856, -272, 56},
+            {856, -256, 56},
             {832, -272, 48},
             {877.818, -256, 106.909},
           },

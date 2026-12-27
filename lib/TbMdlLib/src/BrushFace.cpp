@@ -101,12 +101,6 @@ auto createUvCoordSystemFromAxes(
 
 const std::string BrushFace::NoMaterialName = "__TB_empty";
 
-const BrushEdge* BrushFace::TransformHalfEdgeToEdge::operator()(
-  const BrushHalfEdge* halfEdge) const
-{
-  return halfEdge->edge();
-}
-
 BrushFace::BrushFace(const BrushFace& other)
   : Taggable{other}
   , m_points{other.m_points}
@@ -132,6 +126,7 @@ BrushFace::BrushFace(BrushFace&& other) noexcept
   , m_surfaceAttributes{std::move(other.m_surfaceAttributes)}
   , m_materialReference{std::move(other.m_materialReference)}
   , m_geometry{other.m_geometry}
+  , m_geometryFaceIndex{other.m_geometryFaceIndex}
   , m_lineNumber{other.m_lineNumber}
   , m_lineCount{other.m_lineCount}
   , m_selected{other.m_selected}
@@ -157,6 +152,7 @@ void swap(BrushFace& lhs, BrushFace& rhs) noexcept
   swap(lhs.m_materialReference, rhs.m_materialReference);
   swap(lhs.m_uvCoordSystem, rhs.m_uvCoordSystem);
   swap(lhs.m_geometry, rhs.m_geometry);
+  swap(lhs.m_geometryFaceIndex, rhs.m_geometryFaceIndex);
   swap(lhs.m_lineNumber, rhs.m_lineNumber);
   swap(lhs.m_lineCount, rhs.m_lineCount);
   swap(lhs.m_selected, rhs.m_selected);
@@ -352,15 +348,12 @@ vm::vec3d BrushFace::center() const
 {
   contract_pre(m_geometry != nullptr);
 
-  const auto& boundary = m_geometry->boundary();
-  return vm::average(
-    std::begin(boundary), std::end(boundary), BrushGeometry::GetVertexPosition());
+  return m_geometry->faceCenter(m_geometryFaceIndex);
 }
 
 vm::bbox3d BrushFace::bounds() const
 {
   contract_pre(m_geometry != nullptr);
-  contract_pre(!m_geometry->boundary().empty());
 
   return *vm::bbox3d::build(vertices());
 }
@@ -402,21 +395,18 @@ double BrushFace::projectedArea(const vm::axis::type axis) const
 
 double BrushFace::area() const
 {
+  contract_pre(m_geometry != nullptr);
+
+  const auto& faceVertices = m_geometry->face(m_geometryFaceIndex).vertices;
+  const auto& vertex0 = m_geometry->vertex(faceVertices[0]);
+
   auto result = 0.0;
-
-  const auto* firstEdge = m_geometry->boundary().front();
-  const auto* currentEdge = firstEdge->next();
-  const auto* vertex0 = firstEdge->origin();
-  do
+  for (size_t i = 1; i + 1 < faceVertices.size(); ++i)
   {
-    const auto* vertex1 = currentEdge->origin();
-    const auto* vertex2 = currentEdge->destination();
-    const auto side0 = vertex1->position() - vertex0->position();
-    const auto side1 = vertex2->position() - vertex0->position();
+    const auto side0 = m_geometry->vertex(faceVertices[i]) - vertex0;
+    const auto side1 = m_geometry->vertex(faceVertices[i + 1]) - vertex0;
     result += vm::length(vm::cross(side0, side1));
-
-    currentEdge = currentEdge->next();
-  } while (currentEdge->next() != firstEdge);
+  }
 
   return result / 2.0;
 }
@@ -716,12 +706,12 @@ Result<void> BrushFace::updatePointsFromVertices()
 {
   contract_pre(m_geometry != nullptr);
 
-  const auto* first = m_geometry->boundary().front();
+  const auto& faceVertices = m_geometry->face(m_geometryFaceIndex).vertices;
   const auto oldPlane = m_boundary;
   return setPoints(
-           first->next()->origin()->position(),
-           first->origin()->position(),
-           first->previous()->origin()->position())
+           m_geometry->vertex(faceVertices[1]),
+           m_geometry->vertex(faceVertices[0]),
+           m_geometry->vertex(faceVertices.back()))
          | kdl::transform([&]() {
              // Get a line, and a reference point, that are on both the old plane
              // (before moving the face) and after moving the face.
@@ -782,14 +772,14 @@ size_t BrushFace::vertexCount() const
 {
   contract_pre(m_geometry != nullptr);
 
-  return m_geometry->boundary().size();
+  return m_geometry->face(m_geometryFaceIndex).vertices.size();
 }
 
 bool BrushFace::hasVertices(const vm::polygon3d& vertices, const double epsilon) const
 {
   contract_pre(m_geometry != nullptr);
 
-  return m_geometry->hasVertexPositions(vertices.vertices(), epsilon);
+  return m_geometry->faceHasVertices(m_geometryFaceIndex, vertices.vertices(), epsilon);
 }
 
 vm::polygon3d BrushFace::polygon() const
@@ -799,14 +789,22 @@ vm::polygon3d BrushFace::polygon() const
   return vm::polygon3d(vertices() | kdl::ranges::to<std::vector>());
 }
 
-BrushFaceGeometry* BrushFace::geometry() const
+const BrushGeometry* BrushFace::geometry() const
 {
   return m_geometry;
 }
 
-void BrushFace::setGeometry(BrushFaceGeometry* geometry)
+size_t BrushFace::geometryFaceIndex() const
 {
+  return m_geometryFaceIndex;
+}
+
+void BrushFace::setGeometry(const BrushGeometry* geometry, const size_t faceIndex)
+{
+  contract_pre(geometry == nullptr || faceIndex < geometry->faceCount());
+
   m_geometry = geometry;
+  m_geometryFaceIndex = faceIndex;
 }
 
 size_t BrushFace::lineNumber() const

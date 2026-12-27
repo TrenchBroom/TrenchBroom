@@ -1708,8 +1708,8 @@ TEST_CASE("BrushFace")
 
     const auto edges = face.edges() | kdl::ranges::to<std::vector>();
     const auto hasEdge = [&](const vm::vec3d& position1, const vm::vec3d& position2) {
-      return std::ranges::any_of(edges, [&](const auto* edge) {
-        return edge->hasPositions(position1, position2);
+      return std::ranges::any_of(edges, [&](const auto& edge) {
+        return edge == vm::segment3d{position1, position2};
       });
     };
 

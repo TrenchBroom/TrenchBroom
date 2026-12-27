@@ -40,12 +40,7 @@
 namespace tb::mdl
 {
 class BrushFace;
-
-namespace legacy
-{
-template <typename P>
 class PolyhedronMatcher;
-}
 
 enum class MapFormat;
 
@@ -56,9 +51,6 @@ private:
    * Epsilon value to use when finding a vertex after applying a vertex operation
    */
   constexpr static double CloseVertexEpsilon = 0.01;
-
-public:
-  using EdgeList = BrushEdgeList;
 
 private:
   std::vector<BrushFace> m_faces;
@@ -148,7 +140,7 @@ public: // move face along normal
 public:
   // geometry access
   size_t vertexCount() const;
-  std::vector<vm::vec3d> vertices() const;
+  const std::vector<vm::vec3d>& vertices() const;
 
   vm::vec3d findClosestVertex(const vm::vec3d& position) const;
   std::vector<vm::vec3d> findClosestVertices(
@@ -163,7 +155,13 @@ public:
   bool hasFace(const vm::polygon3d& face, double epsilon = 0.0) const;
 
   size_t edgeCount() const;
-  const EdgeList& edges() const;
+
+  /**
+   * The faces of an edge are the indices of the brush faces that contain it.
+   */
+  const std::vector<BrushGeometry::Edge>& edges() const;
+  vm::segment3d edgeSegment(const BrushGeometry::Edge& edge) const;
+
   bool containsPoint(const vm::vec3d& point) const;
 
   std::vector<const BrushFace*> incidentFaces(const vm::vec3d& vertex) const;
@@ -245,14 +243,18 @@ private:
    * to implement UV lock.
    *
    * @param matcher a polyhedron matcher which is used to identify related vertices
-   * @param left the face of the left polyhedron
-   * @param right the face of the right polyhedron
+   * @param leftGeometry the left polyhedron
+   * @param leftFaceIndex the index of the face of the left polyhedron
+   * @param rightGeometry the right polyhedron
+   * @param rightFaceIndex the index of the face of the right polyhedron
    * @return the transformation matrix or nullopt if it cannot be found
    */
   static std::optional<vm::mat4x4d> findTransformForUvLock(
-    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
-    BrushFaceGeometry* left,
-    BrushFaceGeometry* right);
+    const PolyhedronMatcher& matcher,
+    const BrushGeometry& leftGeometry,
+    size_t leftFaceIndex,
+    const BrushGeometry& rightGeometry,
+    size_t rightFaceIndex);
 
   /**
    * Helper function to apply UV lock to the face `right`.
@@ -274,12 +276,10 @@ private:
    * @param rightFace the face of the right polyhedron
    */
   static void applyUvLock(
-    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
-    const BrushFace& leftFace,
-    BrushFace& rightFace);
+    const PolyhedronMatcher& matcher, const BrushFace& leftFace, BrushFace& rightFace);
   Result<void> updateFacesFromGeometry(
     const vm::bbox3d& worldBounds,
-    const legacy::PolyhedronMatcher<BrushGeometry>& matcher,
+    const PolyhedronMatcher& matcher,
     const BrushGeometry& newGeometry,
     bool uvLock = false);
 
