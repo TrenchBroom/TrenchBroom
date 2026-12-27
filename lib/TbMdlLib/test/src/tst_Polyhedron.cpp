@@ -18,20 +18,24 @@
  */
 
 #include "mdl/CatchConfig.h"
-#include "mdl/Polyhedron3.h"
-#include "mdl/legacy/Polyhedron.h"
-#include "mdl/legacy/Polyhedron_DefaultPayload.h"
-#include "mdl/legacy/Polyhedron_IO.h" // IWYU pragma: keep
+#include "mdl/Polyhedron.h"
+
+#include "kd/ranges/to.h"
 
 #include "vm/approx.h"
 #include "vm/ray.h"
+#include "vm/scalar.h"
 #include "vm/vec.h"
 #include "vm/vec_io.h"
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
+#include <ranges>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_vector.hpp>
 
 namespace tb::mdl
@@ -40,12 +44,7 @@ using namespace Catch::Matchers;
 
 namespace
 {
-using Polyhedron3d = Polyhedron3;
-using PVertex = Polyhedron3d::Vertex;
-using VertexList = Polyhedron3d::VertexList;
-using PEdge = Polyhedron3d::Edge;
-using PHalfEdge = Polyhedron3d::HalfEdge;
-using PFace = Polyhedron3d::Face;
+using Polyhedron3d = Polyhedron;
 
 using EdgeInfo = std::pair<vm::vec3d, vm::vec3d>;
 using EdgeInfoList = std::vector<EdgeInfo>;
@@ -67,6 +66,19 @@ bool hasFaces(
   return p.faceCount() == faceInfos.size()
          && std::ranges::all_of(
            faceInfos, [&](const auto& faceInfo) { return p.hasFace(faceInfo, epsilon); });
+}
+
+bool containsHalfEdge(
+  const std::vector<size_t>& vertices, const size_t origin, const size_t destination)
+{
+  for (size_t i = 0; i < vertices.size(); ++i)
+  {
+    if (vertices[i] == origin && vertices[vm::succ(i, vertices.size())] == destination)
+    {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool mutuallyIntersects(const Polyhedron3d& lhs, const Polyhedron3d& rhs)
@@ -835,6 +847,28 @@ TEST_CASE("Polyhedron")
       CHECK(p.vertexCount() == 9u);
     }
 
+    SECTION("With another point set that previously crashed while adding points (4)")
+    {
+      // All points but p6 are almost coplanar, and p2 is just inside of the hull.
+      const auto p1 = vm::vec3d{-768, -432, 856};
+      const auto p2 = vm::vec3d{-672, 272, 524};
+      const auto p3 = vm::vec3d{-624, 832, 286};
+      const auto p4 = vm::vec3d{-544, 816, 218};
+      const auto p5 = vm::vec3d{-432, -192, 464};
+      const auto p6 = vm::vec3d{960, -576, -684};
+
+      const auto p = Polyhedron{p1, p2, p3, p4, p5, p6};
+      CHECK(p.closed());
+      CHECK(hasFaces(
+        p,
+        {{p1, p4, p3},
+         {p1, p5, p4},
+         {p1, p6, p5},
+         {p1, p3, p6},
+         {p3, p4, p6},
+         {p4, p5, p6}}));
+    }
+
     SECTION(
       "With a point set that previously crashed due to a precondition violation "
       "when building the seam for a horizon")
@@ -904,6 +938,189 @@ TEST_CASE("Polyhedron")
           vm::vec3d{22416.0, 18336.0, 16.0},
         },
         0.0));
+    }
+
+    SECTION("With coplanar faces whose planes don't fit their vertices equally well")
+    {
+      // p2 is slightly below the plane through p3, p4 and p5.
+      const auto p1 = vm::vec3d{0, 0, -512};
+      const auto p2 = vm::vec3d{-512, 384, -0.008};
+      const auto p3 = vm::vec3d{512, -512, 0};
+      const auto p4 = vm::vec3d{256, 256, 0};
+      const auto p5 = vm::vec3d{128, 512, 0};
+
+      const auto p = Polyhedron{p1, p2, p3, p4, p5};
+
+      const auto topFace = p.findFaceByPositions({p2, p3, p4, p5});
+      REQUIRE(topFace);
+      CHECK(std::ranges::all_of(p.faceVertices(*topFace), [&](const auto& vertex) {
+        return p.facePointStatus(*topFace, vertex, 0.001) == vm::plane_status::inside;
+      }));
+    }
+
+    SECTION("With a bounding box")
+    {
+      const auto bounds = vm::bbox3d{{-8, -16, -32}, {8, 16, 32}};
+      const auto p = Polyhedron3d{bounds};
+
+      CHECK(p == Polyhedron3d{bounds.vertices() | kdl::ranges::to<std::vector>()});
+      CHECK(p.bounds() == bounds);
+
+      for (const auto& edge : p.edges())
+      {
+        REQUIRE(edge.firstFace);
+        REQUIRE(edge.secondFace);
+        CHECK(containsHalfEdge(
+          p.face(*edge.firstFace).vertices, edge.firstVertex, edge.secondVertex));
+        CHECK(containsHalfEdge(
+          p.face(*edge.secondFace).vertices, edge.secondVertex, edge.firstVertex));
+      }
+    }
+  }
+
+  SECTION("healEdges")
+  {
+    SECTION("Doesn't change a polyhedron without short edges")
+    {
+      const auto cube = Polyhedron3d{vm::bbox3d{64.0}};
+
+      auto p = cube;
+      CHECK(p.healEdges(1.0));
+      CHECK(p == cube);
+    }
+
+    SECTION("Removes a short edge")
+    {
+      auto p = Polyhedron3d{
+        {0, 0, 0},
+        {8, 0, 0},
+        {0, 8, 0},
+        {0, 0, 8},
+        {1, 0, 8},
+      };
+
+      CHECK(p.healEdges(2.0));
+      CHECK(
+        p
+        == Polyhedron3d{
+          {0, 0, 0},
+          {8, 0, 0},
+          {0, 8, 0},
+          {0, 0, 8},
+        });
+    }
+
+    SECTION("Removes a vertex that becomes redundant")
+    {
+      auto p = Polyhedron{
+        {0, 0, 5},
+        {1, 2, 5},
+        {2, 4, 6},
+        {4, 1, 1},
+        {5, 0, 1},
+        {6, 2, 0},
+        {6, 3, 1},
+      };
+
+      CHECK(p.healEdges(1.5));
+      CHECK(
+        p
+        == Polyhedron{
+          {0, 0, 5},
+          {1, 2, 5},
+          {2, 4, 6},
+          {4, 1, 1},
+        });
+    }
+
+    SECTION("Skips a short edge if another face contains its vertices")
+    {
+      auto p = Polyhedron{vm::bbox3d{{0, 0, 0}, {16, 16, 16}}};
+      REQUIRE(p.clip({
+        vm::plane3d{vm::vec3d{1, 1, 0}, vm::normalize(vm::vec3d{1, 1, -2})},
+        vm::plane3d{vm::vec3d{0, 0, 1}, vm::normalize(vm::vec3d{-3, 0, 2})},
+        vm::plane3d{vm::vec3d{1, 1, 0}, vm::normalize(vm::vec3d{0, -1, -1})},
+      }));
+
+      CHECK(p.healEdges(6.0));
+      CHECK(p.closed());
+      CHECK(p.vertexCount() == 7u);
+      CHECK(p.edgeCount() == 11u);
+      CHECK(p.faceCount() == 6u);
+    }
+
+    SECTION("Doesn't connect two vertices with a second edge")
+    {
+      auto p = Polyhedron{vm::bbox3d{{0, 0, 0}, {16, 16, 16}}};
+      REQUIRE(p.clip({
+        vm::plane3d{vm::vec3d{13, 12, 0}, vm::normalize(vm::vec3d{1, 0, 0})},
+        vm::plane3d{vm::vec3d{15, 16, 4}, vm::normalize(vm::vec3d{1, 2, -1})},
+        vm::plane3d{vm::vec3d{15, 13, 3}, vm::normalize(vm::vec3d{0, -1, -1})},
+        vm::plane3d{vm::vec3d{13, 16, 1}, vm::normalize(vm::vec3d{3, -1, -2})},
+        vm::plane3d{vm::vec3d{15, 14, 2}, vm::normalize(vm::vec3d{3, 3, -2})},
+        vm::plane3d{vm::vec3d{16, 12, 2}, vm::normalize(vm::vec3d{1, 0, -3})},
+      }));
+
+      CHECK(p.healEdges(2.0));
+      CHECK(p.closed());
+      CHECK(p.vertexCount() == 6u);
+      CHECK(p.edgeCount() == 9u);
+      CHECK(p.faceCount() == 5u);
+    }
+
+    SECTION("Fails if a short edge cannot be removed")
+    {
+      auto p = Polyhedron3d{
+        {0, 4, 0},
+        {2, 1, 3},
+        {2, 2, 0},
+        {3, 0, 2},
+        {3, 2, 4},
+        {4, 1, 2},
+      };
+
+      CHECK_FALSE(p.healEdges(1.5));
+    }
+
+    SECTION("Skips a short edge if its vertices have a common neighbour")
+    {
+      auto p = Polyhedron3d{
+        {2, 1, 4},
+        {2, 2, 3},
+        {2, 3, 4},
+        {3, 0, 5},
+        {3, 4, 1},
+        {4, 3, 2},
+        {5, 1, 3},
+      };
+
+      CHECK(p.healEdges(1.5));
+      CHECK(
+        p
+        == Polyhedron{
+          {2, 1, 4},
+          {2, 3, 4},
+          {3, 0, 5},
+          {3, 4, 1},
+          {4, 3, 2},
+          {5, 1, 3},
+        });
+    }
+
+    SECTION("Fails if fewer than four faces remain")
+    {
+      auto p = Polyhedron3d{
+        {1, 4, 2},
+        {2, 1, 5},
+        {3, 3, 0},
+        {5, 3, 0},
+        {5, 4, 0},
+        {5, 7, 3},
+        {6, 6, 1},
+        {6, 7, 2},
+      };
+
+      CHECK_FALSE(p.healEdges(4.9));
     }
   }
 
@@ -1255,6 +1472,55 @@ TEST_CASE("Polyhedron")
         vm::vec3d(-483.0, 1371.0, 131.0),
         vm::vec3d(-184.0, 1513.0, 396.0),
         vm::vec3d(-184.0, 1428.0, 237.0)));
+    }
+  }
+
+  SECTION("clip by several planes")
+  {
+    const auto cube = Polyhedron3d{vm::bbox3d{64.0}};
+
+    SECTION("Clips by each plane in order")
+    {
+      const auto planes = std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, 72}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{32, 0, 0}, vm::normalize(vm::vec3d{1, 1, 0})},
+      };
+
+      auto expected = cube;
+      for (const auto& plane : planes)
+      {
+        expected.clip(plane);
+      }
+
+      auto p = cube;
+      CHECK(p.clip(planes));
+      CHECK(p == expected);
+      CHECK(p.bounds() == expected.bounds());
+
+      const auto payloads =
+        p.faces() | std::views::transform([](const auto& face) { return face.payload; })
+        | kdl::ranges::to<std::vector>();
+      CHECK_THAT(
+        payloads,
+        Catch::Matchers::UnorderedEquals(std::vector<std::optional<size_t>>{
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          std::nullopt,
+          0,
+          2,
+        }));
+    }
+
+    SECTION("Returns false if the polyhedron becomes empty")
+    {
+      auto p = cube;
+      CHECK(!p.clip(std::vector<vm::plane3d>{
+        {vm::vec3d{0, 0, 0}, vm::vec3d{0, 0, 1}},
+        {vm::vec3d{0, 0, -72}, vm::vec3d{0, 0, 1}},
+      }));
     }
   }
 
@@ -2042,7 +2308,38 @@ TEST_CASE("Polyhedron")
     }
   }
 
-  SECTION("pointStatus")
+  SECTION("findClosestEdge")
+  {
+    const auto p1 = vm::vec3d{-64, -64, -64};
+    const auto p2 = vm::vec3d{-64, -64, +64};
+
+    const auto cube = Polyhedron{vm::bbox3d{64.0}};
+    const auto edge = cube.findEdgeByPositions(p1, p2);
+    REQUIRE(edge);
+
+    SECTION("Returns the closest edge")
+    {
+      CHECK(cube.findClosestEdge(p1, p2) == edge);
+      CHECK(cube.findClosestEdge(p2, p1) == edge);
+      CHECK(cube.findClosestEdge(p1 + vm::vec3d{8, 0, 0}, p2) == edge);
+    }
+
+    SECTION("Returns nothing if the closest edge is not within the maximum distance")
+    {
+      const auto maxDistance = GENERATE(0.01, 1.0, 16.0);
+      CAPTURE(maxDistance);
+
+      const auto closer = vm::vec3d{0.75 * maxDistance, 0, 0};
+      CHECK(cube.findClosestEdge(p1 + closer, p2, maxDistance) == edge);
+      CHECK(cube.findClosestEdge(p1, p2 + closer, maxDistance) == edge);
+
+      const auto farther = vm::vec3d{1.5 * maxDistance, 0, 0};
+      CHECK(cube.findClosestEdge(p1 + farther, p2, maxDistance) == std::nullopt);
+      CHECK(cube.findClosestEdge(p1, p2 + farther, maxDistance) == std::nullopt);
+    }
+  }
+
+  SECTION("facePointStatus")
   {
     constexpr auto epsilon = vm::constants<double>::point_status_epsilon();
 
@@ -2052,9 +2349,15 @@ TEST_CASE("Polyhedron")
       const auto topFace = cuboid.pickFace(vm::ray3d{{0, 0, 128}, {0, 0, -1}});
       REQUIRE(topFace);
 
-      CHECK(topFace->face.pointStatus({0, 0, 65}, epsilon) == vm::plane_status::above);
-      CHECK(topFace->face.pointStatus({128, 0, 64}, epsilon) == vm::plane_status::inside);
-      CHECK(topFace->face.pointStatus({0, 0, 63}, epsilon) == vm::plane_status::below);
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {0, 0, 65}, epsilon)
+        == vm::plane_status::above);
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {128, 0, 64}, epsilon)
+        == vm::plane_status::inside);
+      CHECK(
+        cuboid.facePointStatus(topFace->face, {0, 0, 63}, epsilon)
+        == vm::plane_status::below);
     }
 
     SECTION("Uses the face's plane if the vertices are colinear")
@@ -2063,15 +2366,14 @@ TEST_CASE("Polyhedron")
       REQUIRE(polygon.polygon());
 
       // moves the third vertex onto the line through the other two
-      polygon.correctVertexPositions(0, 0.1);
+      polygon.correctVertices(0, 0.1);
       REQUIRE(polygon.polygon());
       REQUIRE(polygon.hasVertex({64, 0, 0}));
 
-      const auto& face = *polygon.faces().front();
-      const auto& normal = face.plane().normal;
-      CHECK(face.pointStatus(normal, epsilon) == vm::plane_status::above);
-      CHECK(face.pointStatus({32, 0, 0}, epsilon) == vm::plane_status::inside);
-      CHECK(face.pointStatus(-normal, epsilon) == vm::plane_status::below);
+      const auto& normal = polygon.face(0).plane.normal;
+      CHECK(polygon.facePointStatus(0, normal, epsilon) == vm::plane_status::above);
+      CHECK(polygon.facePointStatus(0, {32, 0, 0}, epsilon) == vm::plane_status::inside);
+      CHECK(polygon.facePointStatus(0, -normal, epsilon) == vm::plane_status::below);
     }
   }
 
@@ -2095,7 +2397,7 @@ TEST_CASE("Polyhedron")
       const auto hit = cube.pickFace(ray);
       REQUIRE(hit.has_value());
       CHECK(hit->distance == vm::approx{136.0});
-      CHECK(hit->face.plane().normal == vm::vec3d{0, 0, 1});
+      CHECK(cube.face(hit->face).plane.normal == vm::vec3d{0, 0, 1});
     }
 
     SECTION("With a ray that misses the cube")

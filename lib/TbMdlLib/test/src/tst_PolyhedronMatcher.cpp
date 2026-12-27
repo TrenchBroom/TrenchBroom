@@ -18,10 +18,11 @@
  */
 
 #include "mdl/CatchConfig.h"
-#include "mdl/Polyhedron3.h"
-#include "mdl/legacy/Polyhedron_Matcher.h"
+#include "mdl/Polyhedron.h"
+#include "mdl/PolyhedronMatcher.h"
 
 #include "kd/flat_map.h"
+#include "kd/ranges/to.h"
 
 #include "vm/bbox.h"
 #include "vm/vec.h"
@@ -62,37 +63,37 @@ FaceVertices startWithSmallestVertex(FaceVertices vertices)
  */
 template <typename... Args>
 FaceMatches processRightFaces(
-  const Polyhedron3& left, const Polyhedron3& right, const Args&... matcherArgs)
+  const Polyhedron& left, const Polyhedron& right, const Args&... matcherArgs)
 {
-  const auto matcher =
-    legacy::PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
+  const auto matcher = PolyhedronMatcher{left, right, matcherArgs...};
 
   auto result = FaceMatches{};
-  matcher.processRightFaces([&](const auto* leftFace, const auto* rightFace) {
+  matcher.processRightFaces([&](const auto leftFace, const auto rightFace) {
     result.emplace_back(
-      startWithSmallestVertex(leftFace->vertexPositions()),
-      startWithSmallestVertex(rightFace->vertexPositions()));
+      startWithSmallestVertex(
+        left.faceVertices(leftFace) | kdl::ranges::to<std::vector>()),
+      startWithSmallestVertex(
+        right.faceVertices(rightFace) | kdl::ranges::to<std::vector>()));
   });
   return result;
 }
 
 template <typename... Args>
 VertexPairs visitMatchingVertexPairs(
-  const Polyhedron3& left,
+  const Polyhedron& left,
   const FaceVertices& leftFace,
-  const Polyhedron3& right,
+  const Polyhedron& right,
   const FaceVertices& rightFace,
   const Args&... matcherArgs)
 {
-  const auto matcher =
-    legacy::PolyhedronMatcher<Polyhedron3>{left, right, matcherArgs...};
+  const auto matcher = PolyhedronMatcher{left, right, matcherArgs...};
 
   auto result = VertexPairs{};
   matcher.visitMatchingVertexPairs(
-    left.findFaceByPositions(leftFace),
-    right.findFaceByPositions(rightFace),
-    [&](const auto* leftVertex, const auto* rightVertex) {
-      result.emplace_back(leftVertex->position(), rightVertex->position());
+    left.findFaceByPositions(leftFace).value(),
+    right.findFaceByPositions(rightFace).value(),
+    [&](const auto leftVertex, const auto rightVertex) {
+      result.emplace_back(left.vertex(leftVertex), right.vertex(rightVertex));
     });
   return result;
 }
@@ -101,7 +102,7 @@ VertexPairs visitMatchingVertexPairs(
 
 TEST_CASE("PolyhedronMatcher")
 {
-  const auto cube = Polyhedron3{vm::bbox3d{32.0}};
+  const auto cube = Polyhedron{vm::bbox3d{32.0}};
 
   const auto cubeLeft =
     FaceVertices{{-32, -32, -32}, {-32, -32, 32}, {-32, 32, 32}, {-32, 32, -32}};
@@ -120,7 +121,7 @@ TEST_CASE("PolyhedronMatcher")
   {
     SECTION("Matches faces with identical vertices")
     {
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {32, 32, 32},
         {-32, 32, -32},
         {32, -32, -32},
@@ -146,7 +147,7 @@ TEST_CASE("PolyhedronMatcher")
     SECTION("Matches the faces around an added vertex to the face they replace")
     {
       // The normals of the new faces are closer to those of the cube's sides
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {-32, -32, -32},
         {-32, -32, 32},
         {-32, 32, -32},
@@ -177,8 +178,8 @@ TEST_CASE("PolyhedronMatcher")
     {
       // The three faces that contained the removed vertex have the same score for the new
       // face, but the normal of the top face is the closest
-      const auto left = Polyhedron3{vm::bbox3d{{-64, -48, -16}, {64, 48, 16}}};
-      const auto right = Polyhedron3{
+      const auto left = Polyhedron{vm::bbox3d{{-64, -48, -16}, {64, 48, 16}}};
+      const auto right = Polyhedron{
         {-64, -48, -16},
         {-64, -48, 16},
         {-64, 48, -16},
@@ -222,7 +223,7 @@ TEST_CASE("PolyhedronMatcher")
 
       SECTION("Matches the sides of a steep pyramid to the cube's sides")
       {
-        const auto right = Polyhedron3{
+        const auto right = Polyhedron{
           {-32, -32, -32},
           {-32, 32, -32},
           {32, -32, -32},
@@ -243,7 +244,7 @@ TEST_CASE("PolyhedronMatcher")
 
       SECTION("Matches the sides of a flat pyramid to the cube's top")
       {
-        const auto right = Polyhedron3{
+        const auto right = Polyhedron{
           {-32, -32, -32},
           {-32, 32, -32},
           {32, -32, -32},
@@ -265,7 +266,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Matches the faces around moved vertices using a vertex map")
     {
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {-32, -32, -32},
         {-32, 32, -32},
         {32, -32, -32},
@@ -300,7 +301,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Matches faces by their normals if no vertices are related")
     {
-      const auto right = Polyhedron3{vm::bbox3d{{128, 128, 128}, {192, 192, 192}}};
+      const auto right = Polyhedron{vm::bbox3d{{128, 128, 128}, {192, 192, 192}}};
 
       CHECK_THAT(
         processRightFaces(cube, right),
@@ -347,7 +348,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Relates an added vertex to its neighbours")
     {
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {-32, -32, -32},
         {-32, -32, 32},
         {-32, 32, -32},
@@ -374,7 +375,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Relates a removed vertex to its neighbours")
     {
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {-32, -32, -32},
         {-32, -32, 32},
         {-32, 32, -32},
@@ -398,7 +399,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Relates adjacent removed vertices to the neighbours of both")
     {
-      const auto right = Polyhedron3{
+      const auto right = Polyhedron{
         {-32, -32, -32},
         {-32, -32, 32},
         {-32, 32, -32},
@@ -429,7 +430,7 @@ TEST_CASE("PolyhedronMatcher")
 
     SECTION("Relates adjacent added vertices to the neighbours of both")
     {
-      const auto left = Polyhedron3{
+      const auto left = Polyhedron{
         {-32, -32, -32},
         {-32, -32, 32},
         {-32, 32, -32},
@@ -462,7 +463,7 @@ TEST_CASE("PolyhedronMatcher")
     {
       SECTION("Relates two vertices to the vertex they were merged into")
       {
-        const auto right = Polyhedron3{
+        const auto right = Polyhedron{
           {-32, -32, -32},
           {-32, -32, 32},
           {-32, 32, -32},
