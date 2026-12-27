@@ -27,6 +27,7 @@
 #include "el/VariableStore.h"
 
 #include "kd/path_utils.h"
+#include "kd/range_utils.h"
 #include "kd/reflection_impl.h"
 #include "kd/string_compare.h"
 #include "kd/string_format.h"
@@ -130,15 +131,7 @@ std::optional<vm::vec3d> convertToScale(const el::Value& value)
 {
   if (value.type() == el::ValueType::Array)
   {
-    for (const auto& x : value.arrayValue())
-    {
-      if (const auto scale = scaleValue(x))
-      {
-        return scale;
-      }
-    }
-
-    return std::nullopt;
+    return kdl::find_first_value(value.arrayValue(), scaleValue);
   }
 
   return scaleValue(value);

@@ -36,13 +36,16 @@
 #include "mdl/WorldNode.h"
 
 #include "kd/const_overload.h"
+#include "kd/optional_utils.h"
 #include "kd/overload.h"
+#include "kd/range_utils.h"
 
 #include "vm/intersection.h"
 #include "vm/util.h"
 #include "vm/vec.h"
 
 #include <algorithm>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -370,14 +373,12 @@ std::optional<std::tuple<double, size_t>> BrushNode::findFaceHit(
 {
   if (vm::intersect_ray_bbox(ray, logicalBounds()))
   {
-    for (size_t i = 0u; i < m_brush.faceCount(); ++i)
-    {
-      const auto& face = m_brush.face(i);
-      if (const auto distance = face.intersectWithRay(ray))
-      {
-        return std::tuple{*distance, i};
-      }
-    }
+    return kdl::find_first_value(
+      std::views::iota(size_t(0), m_brush.faceCount()), [&](const auto faceIndex) {
+        return m_brush.face(faceIndex).intersectWithRay(ray)
+               | kdl::optional_transform(
+                 [&](const auto distance) { return std::tuple{distance, faceIndex}; });
+      });
   }
   return std::nullopt;
 }

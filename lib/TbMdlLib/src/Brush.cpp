@@ -291,14 +291,8 @@ std::optional<size_t> Brush::findFace(
 std::optional<size_t> Brush::findFace(
   const std::vector<vm::polygon3d>& candidates, const double epsilon) const
 {
-  for (const auto& candidate : candidates)
-  {
-    if (const auto faceIndex = findFace(candidate, epsilon))
-    {
-      return faceIndex;
-    }
-  }
-  return std::nullopt;
+  return kdl::find_first_value(
+    candidates, [&](const auto& candidate) { return findFace(candidate, epsilon); });
 }
 
 const BrushFace& Brush::face(const size_t index) const
@@ -1413,16 +1407,12 @@ bool operator!=(const Brush& lhs, const Brush& rhs)
 std::optional<std::array<vm::vec3d, 3>> findPointsOnPlane(
   const vm::plane3d& plane, const std::vector<const Brush*>& brushes)
 {
-  const auto findPoints = [&](const auto& p) -> std::optional<std::array<vm::vec3d, 3>> {
-    for (const auto* brush : brushes)
-    {
-      if (const auto faceIndex = brush->findFace(p))
-      {
-        return brush->face(*faceIndex).points();
-      }
-    }
-
-    return std::nullopt;
+  const auto findPoints = [&](const auto& p) {
+    return kdl::find_first_value(brushes, [&](const auto* brush) {
+      return brush->findFace(p) | kdl::optional_transform([&](const auto faceIndex) {
+               return brush->face(faceIndex).points();
+             });
+    });
   };
 
   return findPoints(plane) | kdl::optional_or_else([&]() {
