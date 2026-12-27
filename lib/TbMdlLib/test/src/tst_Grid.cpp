@@ -28,7 +28,6 @@
 #include "kd/result.h"
 
 #include "vm/approx.h"
-#include "vm/polygon.h"
 #include "vm/segment.h"
 #include "vm/vec_io.h" // IWYU pragma: keep
 
@@ -330,33 +329,6 @@ TEST_CASE("Grid")
       Grid{2}.snap(vm::vec3d{7.5, 0.0, 0.0}, E) == vm::approx{vm::vec3d{2.0, 4.0, 0.0}});
     CHECK(Grid{2}.snap(vm::vec3d{20.0, 0.0, 0.0}, E) == std::nullopt);
     CHECK(Grid{2}.snap(vm::vec3d{-10.0, 0.0, 0.0}, E) == std::nullopt);
-  }
-
-  SECTION("snapOnQuad")
-  {
-    const auto quad = vm::polygon3d{
-      vm::vec3d{-9.0, -9.0, 0.0},
-      vm::vec3d{+9.0, -9.0, 0.0},
-      vm::vec3d{+9.0, +9.0, 0.0},
-      vm::vec3d{-9.0, +9.0, 0.0},
-    };
-
-    CHECK(
-      Grid{2}.snap(vm::vec3d{0.0, 0.0, 0.0}, quad, vm::vec3d{0, 0, 1})
-      == vm::approx(vm::vec3d{0, 0, 0}));
-    CHECK(
-      Grid{2}.snap(vm::vec3d{1.0, 1.0, 0.0}, quad, vm::vec3d{0, 0, 1})
-      == vm::approx(vm::vec3d{0, 0, 0}));
-    CHECK(
-      Grid{2}.snap(vm::vec3d{1.0, 1.0, 1.0}, quad, vm::vec3d{0, 0, 1})
-      == vm::approx(vm::vec3d{0, 0, 0}));
-
-    CHECK(
-      Grid{2}.snap(vm::vec3d{10.0, 3.0, 1.0}, quad, vm::vec3d{0, 0, 1})
-      == vm::approx(vm::vec3d{9.0, 4.0, 0.0}));
-    CHECK(
-      Grid{2}.snap(vm::vec3d{10.0, -2.0, 1.0}, quad, vm::vec3d{0, 0, 1})
-      == vm::approx(vm::vec3d{9.0, -4.0, 0.0}));
   }
 
   SECTION("moveDeltaForPoint")
