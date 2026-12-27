@@ -53,7 +53,6 @@ private:
   constexpr static double CloseVertexEpsilon = 0.01;
 
 public:
-  using VertexList = BrushVertexList;
   using EdgeList = BrushEdgeList;
 
 private:
@@ -144,11 +143,10 @@ public: // move face along normal
 public:
   // geometry access
   size_t vertexCount() const;
-  const VertexList& vertices() const;
-  const std::vector<vm::vec3d> vertexPositions() const;
+  std::vector<vm::vec3d> vertices() const;
 
-  vm::vec3d findClosestVertexPosition(const vm::vec3d& position) const;
-  std::vector<vm::vec3d> findClosestVertexPositions(
+  vm::vec3d findClosestVertex(const vm::vec3d& position) const;
+  std::vector<vm::vec3d> findClosestVertices(
     const std::vector<vm::vec3d>& positions) const;
   std::vector<vm::segment3d> findClosestEdgePositions(
     const std::vector<vm::segment3d>& positions) const;
@@ -163,7 +161,7 @@ public:
   const EdgeList& edges() const;
   bool containsPoint(const vm::vec3d& point) const;
 
-  std::vector<const BrushFace*> incidentFaces(const BrushVertex* vertex) const;
+  std::vector<const BrushFace*> incidentFaces(const vm::vec3d& vertex) const;
 
   // vertex operations
   bool canTransformVertices(
@@ -172,7 +170,7 @@ public:
     const vm::mat4x4d& transform) const;
   Result<void> transformVertices(
     const vm::bbox3d& worldBounds,
-    const std::vector<vm::vec3d>& vertexPositions,
+    const std::vector<vm::vec3d>& vertices,
     const vm::mat4x4d& transform,
     bool uvLock = false);
 
@@ -180,9 +178,9 @@ public:
   Result<void> addVertex(const vm::bbox3d& worldBounds, const vm::vec3d& position);
 
   bool canRemoveVertices(
-    const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertexPositions) const;
+    const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertices) const;
   Result<void> removeVertices(
-    const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertexPositions);
+    const vm::bbox3d& worldBounds, const std::vector<vm::vec3d>& vertices);
 
   bool canSnapVertices(const vm::bbox3d& worldBounds, double snapTo) const;
   Result<void> snapVertices(
@@ -227,12 +225,12 @@ private:
 
   CanTransformVerticesResult doCanTransformVertices(
     const vm::bbox3d& worldBounds,
-    const std::vector<vm::vec3d>& vertexPositions,
+    const std::vector<vm::vec3d>& vertices,
     vm::mat4x4d transform,
     bool allowVertexRemoval) const;
   Result<void> doTransformVertices(
     const vm::bbox3d& worldBounds,
-    const std::vector<vm::vec3d>& vertexPositions,
+    const std::vector<vm::vec3d>& vertices,
     const vm::mat4x4d& transform,
     bool lockMaterial);
 

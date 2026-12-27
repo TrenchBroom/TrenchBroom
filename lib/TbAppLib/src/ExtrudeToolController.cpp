@@ -552,7 +552,7 @@ struct StampDragDelegate : public HandleDragTrackerDelegate
       auto snappedMoveDistance = std::numeric_limits<double>::max();
       for (const auto& dragHandle : m_stampDragState.initialDragHandles)
       {
-        for (const auto& vertexPosition : dragHandle.faceAtDragStart().vertexPositions())
+        for (const auto& vertexPosition : dragHandle.faceAtDragStart().vertices())
         {
           const auto line = vm::line3d{vertexPosition, moveDirection};
           const auto snappedDistanceForVertex = grid.snapToGridPlane(line, moveDistance);

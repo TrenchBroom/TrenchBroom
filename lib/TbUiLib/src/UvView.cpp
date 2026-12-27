@@ -325,9 +325,8 @@ void UvView::renderFace(render::RenderContext&, render::RenderBatch& renderBatch
   contract_pre(m_helper.valid());
 
   auto edgeVertices = m_helper.face()->vertices()
-                      | std::views::transform([](const auto* vertex) {
-                          return Vertex{vm::vec3f{vertex->position()}};
-                        })
+                      | std::views::transform(
+                        [](const auto& position) { return Vertex{vm::vec3f{position}}; })
                       | kdl::ranges::to<std::vector>();
 
   auto edgeRenderer = render::DirectEdgeRenderer{

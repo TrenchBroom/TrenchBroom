@@ -55,7 +55,6 @@ public:
   static const HitType::Type BrushHitType;
 
 public:
-  using VertexList = BrushVertexList;
   using EdgeList = BrushEdgeList;
 
 private:

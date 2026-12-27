@@ -72,9 +72,9 @@ struct TestVertexHandle
       [](const GroupNode&) {},
       [](const EntityNode&) {},
       [&](const BrushNode& brushNode) {
-        for (const auto* vertex : brushNode.brush().vertices())
+        for (const auto& vertexPosition : brushNode.brush().vertices())
         {
-          result.emplace_back(vertex->position());
+          result.emplace_back(vertexPosition);
         }
       },
       [](const PatchNode&) {}));

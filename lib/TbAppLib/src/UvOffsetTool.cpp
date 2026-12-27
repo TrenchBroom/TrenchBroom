@@ -66,7 +66,7 @@ vm::vec2f snapDelta(const UvViewHelper& helper, const vm::vec2f& delta)
     // a face always has vertices, so the fold always has a result
     const auto distance = *kdl::ranges::fold_left_first(
       helper.face()->vertices() | std::views::transform([&](const auto& vertex) {
-        return helper.computeDistanceFromUvGrid(transform * vertex->position());
+        return helper.computeDistanceFromUvGrid(transform * vertex);
       }),
       [&](const auto lhs, const auto rhs) { return vm::abs_min(lhs, rhs); });
 

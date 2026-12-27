@@ -185,22 +185,23 @@ std::vector<const mdl::BrushFace*> selectIncidentFaces(
   static const auto MaxDistance = vm::constants<double>::almost_zero();
 
   // First, try to see if the clip point is almost equal to a vertex:
+  const auto& brush = brushNode.brush();
+
   double closestVertexDistance = MaxDistance;
-  const mdl::BrushVertex* closestVertex = nullptr;
-  for (const auto* vertex : face.vertices())
+  auto closestVertex = std::optional<vm::vec3d>{};
+  for (const auto& position : face.vertices())
   {
-    const auto distance = vm::distance(vertex->position(), hitPoint);
+    const auto distance = vm::distance(position, hitPoint);
     if (distance < closestVertexDistance)
     {
-      closestVertex = vertex;
+      closestVertex = position;
       closestVertexDistance = distance;
     }
   }
 
-  if (closestVertex != nullptr)
+  if (closestVertex)
   {
-    const mdl::Brush& brush = brushNode.brush();
-    return brush.incidentFaces(closestVertex);
+    return brush.incidentFaces(*closestVertex);
   }
 
   // Next, try the edges:
@@ -223,9 +224,7 @@ std::vector<const mdl::BrushFace*> selectIncidentFaces(
 
     if (firstFaceIndex && secondFaceIndex)
     {
-      return {
-        &brushNode.brush().face(*firstFaceIndex),
-        &brushNode.brush().face(*secondFaceIndex)};
+      return {&brush.face(*firstFaceIndex), &brush.face(*secondFaceIndex)};
     }
   }
 

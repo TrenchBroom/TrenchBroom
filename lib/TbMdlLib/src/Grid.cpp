@@ -276,8 +276,9 @@ double Grid::snapMoveDistanceForFace(
   const auto& moveDirection = face.normal();
   auto snappedMoveDistance = std::numeric_limits<double>::max();
 
-  for (const auto* vertex : face.vertices())
+  for (const auto* halfEdge : face.geometry()->boundary())
   {
+    const auto* vertex = halfEdge->origin();
     const auto* currentHalfEdge = vertex->leaving();
     do
     {

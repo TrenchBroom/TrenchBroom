@@ -28,6 +28,7 @@
 #include "mdl/UvUtils.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/to.h"
 
 #include "vm/intersection.h"
 #include "vm/mat.h"
@@ -275,10 +276,10 @@ void UvViewHelper::resetOrigin()
   contract_pre(valid());
 
   const auto toTex = face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  const auto texVertices = toTex * face()->vertexPositions();
+  const auto texVertices = toTex * (face()->vertices() | kdl::ranges::to<std::vector>());
 
   const auto toCam = vm::mat4x4d{m_camera.viewMatrix()};
-  const auto camVertices = toCam * face()->vertexPositions();
+  const auto camVertices = toCam * (face()->vertices() | kdl::ranges::to<std::vector>());
 
   // The origin is at the "lower left" corner of the bounding box.
   auto originFace = texVertices[0];
@@ -363,10 +364,10 @@ vm::bbox3d UvViewHelper::computeFaceBoundsInCameraCoords() const
   auto it = std::begin(vertices);
   auto end = std::end(vertices);
 
-  result.min = result.max = transform * (*it++)->position();
+  result.min = result.max = transform * *it++;
   while (it != end)
   {
-    result = merge(result, transform * (*it++)->position());
+    result = merge(result, transform * *it++);
   }
   return result;
 }

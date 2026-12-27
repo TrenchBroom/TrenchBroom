@@ -52,9 +52,9 @@ NonIntegerVerticesValidator::NonIntegerVerticesValidator()
 void NonIntegerVerticesValidator::doValidate(
   BrushNode& brushNode, std::vector<std::unique_ptr<Issue>>& issues) const
 {
-  const auto& vertices = brushNode.brush().vertices();
-  if (!std::ranges::all_of(
-        vertices, [](const auto* vertex) { return vm::is_integral(vertex->position()); }))
+  if (!std::ranges::all_of(brushNode.brush().vertices(), [](const auto& position) {
+        return vm::is_integral(position);
+      }))
   {
     issues.push_back(
       std::make_unique<Issue>(Type, brushNode, "Brush has non-integer vertices"));

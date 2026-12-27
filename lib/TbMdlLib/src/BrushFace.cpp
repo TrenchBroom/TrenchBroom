@@ -29,6 +29,7 @@
 
 #include "kd/contracts.h"
 #include "kd/ranges/cyclic_adjacent_view.h"
+#include "kd/ranges/to.h"
 #include "kd/reflection_impl.h"
 #include "kd/result.h"
 
@@ -99,12 +100,6 @@ auto createUvCoordSystemFromAxes(
 } // namespace
 
 const std::string BrushFace::NoMaterialName = "__TB_empty";
-
-const BrushVertex* BrushFace::TransformHalfEdgeToVertex::operator()(
-  const BrushHalfEdge* halfEdge) const
-{
-  return halfEdge->origin();
-}
 
 const BrushEdge* BrushFace::TransformHalfEdgeToEdge::operator()(
   const BrushHalfEdge* halfEdge) const
@@ -367,9 +362,7 @@ vm::bbox3d BrushFace::bounds() const
   contract_pre(m_geometry != nullptr);
   contract_pre(!m_geometry->boundary().empty());
 
-  const auto& boundary = m_geometry->boundary();
-  return *vm::bbox3d::build(
-    boundary | std::views::transform(BrushGeometry::GetVertexPosition{}));
+  return *vm::bbox3d::build(vertices());
 }
 
 vm::vec3d BrushFace::boundsCenter() const
@@ -380,17 +373,15 @@ vm::vec3d BrushFace::boundsCenter() const
     vm::plane_projection_matrix(m_boundary.distance, m_boundary.normal);
   const auto fromPlane = vm::invert(toPlane);
 
-  const auto* first = m_geometry->boundary().front();
-  const auto* current = first;
+  auto positions = vertices();
+  auto it = positions.begin();
 
   auto bounds = vm::bbox3d{};
-  bounds.min = bounds.max = toPlane * current->origin()->position();
+  bounds.min = bounds.max = toPlane * *it++;
 
-  current = current->next();
-  while (current != first)
+  for (; it != positions.end(); ++it)
   {
-    bounds = merge(bounds, toPlane * current->origin()->position());
-    current = current->next();
+    bounds = merge(bounds, toPlane * *it);
   }
   return *fromPlane * bounds.center();
 }
@@ -399,7 +390,7 @@ double BrushFace::projectedArea(const vm::axis::type axis) const
 {
   auto c1 = 0.0;
   auto c2 = 0.0;
-  for (const auto& [start, end] : vertexPositions() | kdl::views::cyclic_pairwise)
+  for (const auto& [start, end] : vertices() | kdl::views::cyclic_pairwise)
   {
     const auto origin = vm::swizzle(start, axis);
     const auto destination = vm::swizzle(end, axis);
@@ -794,13 +785,6 @@ size_t BrushFace::vertexCount() const
   return m_geometry->boundary().size();
 }
 
-std::vector<vm::vec3d> BrushFace::vertexPositions() const
-{
-  contract_pre(m_geometry != nullptr);
-
-  return m_geometry->vertexPositions();
-}
-
 bool BrushFace::hasVertices(const vm::polygon3d& vertices, const double epsilon) const
 {
   contract_pre(m_geometry != nullptr);
@@ -812,7 +796,7 @@ vm::polygon3d BrushFace::polygon() const
 {
   contract_pre(m_geometry != nullptr);
 
-  return vm::polygon3d(vertexPositions());
+  return vm::polygon3d(vertices() | kdl::ranges::to<std::vector>());
 }
 
 BrushFaceGeometry* BrushFace::geometry() const
@@ -865,13 +849,13 @@ std::optional<double> BrushFace::intersectWithRay(const vm::ray3d& ray) const
   contract_pre(m_geometry != nullptr);
 
   const auto cos = vm::dot(m_boundary.normal, ray.direction);
-  return cos < 0.0 ? vm::intersect_ray_polygon(
-                       ray,
-                       m_boundary,
-                       m_geometry->boundary().begin(),
-                       m_geometry->boundary().end(),
-                       BrushGeometry::GetVertexPosition{})
-                   : std::nullopt;
+  if (cos >= 0.0)
+  {
+    return std::nullopt;
+  }
+
+  const auto positions = vertices();
+  return vm::intersect_ray_polygon(ray, m_boundary, positions.begin(), positions.end());
 }
 
 Result<void> BrushFace::setPoints(

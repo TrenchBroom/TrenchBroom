@@ -348,7 +348,7 @@ bool AssembleBrushToolController3D::mouseDoubleClick(const InputState& inputStat
     const auto& face = faceHandle->face();
 
     m_tool.update(mdl::Polyhedron3{
-      kdl::views::concat(face.vertexPositions(), m_tool.polyhedron().vertexPositions())
+      kdl::views::concat(face.vertices(), m_tool.polyhedron().vertexPositions())
       | kdl::ranges::to<std::vector>()});
 
     return true;

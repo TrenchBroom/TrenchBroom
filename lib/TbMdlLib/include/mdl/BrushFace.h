@@ -72,14 +72,6 @@ public:
 
 private:
   /**
-   * For use in VertexList transformation below.
-   */
-  struct TransformHalfEdgeToVertex
-  {
-    const BrushVertex* operator()(const BrushHalfEdge* halfEdge) const;
-  };
-
-  /**
    * For use in EdgeList transformation below.
    */
   struct TransformHalfEdgeToEdge
@@ -283,12 +275,14 @@ public:
     return m_geometry->boundary() | std::views::transform(TransformHalfEdgeToEdge{});
   }
 
+  /**
+   * The positions of this face's vertices, in counter clockwise order.
+   */
   auto vertices() const
   {
-    return m_geometry->boundary() | std::views::transform(TransformHalfEdgeToVertex{});
+    return m_geometry->boundary()
+           | std::views::transform(BrushGeometry::GetVertexPosition{});
   }
-
-  std::vector<vm::vec3d> vertexPositions() const;
 
   bool hasVertices(
     const vm::polygon3d& vertices, double epsilon = static_cast<double>(0.0)) const;
