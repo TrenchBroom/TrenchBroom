@@ -20,6 +20,7 @@
 #include "gl/PerspectiveCamera.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/cyclic_adjacent_view.h"
 
 #include "vm/intersection.h"
 #include "vm/mat.h"
@@ -123,11 +124,9 @@ float PerspectiveCamera::pickFrustum(const float size, const vm::ray3f& ray) con
   getFrustumVertices(size, verts);
 
   auto minDistance = std::numeric_limits<float>::max();
-  for (size_t i = 0; i < 4; ++i)
+  for (const auto& [v0, v1] : verts | kdl::views::cyclic_pairwise)
   {
-    if (
-      const auto distance =
-        vm::intersect_ray_triangle(ray, position(), verts[i], verts[vm::succ(i, 4)]))
+    if (const auto distance = vm::intersect_ray_triangle(ray, position(), v0, v1))
     {
       minDistance = vm::min(*distance, minDistance);
     }
