@@ -48,9 +48,15 @@
 
 #include "kd/result.h"
 
+#include "vm/approx.h"
+#include "vm/scalar.h"
+
+#include <cmath>
 #include <memory>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace tb::ui
 {
@@ -254,6 +260,58 @@ TEST_CASE("UvRotateTool")
         tracker->cancel();
         CHECK(faceHandle.face().uvAttributes().rotation == 0.0f);
       }
+    }
+
+    SECTION("snaps to an edge when the angle approaches it from below")
+    {
+      // The top and the bottom are triangles with one edge along the X axis, and none of
+      // their edges are parallel or perpendicular to each other.
+      const auto apexY = GENERATE(-24.0, 24.0);
+      const auto normalZ = GENERATE(-1.0, 1.0);
+      CAPTURE(apexY, normalZ);
+
+      auto prism = builder.createBrush(
+                     std::vector<vm::vec3d>{
+                       {-16, 0, -16},
+                       {16, 0, -16},
+                       {8, apexY, -16},
+                       {-16, 0, 16},
+                       {16, 0, 16},
+                       {8, apexY, 16},
+                     },
+                     "material")
+                   | kdl::value();
+      const auto triangleIndex = *prism.findFace(vm::vec3d{0, 0, normalZ});
+
+      auto* prismNode = mdl::addNode(
+        map,
+        *map.editorContext().currentLayer(),
+        std::make_unique<mdl::BrushNode>(std::move(prism)));
+
+      const auto triangleHandle = mdl::BrushFaceHandle{*prismNode, triangleIndex};
+      mdl::deselectAll(map);
+      mdl::selectBrushFaces(map, {triangleHandle});
+      helper.setFaceHandle(triangleHandle);
+
+      auto inputState = inputStateFor(rayAt(pointOnRing()));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      // half a degree to either side of the edge
+      const auto angle = vm::to_radians(GENERATE(-0.5, 0.5));
+      CAPTURE(angle);
+
+      const auto radius = RotateHandleRadius / double(helper.camera().zoom());
+      CHECK(tracker->update(inputStateFor(rayAt(
+        helper.origin()
+        + vm::vec3d{radius * std::cos(angle), radius * std::sin(angle), 0}))));
+
+      // a full turn is the same as no rotation
+      CHECK(
+        vm::mod(triangleHandle.face().uvAttributes().rotation, 360.0f)
+        == vm::approx{0.0f});
     }
   }
 }
