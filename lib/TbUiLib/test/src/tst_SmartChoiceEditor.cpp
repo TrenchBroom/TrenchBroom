@@ -135,6 +135,38 @@ TEST_CASE("SmartChoiceEditor")
     CHECK(values.back() == "a:b");
     CHECK(comboBox->currentText() == "a:b");
   }
+
+  SECTION("typing with keyboard focus")
+  {
+    manager.activateWindow();
+    REQUIRE(QTest::qWaitForWindowActive(&manager));
+    comboBox->lineEdit()->setFocus();
+    REQUIRE(comboBox->lineEdit()->hasFocus());
+
+    SECTION("keeps the focus and the cursor position")
+    {
+      comboBox->lineEdit()->setCursorPosition(0);
+      QTest::keyClicks(comboBox->lineEdit(), "xy");
+
+      CHECK(comboBox->lineEdit()->hasFocus());
+      CHECK(comboBox->lineEdit()->cursorPosition() == 2);
+      CHECK(values.back() == "xyprogs/medieval.mdl");
+    }
+
+    SECTION("accepting a completion only sets its value")
+    {
+      comboBox->lineEdit()->selectAll();
+      QTest::keyClicks(comboBox->lineEdit(), "progs/b");
+
+      CHECK(values.back() == "progs/b");
+      CHECK(comboBox->currentText() == "progs/base.mdl : Base key");
+
+      QTest::keyClick(comboBox->lineEdit(), Qt::Key_Return);
+
+      CHECK(values.back() == "progs/base.mdl");
+      CHECK(comboBox->currentText() == "progs/base.mdl");
+    }
+  }
 }
 
 } // namespace tb::ui

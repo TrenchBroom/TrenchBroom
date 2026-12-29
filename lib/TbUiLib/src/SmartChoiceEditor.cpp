@@ -93,8 +93,11 @@ void SmartChoiceEditor::doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& 
 {
   contract_pre(m_comboBox != nullptr);
 
+  const auto previousText = m_comboBox->currentText();
+  const auto previousCursorPosition = m_comboBox->lineEdit()->cursorPosition();
+  auto enableComboBox = false;
+
   m_comboBox->clear();
-  m_comboBox->setDisabled(true);
 
   if (const auto* propertyDef = mdl::selectPropertyDefinition(propertyKey(), nodes))
   {
@@ -104,7 +107,7 @@ void SmartChoiceEditor::doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& 
       const auto* choiceType =
         std::get_if<mdl::PropertyValueTypes::Choice>(&propertyDef->valueType))
     {
-      m_comboBox->setDisabled(false);
+      enableComboBox = true;
       const auto& options = choiceType->options;
 
       for (const auto& option : options)
@@ -116,8 +119,15 @@ void SmartChoiceEditor::doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& 
 
       const auto value = mdl::selectPropertyValue(propertyKey(), nodes);
       m_comboBox->setCurrentText(mapStringToUnicode(map.encoding(), value));
+      if (m_comboBox->currentText() == previousText)
+      {
+        m_comboBox->lineEdit()->setCursorPosition(previousCursorPosition);
+      }
     }
   }
+
+  // disabling the combo box even temporarily would take the focus away while typing
+  m_comboBox->setEnabled(enableComboBox);
 }
 
 } // namespace tb::ui
