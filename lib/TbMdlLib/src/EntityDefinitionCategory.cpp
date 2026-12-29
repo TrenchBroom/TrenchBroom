@@ -17,7 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "mdl/EntityDefinitionGroup.h"
+#include "mdl/EntityDefinitionCategory.h"
 
 #include "kd/reflection_impl.h"
 #include "kd/string_compare.h"
@@ -27,15 +27,15 @@
 namespace tb::mdl
 {
 
-kdl_reflect_impl(EntityDefinitionGroup);
+kdl_reflect_impl(EntityDefinitionCategory);
 
-std::string displayName(const EntityDefinitionGroup& group)
+std::string displayName(const EntityDefinitionCategory& category)
 {
-  return !group.name.empty() ? kdl::str_capitalize(group.name) : "Misc";
+  return !category.name.empty() ? kdl::str_capitalize(category.name) : "Misc";
 }
 
-bool compareEntityDefinitionGroups(
-  const EntityDefinitionGroup& lhs, const EntityDefinitionGroup& rhs)
+bool compareEntityDefinitionCategories(
+  const EntityDefinitionCategory& lhs, const EntityDefinitionCategory& rhs)
 {
   if (const auto compareResult =
         kdl::ci::str_compare_natural(displayName(lhs), displayName(rhs));

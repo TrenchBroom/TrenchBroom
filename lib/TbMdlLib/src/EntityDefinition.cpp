@@ -94,7 +94,7 @@ bool compareEntityDefinitions(const EntityDefinition& lhs, const EntityDefinitio
   return kdl::cs::str_compare(lhs.name, rhs.name) < 0;
 }
 
-std::string_view getGroupName(const EntityDefinition& entityDefinition)
+std::string_view getCategoryName(const EntityDefinition& entityDefinition)
 {
   const auto index = entityDefinition.name.find_first_of('_');
   return index == std::string::npos

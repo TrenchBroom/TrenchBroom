@@ -36,7 +36,7 @@
 #include "mdl/AssetManager.h"
 #include "mdl/AssetUtils.h"
 #include "mdl/EntityDefinition.h"
-#include "mdl/EntityDefinitionGroup.h"
+#include "mdl/EntityDefinitionCategory.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
 #include "mdl/EntityModel.h"
@@ -150,13 +150,13 @@ void EntityBrowserView::doReloadLayout(Layout& layout)
 
   if (m_group)
   {
-    for (const auto& group : entityDefinitionManager.groups())
+    for (const auto& category : entityDefinitionManager.categories())
     {
       if (const auto definitions = filterAndSort(
-            group.definitions, mdl::EntityDefinitionType::Point, m_sortOrder);
+            category.definitions, mdl::EntityDefinitionType::Point, m_sortOrder);
           !definitions.empty())
       {
-        layout.addGroup(displayName(group), static_cast<float>(fontSize) + 2.0f);
+        layout.addGroup(displayName(category), static_cast<float>(fontSize) + 2.0f);
 
         addEntitiesToLayout(layout, definitions, font);
       }

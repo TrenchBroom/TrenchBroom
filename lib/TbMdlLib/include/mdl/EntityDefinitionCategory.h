@@ -28,17 +28,17 @@ namespace tb::mdl
 {
 struct EntityDefinition;
 
-struct EntityDefinitionGroup
+struct EntityDefinitionCategory
 {
   std::string name;
   std::vector<const EntityDefinition*> definitions;
 
-  kdl_reflect_decl(EntityDefinitionGroup, name, definitions);
+  kdl_reflect_decl(EntityDefinitionCategory, name, definitions);
 };
 
-std::string displayName(const EntityDefinitionGroup& group);
+std::string displayName(const EntityDefinitionCategory& category);
 
-bool compareEntityDefinitionGroups(
-  const EntityDefinitionGroup& lhs, const EntityDefinitionGroup& rhs);
+bool compareEntityDefinitionCategories(
+  const EntityDefinitionCategory& lhs, const EntityDefinitionCategory& rhs);
 
 } // namespace tb::mdl

@@ -40,18 +40,18 @@ EntityDefinitionManager::~EntityDefinitionManager()
 
 void EntityDefinitionManager::setDefinitions(std::vector<EntityDefinition> newDefinitions)
 {
-  clearGroups();
+  clearCategories();
 
   m_definitions = std::move(newDefinitions);
 
   updateIndices();
-  updateGroups();
+  updateCategories();
 }
 
 void EntityDefinitionManager::clear()
 {
   m_definitions.clear();
-  clearGroups();
+  clearCategories();
 }
 
 const EntityDefinition* EntityDefinitionManager::definition(
@@ -86,9 +86,9 @@ const std::vector<EntityDefinition>& EntityDefinitionManager::definitions() cons
   return m_definitions;
 }
 
-const std::vector<EntityDefinitionGroup>& EntityDefinitionManager::groups() const
+const std::vector<EntityDefinitionCategory>& EntityDefinitionManager::categories() const
 {
-  return m_groups;
+  return m_categories;
 }
 
 void EntityDefinitionManager::updateIndices()
@@ -99,33 +99,33 @@ void EntityDefinitionManager::updateIndices()
   }
 }
 
-void EntityDefinitionManager::updateGroups()
+void EntityDefinitionManager::updateCategories()
 {
-  clearGroups();
+  clearCategories();
 
-  auto groupMap =
+  auto categoryMap =
     std::unordered_map<std::string_view, std::vector<const EntityDefinition*>>{};
 
   for (const auto& definition : m_definitions)
   {
-    auto groupName = getGroupName(definition);
-    groupMap[std::move(groupName)].push_back(&definition);
+    auto categoryName = getCategoryName(definition);
+    categoryMap[std::move(categoryName)].push_back(&definition);
   }
 
-  for (auto& [groupName, definitions] : groupMap)
+  for (auto& [categoryName, definitions] : categoryMap)
   {
     std::ranges::sort(definitions, compareEntityDefinitions, kdl::deref);
 
-    m_groups.push_back(
-      EntityDefinitionGroup{std::string{groupName}, std::move(definitions)});
+    m_categories.push_back(
+      EntityDefinitionCategory{std::string{categoryName}, std::move(definitions)});
   }
 
-  std::ranges::sort(m_groups, compareEntityDefinitionGroups);
+  std::ranges::sort(m_categories, compareEntityDefinitionCategories);
 }
 
-void EntityDefinitionManager::clearGroups()
+void EntityDefinitionManager::clearCategories()
 {
-  m_groups.clear();
+  m_categories.clear();
 }
 
 } // namespace tb::mdl
