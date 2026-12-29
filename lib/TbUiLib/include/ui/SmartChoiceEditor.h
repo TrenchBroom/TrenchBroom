@@ -45,15 +45,14 @@ class SmartChoiceEditor : public SmartPropertyEditor
   Q_OBJECT
 private:
   QComboBox* m_comboBox = nullptr;
-  bool m_ignoreEditTextChanged = false;
 
 public:
   explicit SmartChoiceEditor(MapDocument& document, QWidget* parent = nullptr);
 
   void comboBoxActivated(int index);
-  void comboBoxEditTextChanged(const QString& text);
 
 private:
+  void setValue(const QString& value);
   void createGui();
   void doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& nodes) override;
 };
