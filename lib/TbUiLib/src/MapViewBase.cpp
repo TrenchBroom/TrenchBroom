@@ -85,7 +85,6 @@
 #include "ui/MapViewToolBox.h"
 #include "ui/MapWindow.h"
 #include "ui/QKeySequenceUtils.h"
-#include "ui/QMenuUtils.h"
 #include "ui/SelectionTool.h"
 #include "ui/SignalDelayer.h"
 
@@ -1480,7 +1479,6 @@ QMenu* MapViewBase::makeEntityGroupsMenu(
         action->setData(QVariant::fromValue(QString::fromStdString(definition->name)));
       }
 
-      splitMenu(*groupMenu, maxMenuSize(*screen()));
       menu->addMenu(groupMenu);
     }
   }
