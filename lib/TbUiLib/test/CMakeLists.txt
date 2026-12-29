@@ -34,6 +34,7 @@ target_sources(TbUiLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleToolPage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_SearchPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_SignalDelayer.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_SmartChoiceEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_SystemPaths.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_TextOutputAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UpdateVersion.cpp

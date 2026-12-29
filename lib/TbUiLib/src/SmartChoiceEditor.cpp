@@ -22,6 +22,7 @@
 #include <QComboBox>
 #include <QDebug>
 #include <QLabel>
+#include <QLineEdit>
 #include <QVBoxLayout>
 #include <QtGlobal>
 
@@ -34,7 +35,6 @@
 #include "ui/ViewConstants.h"
 
 #include "kd/contracts.h"
-#include "kd/set_temp.h"
 
 namespace tb::ui
 {
@@ -45,24 +45,17 @@ SmartChoiceEditor::SmartChoiceEditor(MapDocument& document, QWidget* parent)
   createGui();
 }
 
-void SmartChoiceEditor::comboBoxActivated(const int /* index */)
+void SmartChoiceEditor::comboBoxActivated(const int index)
 {
-  const auto ignoreTextChanged = kdl::set_temp{m_ignoreEditTextChanged};
-
-  auto& map = document().map();
-  const auto valueDescStr =
-    mapStringFromUnicode(map.encoding(), m_comboBox->currentText());
-  const auto valueStr = valueDescStr.substr(0, valueDescStr.find_first_of(':') - 1);
-  setEntityProperty(map, propertyKey(), valueStr);
+  // items that the user added by entering a custom value have no data
+  const auto itemValue = m_comboBox->itemData(index);
+  setValue(itemValue.isValid() ? itemValue.toString() : m_comboBox->itemText(index));
 }
 
-void SmartChoiceEditor::comboBoxEditTextChanged(const QString& text)
+void SmartChoiceEditor::setValue(const QString& value)
 {
-  if (!m_ignoreEditTextChanged)
-  {
-    auto& map = document().map();
-    setEntityProperty(map, propertyKey(), mapStringFromUnicode(map.encoding(), text));
-  }
+  auto& map = document().map();
+  setEntityProperty(map, propertyKey(), mapStringFromUnicode(map.encoding(), value));
 }
 
 void SmartChoiceEditor::createGui()
@@ -72,6 +65,7 @@ void SmartChoiceEditor::createGui()
   auto* infoText = new QLabel{tr("Select a choice option:")};
 
   m_comboBox = new QComboBox{};
+  m_comboBox->setObjectName("SmartChoiceEditor_ComboBox");
   m_comboBox->setEditable(true);
   connect(
     m_comboBox,
@@ -79,10 +73,7 @@ void SmartChoiceEditor::createGui()
     this,
     &SmartChoiceEditor::comboBoxActivated);
   connect(
-    m_comboBox,
-    &QComboBox::editTextChanged,
-    this,
-    &SmartChoiceEditor::comboBoxEditTextChanged);
+    m_comboBox->lineEdit(), &QLineEdit::textEdited, this, &SmartChoiceEditor::setValue);
 
   auto* layout = new QVBoxLayout{};
   layout->setContentsMargins(
@@ -102,9 +93,11 @@ void SmartChoiceEditor::doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& 
 {
   contract_pre(m_comboBox != nullptr);
 
-  const auto ignoreTextChanged = kdl::set_temp{m_ignoreEditTextChanged};
+  const auto previousText = m_comboBox->currentText();
+  const auto previousCursorPosition = m_comboBox->lineEdit()->cursorPosition();
+  auto enableComboBox = false;
+
   m_comboBox->clear();
-  m_comboBox->setDisabled(true);
 
   if (const auto* propertyDef = mdl::selectPropertyDefinition(propertyKey(), nodes))
   {
@@ -114,19 +107,27 @@ void SmartChoiceEditor::doUpdateVisual(const std::vector<mdl::EntityNodeBase*>& 
       const auto* choiceType =
         std::get_if<mdl::PropertyValueTypes::Choice>(&propertyDef->valueType))
     {
-      m_comboBox->setDisabled(false);
+      enableComboBox = true;
       const auto& options = choiceType->options;
 
       for (const auto& option : options)
       {
         m_comboBox->addItem(
-          mapStringToUnicode(map.encoding(), option.value + " : " + option.description));
+          mapStringToUnicode(map.encoding(), option.value + " : " + option.description),
+          mapStringToUnicode(map.encoding(), option.value));
       }
 
       const auto value = mdl::selectPropertyValue(propertyKey(), nodes);
       m_comboBox->setCurrentText(mapStringToUnicode(map.encoding(), value));
+      if (m_comboBox->currentText() == previousText)
+      {
+        m_comboBox->lineEdit()->setCursorPosition(previousCursorPosition);
+      }
     }
   }
+
+  // disabling the combo box even temporarily would take the focus away while typing
+  m_comboBox->setEnabled(enableComboBox);
 }
 
 } // namespace tb::ui
