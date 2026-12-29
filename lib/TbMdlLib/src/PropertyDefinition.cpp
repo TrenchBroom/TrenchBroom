@@ -125,8 +125,7 @@ std::optional<std::string> PropertyDefinition::defaultValue(
       },
       [](const PropertyValueTypes::Choice& value) { return value.defaultValue; },
       [](const PropertyValueTypes::Flags& value) {
-        return value.defaultValue != 0 ? std::optional{std::to_string(value.defaultValue)}
-                                       : std::nullopt;
+        return std::optional{std::to_string(value.defaultValue)};
       },
       [](const PropertyValueTypes::Origin& value) { return value.defaultValue; },
       [](const PropertyValueTypes::Input&) -> std::optional<std::string> {
