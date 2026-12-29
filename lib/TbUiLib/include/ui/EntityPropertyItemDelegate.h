@@ -34,13 +34,13 @@ class EntityPropertyItemDelegate : public QStyledItemDelegate
   Q_OBJECT
 private:
   EntityPropertyTable* m_table;
-  const EntityPropertyModel* m_model;
+  EntityPropertyModel* m_model;
   const QSortFilterProxyModel* m_proxyModel;
 
 public:
   EntityPropertyItemDelegate(
     EntityPropertyTable* table,
-    const EntityPropertyModel* model,
+    EntityPropertyModel* model,
     const QSortFilterProxyModel* proxyModel,
     QWidget* parent = nullptr);
 
@@ -52,6 +52,7 @@ public:
 
 private:
   void setupCompletions(QLineEdit* lineEdit, const QModelIndex& index) const;
+  void setupPromoteDefaultProperty(QLineEdit* lineEdit, const QModelIndex& index) const;
   QStringList getCompletions(const QModelIndex& index) const;
 };
 
