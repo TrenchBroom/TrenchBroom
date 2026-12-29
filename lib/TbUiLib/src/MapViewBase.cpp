@@ -41,6 +41,7 @@
 #include "mdl/EditorContext.h"
 #include "mdl/EntityDefinition.h"
 #include "mdl/EntityDefinitionCategory.h"
+#include "mdl/EntityDefinitionGroup.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
 #include "mdl/EntityNode.h"
@@ -99,6 +100,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include <variant>
 #include <vector>
 
 namespace tb::ui
@@ -1442,41 +1444,59 @@ QMenu* MapViewBase::makeEntityCategoriesMenu(
 
   const auto enableMakeBrushEntity = canCreateBrushEntity();
 
+  const auto addDefinition = [&](QMenu& parentMenu, const auto& definition) {
+    const auto label = QString::fromStdString(std::string{mdl::getShortName(definition)});
+    QAction* action = nullptr;
+
+    switch (type)
+    {
+    case mdl::EntityDefinitionType::Point:
+      action =
+        parentMenu.addAction(label, this, qOverload<>(&MapViewBase::createPointEntity));
+      break;
+    case mdl::EntityDefinitionType::Brush:
+      action =
+        parentMenu.addAction(label, this, qOverload<>(&MapViewBase::createBrushEntity));
+      action->setEnabled(enableMakeBrushEntity);
+      break;
+    }
+
+    action->setData(QVariant::fromValue(QString::fromStdString(definition.name)));
+  };
+
   const auto& map = m_document.map();
   for (const auto& category : map.assetManager().entityDefinitionManager().categories())
   {
-    auto creatableDefinitions =
+    const auto creatableDefinitions =
       filterAndSort(category.definitions, type, mdl::EntityDefinitionSortOrder::Name)
       | std::views::filter([](const auto* d) {
           return !kdl::cs::str_is_equal(
             d->name, mdl::EntityPropertyValues::WorldspawnClassname);
-        });
+        })
+      | kdl::ranges::to<std::vector>();
 
-    if (!std::ranges::empty(creatableDefinitions))
+    if (!creatableDefinitions.empty())
     {
       const auto categoryName = QString::fromStdString(displayName(category));
       auto* categoryMenu = new QMenu{categoryName, menu};
 
-      for (const auto* definition : creatableDefinitions)
+      for (const auto& definitionOrGroup : groupByPrefix(creatableDefinitions))
       {
-        const auto label =
-          QString::fromStdString(std::string{mdl::getShortName(*definition)});
-        QAction* action = nullptr;
-
-        switch (type)
-        {
-        case mdl::EntityDefinitionType::Point:
-          action = categoryMenu->addAction(
-            label, this, qOverload<>(&MapViewBase::createPointEntity));
-          break;
-        case mdl::EntityDefinitionType::Brush:
-          action = categoryMenu->addAction(
-            label, this, qOverload<>(&MapViewBase::createBrushEntity));
-          action->setEnabled(enableMakeBrushEntity);
-          break;
-        }
-
-        action->setData(QVariant::fromValue(QString::fromStdString(definition->name)));
+        std::visit(
+          kdl::overload(
+            [&](const mdl::EntityDefinition* definition) {
+              addDefinition(*categoryMenu, *definition);
+            },
+            [&](const mdl::EntityDefinitionGroup& group) {
+              auto* groupMenu =
+                new QMenu{QString::fromStdString(group.name), categoryMenu};
+              for (const auto* definition : group.definitions)
+              {
+                addDefinition(*groupMenu, *definition);
+              }
+              categoryMenu->addMenu(groupMenu);
+            }),
+          definitionOrGroup);
       }
 
       menu->addMenu(categoryMenu);
