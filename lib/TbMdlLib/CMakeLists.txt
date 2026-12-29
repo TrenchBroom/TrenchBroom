@@ -38,9 +38,9 @@ target_sources(TbMdlLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Entity.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityColorPropertyValue.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinition.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionCategory.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionClassInfo.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionFileSpec.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionGroup.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionManager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionParser.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/EntityDefinitionUtils.cpp
