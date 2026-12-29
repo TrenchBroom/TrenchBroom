@@ -718,6 +718,97 @@ TEST_CASE("EntityPropertyGrid")
       CHECK(openEditors(*table).empty());
     }
 
+    SECTION("Accepting the unchanged value of a default property")
+    {
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {defaultEntity});
+      processEvents();
+
+      const auto index =
+        findIndex(model, "missing_key", EntityPropertyModel::ColumnValue);
+      table->setCurrentIndex(index);
+
+      const auto originalProperties = std::vector<mdl::EntityProperty>{
+        {"classname", "default_entity"},
+        {"existing_key", "existing_value"},
+      };
+
+      const auto propertiesWithDefault = std::vector<mdl::EntityProperty>{
+        {"classname", "default_entity"},
+        {"existing_key", "existing_value"},
+        {"missing_key", "missing_default"},
+      };
+
+      SECTION("Return adds the property")
+      {
+        const auto key = GENERATE(Qt::Key_Return, Qt::Key_Enter);
+        CAPTURE(key);
+
+        table->edit(index);
+        REQUIRE(table->indexWidget(index) != nullptr);
+
+        QTest::keyClick(table->indexWidget(index), key);
+        processEvents();
+
+        CHECK(defaultEntity->entity().properties() == propertiesWithDefault);
+        CHECK(
+          cell(table->currentIndex())
+          == Cell{"missing_key", EntityPropertyModel::ColumnValue});
+        CHECK(openEditors(*table).empty());
+
+        map.undoCommand();
+        CHECK(defaultEntity->entity().properties() == originalProperties);
+      }
+
+      SECTION("Leaving the editor does not add the property")
+      {
+        table->edit(index);
+
+        auto* lineEdit = table->indexWidget(index);
+        REQUIRE(lineEdit != nullptr);
+
+        SECTION("By losing the focus")
+        {
+          grid.activateWindow();
+          REQUIRE(QTest::qWaitForWindowActive(&grid));
+          REQUIRE(lineEdit->hasFocus());
+
+          table->setFocus();
+        }
+
+        SECTION("With tab")
+        {
+          QTest::keyClick(lineEdit, Qt::Key_Tab);
+        }
+
+        SECTION("With escape")
+        {
+          QTest::keyClick(lineEdit, Qt::Key_Escape);
+        }
+
+        processEvents();
+
+        CHECK(defaultEntity->entity().properties() == originalProperties);
+        CHECK(table->indexWidget(index) == nullptr);
+      }
+    }
+
+    SECTION("Return does not add a default property without a default value")
+    {
+      const auto index = findIndex(model, "killtarget", EntityPropertyModel::ColumnValue);
+      const auto originalProperties = sourceEntity->entity().properties();
+
+      table->setCurrentIndex(index);
+      table->edit(index);
+      REQUIRE(table->indexWidget(index) != nullptr);
+
+      QTest::keyClick(table->indexWidget(index), Qt::Key_Return);
+      processEvents();
+
+      CHECK(sourceEntity->entity().properties() == originalProperties);
+      CHECK(openEditors(*table).empty());
+    }
+
     SECTION("Accepting a completion with return")
     {
       // While the completion popup is visible, it receives all key events, so the tests

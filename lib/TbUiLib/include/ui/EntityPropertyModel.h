@@ -163,6 +163,14 @@ public:
 
   QStringList getCompletions(const QModelIndex& index) const;
 
+  /**
+   * Sets an unset property to the default value that is shown for it. Does nothing if the
+   * property is already set for any entity or if it has no default value.
+   *
+   * setData cannot do this because it ignores unchanged values.
+   */
+  bool promoteDefaultProperty(const QModelIndex& index);
+
 public slots:
   void updateFromMap();
 

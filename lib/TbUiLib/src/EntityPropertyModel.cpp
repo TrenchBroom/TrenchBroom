@@ -638,6 +638,20 @@ QStringList EntityPropertyModel::getCompletions(const QModelIndex& index) const
          | kdl::ranges::to<QStringList>();
 }
 
+bool EntityPropertyModel::promoteDefaultProperty(const QModelIndex& index)
+{
+  const auto* row = rowForModelIndex(index);
+  if (
+    !row || index.column() != ColumnValue || row->valueState != ValueState::Unset
+    || row->value.empty())
+  {
+    return false;
+  }
+
+  return updateProperty(
+    size_t(index.row()), row->value, m_document.map().selection().allEntities());
+}
+
 std::string EntityPropertyModel::propertyKey(const int row) const
 {
   return row >= 0 && row < int(m_rows.size()) ? m_rows[size_t(row)].key : "";
