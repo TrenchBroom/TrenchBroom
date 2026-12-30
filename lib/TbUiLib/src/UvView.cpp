@@ -174,8 +174,6 @@ RgbaF adaptiveOverlayColor(const gl::Texture* texture, const float alpha)
 
 } // namespace
 
-const mdl::HitType::Type UvView::FaceHitType = mdl::HitType::freeType();
-
 UvView::UvView(AppController& appController, MapDocument& document)
   : RenderView{appController}
   , m_document{document}
@@ -394,18 +392,9 @@ PickRequest UvView::pickRequest(const float x, const float y) const
   return PickRequest{vm::ray3d{m_camera.pickRay(x, y)}, m_camera};
 }
 
-mdl::PickResult UvView::pick(const vm::ray3d& pickRay) const
+mdl::PickResult UvView::pick(const vm::ray3d&) const
 {
-  auto pickResult = mdl::PickResult::byDistance();
-  if (m_adapter.valid())
-  {
-    if (const auto distance = m_adapter.face()->intersectWithRay(pickRay))
-    {
-      const auto hitPoint = vm::point_at_distance(pickRay, *distance);
-      pickResult.addHit({UvView::FaceHitType, *distance, hitPoint, m_adapter.face()});
-    }
-  }
-  return pickResult;
+  return mdl::PickResult::byDistance();
 }
 
 } // namespace tb::ui

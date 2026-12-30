@@ -21,7 +21,6 @@
 
 #include "base/NotifierConnection.h"
 #include "gl/OrthographicCamera.h"
-#include "mdl/HitType.h"
 #include "mdl/PickResult.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/RenderView.h"
@@ -59,9 +58,6 @@ class UvCameraTool;
 class UvView : public RenderView, public ToolBoxConnector
 {
   Q_OBJECT
-public:
-  static const mdl::HitType::Type FaceHitType;
-
 private:
   MapDocument& m_document;
 
