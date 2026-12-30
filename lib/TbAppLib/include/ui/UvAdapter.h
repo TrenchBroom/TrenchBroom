@@ -230,9 +230,9 @@ public:
     const UvViewState& state, render::RenderBatch& renderBatch) const = 0;
 
   /**
-   * Renders the axes of the target's UV coordinates on top of the handles.
+   * Renders the parts of the target that appear on top of the handles.
    */
-  virtual void renderUvAxes(
+  virtual void renderOverlay(
     const UvViewState& state, render::RenderBatch& renderBatch) const = 0;
 };
 

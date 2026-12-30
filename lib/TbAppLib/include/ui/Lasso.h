@@ -24,7 +24,9 @@
 #include "vm/plane.h"
 
 #include <algorithm>
+#include <functional>
 #include <ranges>
+#include <utility>
 
 namespace tb
 {
@@ -63,14 +65,21 @@ public:
 
   void update(const vm::vec3d& point);
 
-  template <std::ranges::range R, typename O>
-  void selected(R&& handles, O out) const
+  /**
+   * Copies the handles that the lasso selects to the given output iterator. The given
+   * projection must return a position or a node handle for each handle.
+   */
+  template <std::ranges::range R, typename O, typename P = std::identity>
+  void selected(R&& handles, O out, P proj = P{}) const
   {
     const auto plane = getPlane();
     const auto box = getBox(getTransform());
 
     std::ranges::copy_if(
-      handles, out, [&](const auto& handle) { return selects(handle, plane, box); });
+      handles,
+      out,
+      [&](const auto& handle) { return selects(handle, plane, box); },
+      std::move(proj));
   }
 
 private:

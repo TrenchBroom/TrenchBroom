@@ -42,6 +42,8 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MoveObjectsTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MoveObjectsToolController.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PatchUvAdapter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PatchUvControlPointTool.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PatchUvLassoTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PickRequest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/RotateHandle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/RotateHandleController.cpp
@@ -117,6 +119,8 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/NodeHandleToolControllerBase.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/NodeHandleToolControllerParts.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PatchUvAdapter.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PatchUvControlPointTool.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PatchUvLassoTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PickRequest.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/RotateHandle.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/RotateHandleController.h

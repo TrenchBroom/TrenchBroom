@@ -125,7 +125,11 @@ public:
 
   void renderTarget(
     const UvViewState& state, render::RenderBatch& renderBatch) const override;
-  void renderUvAxes(
+
+  /**
+   * Renders the axes of the face's UV coordinates.
+   */
+  void renderOverlay(
     const UvViewState& state, render::RenderBatch& renderBatch) const override;
 };
 

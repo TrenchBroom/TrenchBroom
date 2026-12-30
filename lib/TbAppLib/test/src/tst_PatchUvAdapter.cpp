@@ -217,6 +217,50 @@ TEST_CASE("PatchUvAdapter")
     CHECK(adapter.controlPointsToTransform() == kdl::flat_set<size_t>{1, 2});
   }
 
+  SECTION("toggleControlPoints")
+  {
+    selectPatch(patchNode);
+
+    adapter.toggleControlPoints({1, 2});
+    CHECK(adapter.selectedControlPoints() == kdl::flat_set<size_t>{1, 2});
+
+    adapter.toggleControlPoints({2, 3});
+    CHECK(adapter.selectedControlPoints() == kdl::flat_set<size_t>{1, 3});
+  }
+
+  SECTION("containsPoint")
+  {
+    selectPatch(patchNode);
+
+    CHECK(adapter.containsPoint(vm::vec2d{9, 17}));
+    CHECK(adapter.containsPoint(vm::vec2d{16, 32}));
+    CHECK(adapter.containsPoint(vm::vec2d{23, 47}));
+    CHECK(!adapter.containsPoint(vm::vec2d{7, 32}));
+    CHECK(!adapter.containsPoint(vm::vec2d{16, 49}));
+
+    SECTION("uses the surface instead of the control points")
+    {
+      // moves the center of the first row up from v = 16 to v = 0, which moves the
+      // surface's edge to v = 8 there
+      REQUIRE(mdl::transformControlPointUvs(
+        map, {1}, vm::translation_matrix(vm::vec3d{0, -0.125, 0})));
+
+      CHECK(adapter.containsPoint(vm::vec2d{16, 9}));
+      CHECK(!adapter.containsPoint(vm::vec2d{16, 7}));
+    }
+
+    SECTION("works for a mirrored patch")
+    {
+      REQUIRE(mdl::transformControlPointUvs(
+        map,
+        adapter.controlPointsToTransform(),
+        vm::scaling_matrix(vm::vec3d{-1, 1, 1})));
+
+      CHECK(adapter.containsPoint(vm::vec2d{-16, 32}));
+      CHECK(!adapter.containsPoint(vm::vec2d{16, 32}));
+    }
+  }
+
   SECTION("vertices")
   {
     SECTION("returns the texel coordinates of all control points")
@@ -354,6 +398,43 @@ TEST_CASE("PatchUvAdapter")
       CHECK(
         adapter.translate(map, state, vm::vec2f{0.4f, 0.4f}, true) == vm::vec2f{0, 0});
       CHECK(map.modificationCount() == modificationCount);
+    }
+  }
+
+  SECTION("translateSelectedControlPoints")
+  {
+    selectPatch(patchNode);
+    adapter.setSelectedControlPoints({1, 8});
+
+    SECTION("moves the selected control points by the given delta if not snapping")
+    {
+      CHECK(
+        adapter.translateSelectedControlPoints(map, state, vm::vec2f{3.5f, -6.5f}, false)
+        == vm::approx{vm::vec2f{3.5f, -6.5f}});
+      CHECK(
+        texelCoords()
+        == std::vector<vm::vec2d>{
+          {8, 16},
+          {19.5, 9.5},
+          {24, 16},
+          {8, 32},
+          {16, 32},
+          {24, 32},
+          {8, 48},
+          {16, 48},
+          {27.5, 41.5},
+        });
+    }
+
+    SECTION("only snaps the selected control points")
+    {
+      // The unselected control points at u = 8 would snap to the grid line at u = 0, but
+      // the selected ones at u = 16 and u = 24 don't end up close to it.
+      CHECK(
+        adapter.translateSelectedControlPoints(map, state, vm::vec2f{-6.6f, 0}, true)
+        == vm::approx{vm::vec2f{-7, 0}});
+      CHECK(texelCoords()[1] == vm::approx{vm::vec2d{9, 16}});
+      CHECK(texelCoords()[8] == vm::approx{vm::vec2d{17, 48}});
     }
   }
 

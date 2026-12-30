@@ -31,6 +31,8 @@
 #include "mdl/Selection.h"
 #include "prefs/Preferences.h"
 #include "render/EdgeRenderer.h"
+#include "render/PointHandleRenderer.h"
+#include "render/RenderBatch.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
@@ -38,12 +40,15 @@
 #include "kd/ranges/to.h"
 
 #include "vm/bbox.h"
+#include "vm/intersection.h"
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
+#include "vm/ray.h"
 #include "vm/scalar.h"
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -57,6 +62,12 @@ vm::vec2d textureSize(const gl::Material* material)
 {
   const auto* texture = gl::getTexture(material);
   return texture ? vm::vec2d{texture->sizef()} : vm::vec2d{64, 64};
+}
+
+kdl::flat_set<size_t> getAllControlPoints(const PatchUvAdapter& adapter)
+{
+  return std::views::iota(size_t(0), adapter.patchNode()->patch().controlPoints().size())
+         | kdl::ranges::to<kdl::flat_set>();
 }
 
 vm::bbox2d getBoundsToTransform(const PatchUvAdapter& adapter)
@@ -119,6 +130,33 @@ void transformControlPoints(
     vm::scaling_matrix(vm::vec3d{1.0 / size.x(), 1.0 / size.y(), 1});
 
   mdl::transformControlPointUvs(map, indices, texelsToUv * transform * uvToTexels);
+}
+
+/**
+ * Moves the given control points and returns the applied delta.
+ */
+vm::vec2f translateControlPoints(
+  mdl::Map& map,
+  const UvViewState& state,
+  const PatchUvAdapter& adapter,
+  const kdl::flat_set<size_t>& indices,
+  const vm::vec2d& delta,
+  const bool snap)
+{
+  const auto vertices = adapter.vertices();
+  const auto points =
+    indices
+    | std::views::transform([&](const auto index) { return vertices[index].xy(); })
+    | kdl::ranges::to<std::vector>();
+  const auto newDelta = snap ? snapDeltaToUvGrid(state, adapter, points, delta) : delta;
+
+  if (newDelta != vm::vec2d{0, 0})
+  {
+    transformControlPoints(
+      map, adapter, indices, vm::translation_matrix(vm::vec3d{newDelta, 0}));
+  }
+
+  return vm::vec2f{newDelta};
 }
 
 vm::mat4x4d aboutOrigin(const UvViewState& state, const vm::mat4x4d& transform)
@@ -236,14 +274,56 @@ void PatchUvAdapter::setSelectedControlPoints(kdl::flat_set<size_t> indices)
   m_selectedControlPoints = std::move(indices);
 }
 
+void PatchUvAdapter::toggleControlPoints(const kdl::flat_set<size_t>& indices)
+{
+  auto selection = m_selectedControlPoints;
+  for (const auto index : indices)
+  {
+    if (!selection.insert(index).second)
+    {
+      selection.erase(index);
+    }
+  }
+  setSelectedControlPoints(std::move(selection));
+}
+
 kdl::flat_set<size_t> PatchUvAdapter::controlPointsToTransform() const
 {
   contract_pre(valid());
 
-  return m_selectedControlPoints.empty()
-           ? std::views::iota(size_t(0), m_patchNode->patch().controlPoints().size())
-               | kdl::ranges::to<kdl::flat_set>()
-           : m_selectedControlPoints;
+  return m_selectedControlPoints.empty() ? getAllControlPoints(*this)
+                                         : m_selectedControlPoints;
+}
+
+bool PatchUvAdapter::containsPoint(const vm::vec2d& point) const
+{
+  contract_pre(valid());
+
+  const auto size = textureSize(material());
+  const auto& grid = m_patchNode->grid();
+  const auto position = [&](const size_t row, const size_t col) {
+    return vm::vec3d{grid.point(row, col).uvCoords * size, 0};
+  };
+
+  const auto ray = vm::ray3d{vm::vec3d{point, -1}, vm::vec3d{0, 0, 1}};
+  for (size_t row = 0; row < grid.quadRowCount(); ++row)
+  {
+    for (size_t col = 0; col < grid.quadColumnCount(); ++col)
+    {
+      const auto p0 = position(row, col);
+      const auto p1 = position(row, col + 1);
+      const auto p2 = position(row + 1, col + 1);
+      const auto p3 = position(row + 1, col);
+
+      if (
+        vm::intersect_ray_triangle(ray, p0, p1, p2)
+        || vm::intersect_ray_triangle(ray, p2, p3, p0))
+      {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 const gl::Material* PatchUvAdapter::material() const
@@ -335,21 +415,18 @@ vm::vec2f PatchUvAdapter::translate(
 {
   contract_pre(valid());
 
-  const auto points =
-    vertices() | std::views::transform([](const auto& vertex) { return vertex.xy(); })
-    | kdl::ranges::to<std::vector>();
-  const auto newDelta =
-    snap ? snapDeltaToUvGrid(state, *this, points, vm::vec2d{delta}) : vm::vec2d{delta};
+  return translateControlPoints(
+    map, state, *this, getAllControlPoints(*this), vm::vec2d{delta}, snap);
+}
 
-  if (newDelta != vm::vec2d{0, 0})
-  {
-    const auto allControlPoints =
-      std::views::iota(size_t(0), points.size()) | kdl::ranges::to<kdl::flat_set>();
-    transformControlPoints(
-      map, *this, allControlPoints, vm::translation_matrix(vm::vec3d{newDelta, 0}));
-  }
+vm::vec2f PatchUvAdapter::translateSelectedControlPoints(
+  mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, const bool snap) const
+{
+  contract_pre(valid());
+  contract_pre(!m_selectedControlPoints.empty());
 
-  return vm::vec2f{newDelta};
+  return translateControlPoints(
+    map, state, *this, m_selectedControlPoints, vm::vec2d{delta}, snap);
 }
 
 vm::vec3d PatchUvAdapter::rotate(
@@ -501,6 +578,23 @@ void PatchUvAdapter::renderTarget(
   controlPointRenderer.renderOnTop(renderBatch, pref(Preferences::HandleColor), 1.0f);
 }
 
-void PatchUvAdapter::renderUvAxes(const UvViewState&, render::RenderBatch&) const {}
+void PatchUvAdapter::renderOverlay(
+  const UvViewState&, render::RenderBatch& renderBatch) const
+{
+  contract_pre(valid());
+
+  const auto& handleColor = pref(Preferences::HandleColor);
+  const auto& selectedHandleColor = pref(Preferences::SelectedHandleColor);
+
+  const auto positions = vertices();
+  auto handleRenderer = std::make_unique<render::PointHandleRenderer>();
+  for (size_t i = 0; i < positions.size(); ++i)
+  {
+    const auto selected = m_selectedControlPoints.contains(i);
+    handleRenderer->addPoint(
+      selected ? selectedHandleColor : handleColor, vm::vec3f{positions[i]});
+  }
+  renderBatch.addOneShot(std::move(handleRenderer));
+}
 
 } // namespace tb::ui

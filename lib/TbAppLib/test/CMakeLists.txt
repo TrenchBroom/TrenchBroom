@@ -18,6 +18,8 @@ target_sources(TbAppLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapDocument.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MoveHandleDragTracker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvAdapter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvControlPointTool.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvLassoTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleToolController.cpp

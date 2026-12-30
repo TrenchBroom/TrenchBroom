@@ -244,7 +244,7 @@ void UvView::renderContents(gl::Gl& gl)
     renderMaterial(renderContext, renderBatch);
     m_adapter->renderTarget(m_state, renderBatch);
     renderToolBox(renderContext, renderBatch);
-    m_adapter->renderUvAxes(m_state, renderBatch);
+    m_adapter->renderOverlay(m_state, renderBatch);
 
     renderBatch.render(renderContext);
   }

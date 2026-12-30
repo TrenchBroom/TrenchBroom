@@ -74,10 +74,21 @@ public:
   void setSelectedControlPoints(kdl::flat_set<size_t> indices);
 
   /**
+   * Selects those of the given control points that aren't selected and deselects the
+   * others.
+   */
+  void toggleControlPoints(const kdl::flat_set<size_t>& indices);
+
+  /**
    * Returns the control points to rotate, scale and shear. These are the selected control
    * points, or all control points if none are selected.
    */
   kdl::flat_set<size_t> controlPointsToTransform() const;
+
+  /**
+   * Indicates whether the patch's surface contains the given point in texel coordinates.
+   */
+  bool containsPoint(const vm::vec2d& point) const;
 
   const gl::Material* material() const override;
   vm::plane3d plane() const override;
@@ -123,6 +134,13 @@ public:
     bool snap) const override;
 
   /**
+   * Like translate, but only moves the selected control points. Requires that at least
+   * one control point is selected.
+   */
+  vm::vec2f translateSelectedControlPoints(
+    mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, bool snap) const;
+
+  /**
    * Rotates the control points to transform. The rotation snaps such that a line between
    * two neighboring control points aligns with the texture's axes.
    */
@@ -164,9 +182,10 @@ public:
     const UvViewState& state, render::RenderBatch& renderBatch) const override;
 
   /**
-   * Renders nothing because the UV axes are always parallel to the view's edges.
+   * Renders the control points. They appear on top of the handles because they take
+   * precedence over them.
    */
-  void renderUvAxes(
+  void renderOverlay(
     const UvViewState& state, render::RenderBatch& renderBatch) const override;
 };
 

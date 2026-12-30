@@ -443,7 +443,7 @@ void BrushFaceUvAdapter::renderTarget(
   edgeRenderer.renderOnTop(renderBatch, edgeColor, 2.5f);
 }
 
-void BrushFaceUvAdapter::renderUvAxes(
+void BrushFaceUvAdapter::renderOverlay(
   const UvViewState& state, render::RenderBatch& renderBatch) const
 {
   using Vertex = gl::VertexTypes::P3C4::Vertex;
