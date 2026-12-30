@@ -58,6 +58,13 @@ int main(int argc, char** argv)
   tb::PreferenceManager::createInstance(
     std::make_unique<tb::TestPreferenceStore>(), K(saveInstantly));
 
+  // Native windows take the focus from each other when tests run in parallel, so tests
+  // run offscreen unless another platform is selected.
+  if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
+  {
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+  }
+
   auto app = QApplication{argc, argv};
 
   return Catch::Session().run(argc, argv);
