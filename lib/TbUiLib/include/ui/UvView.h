@@ -53,9 +53,11 @@ class UvOffsetTool;
 class UvCameraTool;
 
 /**
- A view which allows the user to manipulate the UV projection interactively with the
- mouse. The user can change UV offsets, scaling factors and rotation. If supported by the
- map format, the user can manipulate the UV axes as well.
+ * A view which allows the user to manipulate the UV coordinates of a selected object
+ * interactively with the mouse.
+ *
+ * The adapter determines which kind of object the view shows and how the user's changes
+ * affect its UV coordinates.
  */
 class UvView : public RenderView, public ToolBoxConnector
 {
@@ -77,6 +79,11 @@ public:
     MapDocument& document,
     std::unique_ptr<UvAdapter> adapter);
   ~UvView() override;
+
+  /**
+   * Indicates whether the selection contains an object that this view can show.
+   */
+  bool hasTarget() const;
 
   void setSubDivisions(const vm::vec2i& subDivisions);
 

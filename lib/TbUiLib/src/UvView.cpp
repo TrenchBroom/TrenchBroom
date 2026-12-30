@@ -173,6 +173,11 @@ UvView::UvView(
 
 UvView::~UvView() = default;
 
+bool UvView::hasTarget() const
+{
+  return m_adapter->valid();
+}
+
 void UvView::setSubDivisions(const vm::vec2i& subDivisions)
 {
   m_state.subDivisions = subDivisions;
@@ -206,6 +211,9 @@ void UvView::connectObservers()
   m_notifierConnection += m_document.documentDidChangeNotifier.connect([&] { reload(); });
   m_notifierConnection +=
     m_document.selectionDidChangeNotifier.connect([&](const auto&) { reload(); });
+  // the size of the texture is only known once it is loaded
+  m_notifierConnection +=
+    m_document.resourcesWereProcessedNotifier.connect([&](const auto&) { reload(); });
   m_notifierConnection += m_document.gridDidChangeNotifier.connect([&] { update(); });
 
   auto& prefs = PreferenceManager::instance();

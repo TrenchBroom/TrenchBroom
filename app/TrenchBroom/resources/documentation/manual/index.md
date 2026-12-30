@@ -559,6 +559,8 @@ When the tool is active and a patch is selected, you can change the number of ro
 
 These spin boxes are only enabled if all of the selected patches have the same number of rows and columns of control points. When you adjust one of the two boxes, the patches new shape will approximate the previous shape as closely as possible: When the number of control points increases, the new shape will be exactly the same as the previous shape, but when the number of control points decreases, the new shape cannot represent the previous shape perfectly due to a loss of information.
 
+To change how a material is mapped onto a patch, use the [UV editor](#uv_editor_patches).
+
 ### Creating Entities {#creating_entities}
 
 There are two types of entities: point entities and brush entities, and it depends on the type how an entity is created. In the following sections, we present three ways of creating point entities and two ways to create brush entities.
@@ -1149,7 +1151,7 @@ These are interpreted relative to the 3D camera (except "Reset"). This means tha
 
 #### The UV Editor {#uv_editor}
 
-The UV editor is located at the top of the face inspector. Using the UV editor, you can adjust the offset, the scale and the angle of the material of the currently selected brush face. Note that the UV editor is only usable if one brush face is selected. If multiple brush faces are selected, the UV editor is empty.
+The UV editor is located at the top of the face inspector. Using the UV editor, you can adjust the offset, the scale and the angle of the material of the currently selected brush face. Note that the UV editor is only usable if one brush face or one [patch](#uv_editor_patches) is selected. If multiple brush faces or patches are selected, the UV editor is empty.
 
 ![UV Editor](images/UVEditor.png)
 
@@ -1174,6 +1176,16 @@ At the bottom of the UV editor are the following controls:
 - Rotate material 90° counterclockwise
 - Rotate material 90° clockwise
 - Grid controls for subdividing the UV grid. This can be useful to align part of a larger trim sheet to the face.
+
+#### Editing the UV Coordinates of Patches (Quake 3 only) {#uv_editor_patches}
+
+If a single patch is selected, the UV editor works the other way around: The material stays in place, and you move the patch over it. This is possible because every control point of a patch has its own UV coordinates. The UV editor shows the patch's surface and its control points at their UV coordinates. Changing the UV coordinates does not change the shape of the patch.
+
+Left click a control point to select it, or hold #key(Ctrl) and left click to add it to the selection or to remove it. To select several control points at once, left click and drag a rectangle around them, starting outside of the patch. Left click anywhere else to deselect all control points.
+
+To move the selected control points, left click and drag one of them. To move the entire patch, left click and drag its surface. The control points snap to the UV grid. Hold #key(Ctrl) while dragging to turn off snapping. When moving the entire patch, press #key(Ctrl) after you have started to drag, because otherwise you will rotate it.
+
+The origin and the handles for scaling, rotating and shearing work like they do for brush faces, but they change the selected control points, or the entire patch if no control points are selected. To scale or shear, drag the edges of the rectangle that encloses these control points instead of the UV grid lines. Patches can be sheared in every map format that supports them.
 
 ## Entity Properties {#entity_properties}
 

@@ -17,9 +17,25 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+// GCC 13 reports a false positive when moving the error out of a failed
+// Result<gl::Texture>. It reports it in the included headers, so this must come before
+// the includes.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
+
 #include <QApplication>
 #include <QShowEvent>
 
+#include "gl/Material.h"
+#include "gl/MaterialCollection.h"
+#include "gl/ResourceManager.h"
+#include "gl/TestGl.h"
+#include "gl/TestUtils.h"
+#include "gl/Texture.h"
+#include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
@@ -31,7 +47,9 @@
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/Map_Nodes.h"
+#include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PatchNode.h"
 #include "mdl/WorldNode.h"
 #include "ui/AppControllerFixture.h"
@@ -44,6 +62,7 @@
 
 #include "kd/ranges/to.h"
 #include "kd/result.h"
+#include "kd/vector_utils.h"
 
 #include <memory>
 #include <ranges>
@@ -181,7 +200,35 @@ TEST_CASE("UvView")
       CHECK(uvCoords() == originalUvCoords);
       CHECK(adapter.selectedControlPoints() == kdl::flat_set<size_t>{0, 1});
     }
+
+    SECTION("fits the patch again when its texture is loaded")
+    {
+      auto textureResource = std::make_shared<gl::TextureResource>(
+        []() -> Result<gl::Texture> { return gl::Texture{128, 64}; });
+      map.resourceManager().addResource(textureResource);
+      map.assetManager().materialManager().setMaterialCollections(
+        kdl::vec_from(gl::MaterialCollection{
+          kdl::vec_from(gl::Material{"wide_material", textureResource})}));
+      mdl::setPatchMaterial(map, "wide_material");
+      REQUIRE(patchNode->patch().material() != nullptr);
+
+      auto gl = gl::TestGl{};
+      gl::processResourcesSync(
+        map.resourceManager(), gl::ProcessContext{gl, [](auto, auto) {}});
+      REQUIRE(textureResource->isLoaded());
+
+      // the patch has a size of 256x128 texels now, which fits at a zoom of 1
+      drag(patchView, {160, 120}, {184, 120});
+
+      auto expectedUvCoords = originalUvCoords;
+      expectedUvCoords[4] = {1.1875, 1};
+      CHECK(uvCoords() == expectedUvCoords);
+    }
   }
 }
 
 } // namespace tb::ui
+
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif

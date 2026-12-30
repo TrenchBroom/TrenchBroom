@@ -22,6 +22,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QtGlobal>
 
@@ -33,6 +34,7 @@
 #include "ui/BitmapButton.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/MapDocument.h"
+#include "ui/PatchUvAdapter.h"
 #include "ui/QStyleUtils.h"
 #include "ui/UvView.h"
 #include "ui/ViewConstants.h"
@@ -52,7 +54,18 @@ UvEditor::UvEditor(AppController& appController, MapDocument& document, QWidget*
 
 bool UvEditor::cancelMouseDrag()
 {
-  return m_uvView->cancelDrag();
+  return m_faceUvView->cancelDrag() || m_patchUvView->cancelDrag();
+}
+
+void UvEditor::reload()
+{
+  updateView();
+  updateButtons();
+}
+
+void UvEditor::updateView()
+{
+  m_uvViews->setCurrentWidget(m_patchUvView->hasTarget() ? m_patchUvView : m_faceUvView);
 }
 
 void UvEditor::updateButtons()
@@ -69,8 +82,17 @@ void UvEditor::updateButtons()
 
 void UvEditor::createGui(AppController& appController)
 {
-  m_uvView =
+  m_faceUvView =
     new UvView{appController, m_document, std::make_unique<BrushFaceUvAdapter>()};
+  m_faceUvView->setObjectName("UvEditor_FaceUvView");
+
+  m_patchUvView =
+    new UvView{appController, m_document, std::make_unique<PatchUvAdapter>()};
+  m_patchUvView->setObjectName("UvEditor_PatchUvView");
+
+  m_uvViews = new QStackedWidget{};
+  m_uvViews->addWidget(m_faceUvView);
+  m_uvViews->addWidget(m_patchUvView);
 
   m_resetUvButton = createBitmapButton("ResetUV.svg", tr("Reset UV alignment"), this);
   m_resetUvToWorldButton = createBitmapButton(
@@ -98,10 +120,12 @@ void UvEditor::createGui(AppController& appController)
   auto* gridLabel = new QLabel{"Grid "};
   setEmphasizedStyle(gridLabel);
   m_xSubDivisionEditor = new QSpinBox{};
+  m_xSubDivisionEditor->setObjectName("UvEditor_XSubDivisionEditor");
   m_xSubDivisionEditor->setRange(1, 16);
   m_xSubDivisionEditor->setValue(1);
 
   m_ySubDivisionEditor = new QSpinBox{};
+  m_ySubDivisionEditor->setObjectName("UvEditor_YSubDivisionEditor");
   m_ySubDivisionEditor->setRange(1, 16);
   m_ySubDivisionEditor->setValue(1);
 
@@ -138,7 +162,7 @@ void UvEditor::createGui(AppController& appController)
   auto* outerLayout = new QVBoxLayout{};
   outerLayout->setContentsMargins(0, 0, 0, 0);
   outerLayout->setSpacing(LayoutConstants::NarrowVMargin);
-  outerLayout->addWidget(m_uvView, 1);
+  outerLayout->addWidget(m_uvViews, 1);
   outerLayout->addLayout(bottomLayout);
   setLayout(outerLayout);
 
@@ -147,12 +171,11 @@ void UvEditor::createGui(AppController& appController)
 
 void UvEditor::connectObservers()
 {
+  // the views observe the same notifiers and were connected first, so they are up to date
+  m_notifierConnection += m_document.documentWasLoadedNotifier.connect([&] { reload(); });
+  m_notifierConnection += m_document.documentDidChangeNotifier.connect([&] { reload(); });
   m_notifierConnection +=
-    m_document.documentWasLoadedNotifier.connect([&]() { updateButtons(); });
-  m_notifierConnection +=
-    m_document.documentDidChangeNotifier.connect([&]() { updateButtons(); });
-  m_notifierConnection +=
-    m_document.selectionDidChangeNotifier.connect([&](const auto&) { updateButtons(); });
+    m_document.selectionDidChangeNotifier.connect([&](const auto&) { reload(); });
 }
 
 void UvEditor::resetUvClicked()
@@ -195,7 +218,8 @@ void UvEditor::subDivisionChanged()
 {
   const auto x = m_xSubDivisionEditor->value();
   const auto y = m_ySubDivisionEditor->value();
-  m_uvView->setSubDivisions(vm::vec2i(x, y));
+  m_faceUvView->setSubDivisions(vm::vec2i{x, y});
+  m_patchUvView->setSubDivisions(vm::vec2i{x, y});
 }
 
 } // namespace tb::ui

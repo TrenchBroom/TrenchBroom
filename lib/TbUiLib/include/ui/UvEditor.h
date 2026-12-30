@@ -25,6 +25,7 @@
 
 class QSpinBox;
 class QAbstractButton;
+class QStackedWidget;
 
 namespace tb::ui
 {
@@ -32,13 +33,18 @@ class AppController;
 class MapDocument;
 class UvView;
 
+/**
+ * Edits the UV coordinates of a selected brush face or patch.
+ */
 class UvEditor : public QWidget
 {
   Q_OBJECT
 private:
   MapDocument& m_document;
 
-  UvView* m_uvView = nullptr;
+  QStackedWidget* m_uvViews = nullptr;
+  UvView* m_faceUvView = nullptr;
+  UvView* m_patchUvView = nullptr;
   QSpinBox* m_xSubDivisionEditor = nullptr;
   QSpinBox* m_ySubDivisionEditor = nullptr;
 
@@ -58,6 +64,8 @@ public:
   bool cancelMouseDrag();
 
 private:
+  void reload();
+  void updateView();
   void updateButtons();
 
 private:
