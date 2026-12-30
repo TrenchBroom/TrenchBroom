@@ -26,8 +26,6 @@
 #include "gl/PrimType.h"
 #include "gl/Shaders.h"
 #include "gl/VertexType.h"
-#include "mdl/BrushFace.h"
-#include "mdl/BrushGeometry.h"
 #include "mdl/Hit.h"
 #include "mdl/HitFilter.h"
 #include "mdl/PickResult.h"
@@ -38,9 +36,9 @@
 #include "render/RenderContext.h"
 #include "render/Renderable.h"
 #include "render/Transformation.h"
-#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
+#include "ui/UvAdapter.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
@@ -61,10 +59,9 @@ namespace
 {
 
 std::tuple<vm::line3d, vm::line3d> computeOriginHandles(
-  const UvViewState& state, const BrushFaceUvAdapter& adapter)
+  const UvViewState& state, const UvAdapter& adapter)
 {
-  const auto toWorld =
-    adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
+  const auto toWorld = adapter.viewToWorld();
 
   const auto origin = vm::vec3d{originInViewCoords(state, adapter)};
   const auto linePoint = toWorld * origin;
@@ -88,18 +85,15 @@ vm::vec2f getSelector(const InputState& inputState)
     xHandleHit.isMatch() ? 1.0f : 0.0f, yHandleHit.isMatch() ? 1.0f : 0.0f};
 }
 
-vm::vec2f computeHitPoint(const BrushFaceUvAdapter& adapter, const vm::ray3d& ray)
+vm::vec2f computeHitPoint(const UvAdapter& adapter, const vm::ray3d& ray)
 {
-  const auto& boundary = adapter.face()->boundary();
-  const auto distance = *vm::intersect_ray_plane(ray, boundary);
+  const auto distance = *vm::intersect_ray_plane(ray, adapter.plane());
   const auto hitPoint = vm::point_at_distance(ray, distance);
-  const auto transform =
-    adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  return vm::vec2f{transform * hitPoint};
+  return vm::vec2f{adapter.worldToView() * hitPoint};
 }
 
 vm::vec2f snapDelta(
-  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& delta)
+  const UvViewState& state, const UvAdapter& adapter, const vm::vec2f& delta)
 {
   contract_pre(adapter.valid());
 
@@ -108,65 +102,53 @@ vm::vec2f snapDelta(
     return delta;
   }
 
-  // The delta is given in non-translated and non-scaled UV coordinates because that's how
-  // the origin is stored. We have to convert to translated and scaled UV coordinates to
-  // do our snapping because that's how computeDistanceFromUvGrid works.
-  // Finally, we will convert the distance back to non-translated and non-scaled UV
-  // coordinates and snap the delta to the distance.
+  // The delta is given in view coordinates. We have to convert to texel coordinates to do
+  // our snapping because that's how computeDistanceFromUvGrid works. Finally, we will
+  // convert the distance back to view coordinates and snap the delta to the distance.
 
-  const auto w2fTransform =
-    adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  const auto w2tTransform = adapter.face()->toUvCoordSystemMatrix(
-    adapter.face()->uvAttributes().offset, adapter.face()->uvAttributes().scale);
-  const auto f2wTransform =
-    adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  const auto t2wTransform = adapter.face()->fromUvCoordSystemMatrix(
-    adapter.face()->uvAttributes().offset, adapter.face()->uvAttributes().scale);
-  const auto f2tTransform = w2tTransform * f2wTransform;
-  const auto t2fTransform = w2fTransform * t2wTransform;
+  const auto worldToTexels = adapter.worldToTexels();
+  const auto viewToTexels = worldToTexels * adapter.viewToWorld();
+  const auto texelsToView = adapter.worldToView() * adapter.texelsToWorld();
 
-  const auto newOriginInFaceCoords = originInViewCoords(state, adapter) + delta;
-  const auto newOriginInUvCoords =
-    vm::vec2f{f2tTransform * vm::vec3d{newOriginInFaceCoords}};
+  const auto newOriginInViewCoords = originInViewCoords(state, adapter) + delta;
+  const auto newOriginInTexelCoords =
+    vm::vec2f{viewToTexels * vm::vec3d{newOriginInViewCoords}};
 
   // now snap to the vertices
   // TODO: this actually doesn't work because we're snapping to the X or Y coordinate of
   // the vertices instead, we must snap to the edges!
-  auto distanceInUvCoords = vm::vec2f::max();
-  for (const auto* vertex : adapter.face()->vertices())
+  auto distanceInTexelCoords = vm::vec2f::max();
+  for (const auto& vertex : adapter.vertices())
   {
-    distanceInUvCoords = vm::abs_min(
-      distanceInUvCoords,
-      vm::vec2f{w2tTransform * vertex->position()} - newOriginInUvCoords);
+    distanceInTexelCoords = vm::abs_min(
+      distanceInTexelCoords, vm::vec2f{worldToTexels * vertex} - newOriginInTexelCoords);
   }
 
   // and to the UV grid
   if (gl::getTexture(adapter.material()))
   {
-    distanceInUvCoords = vm::abs_min(
-      distanceInUvCoords,
-      computeDistanceFromUvGrid(state, adapter, vm::vec3d{newOriginInUvCoords}));
+    distanceInTexelCoords = vm::abs_min(
+      distanceInTexelCoords,
+      computeDistanceFromUvGrid(state, adapter, vm::vec3d{newOriginInTexelCoords}));
   }
 
-  // finally snap to the face center
-  const auto faceCenter = vm::vec2f{w2tTransform * adapter.face()->boundsCenter()};
-  distanceInUvCoords = vm::abs_min(distanceInUvCoords, faceCenter - newOriginInUvCoords);
+  // finally snap to the center
+  const auto center = vm::vec2f{worldToTexels * adapter.center()};
+  distanceInTexelCoords =
+    vm::abs_min(distanceInTexelCoords, center - newOriginInTexelCoords);
 
-  // now we have a distance in the scaled and translated UV coordinate system so we
-  // transform the new position plus distance back to the unscaled and untranslated UV
-  // coordinate system and take the actual distance
-  const auto distanceInFaceCoords =
-    newOriginInFaceCoords
-    - vm::vec2f{t2fTransform * vm::vec3d{newOriginInUvCoords + distanceInUvCoords}};
-  return snapDelta(state, delta, -distanceInFaceCoords);
+  // now we have a distance in texel coordinates so we transform the new position plus
+  // distance back to view coordinates and take the actual distance
+  const auto distanceInViewCoords =
+    newOriginInViewCoords
+    - vm::vec2f{texelsToView * vm::vec3d{newOriginInTexelCoords + distanceInTexelCoords}};
+  return snapDelta(state, delta, -distanceInViewCoords);
 }
 
 using EdgeVertex = gl::VertexTypes::P3C4::Vertex;
 
 std::vector<EdgeVertex> getHandleVertices(
-  const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
-  const vm::vec2b& highlightHandle)
+  const UvViewState& state, const UvAdapter& adapter, const vm::vec2b& highlightHandle)
 {
   const auto xColor =
     highlightHandle.x() ? RgbaF{1.0f, 0.0f, 0.0f, 1.0f} : RgbaF{0.7f, 0.0f, 0.0f, 1.0f};
@@ -185,7 +167,7 @@ std::vector<EdgeVertex> getHandleVertices(
 
 void renderLineHandles(
   const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
+  const UvAdapter& adapter,
   const vm::vec2b& highlightHandles,
   render::RenderBatch& renderBatch)
 {
@@ -199,14 +181,14 @@ class RenderOrigin : public render::DirectRenderable
 {
 private:
   const UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
+  const UvAdapter& m_adapter;
   bool m_highlight;
   render::Circle m_originHandle;
 
 public:
   RenderOrigin(
     const UvViewState& state,
-    const BrushFaceUvAdapter& adapter,
+    const UvAdapter& adapter,
     const float originRadius,
     const bool highlight)
     : m_state{state}
@@ -233,14 +215,12 @@ private:
   {
     auto& gl = renderContext.gl();
 
-    const auto fromFace =
-      m_adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-
-    const auto& boundary = m_adapter.face()->boundary();
-    const auto toPlane = vm::plane_projection_matrix(boundary.distance, boundary.normal);
+    const auto plane = m_adapter.plane();
+    const auto toPlane = vm::plane_projection_matrix(plane.distance, plane.normal);
     const auto fromPlane = vm::invert(toPlane);
     const auto originPosition(
-      toPlane * fromFace * vm::vec3d{originInViewCoords(m_state, m_adapter)});
+      toPlane * m_adapter.viewToWorld()
+      * vm::vec3d{originInViewCoords(m_state, m_adapter)});
 
     const auto& handleColor = pref(Preferences::HandleColor);
     const auto& highlightColor = pref(Preferences::SelectedHandleColor);
@@ -260,7 +240,7 @@ private:
 
 void renderOriginHandle(
   const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
+  const UvAdapter& adapter,
   const bool highlight,
   render::RenderBatch& renderBatch)
 {
@@ -272,13 +252,13 @@ class UvOriginDragTracker : public GestureTracker
 {
 private:
   UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
+  const UvAdapter& m_adapter;
   vm::vec2f m_selector;
   vm::vec2f m_lastPoint;
 
 public:
   UvOriginDragTracker(
-    UvViewState& state, const BrushFaceUvAdapter& adapter, const InputState& inputState)
+    UvViewState& state, const UvAdapter& adapter, const InputState& inputState)
     : m_state{state}
     , m_adapter{adapter}
     , m_selector{getSelector(inputState)}
@@ -326,7 +306,7 @@ const mdl::HitType::Type UvOriginTool::YHandleHitType = mdl::HitType::freeType()
 const double UvOriginTool::MaxPickDistance = 5.0;
 const float UvOriginTool::OriginHandleRadius = 5.0f;
 
-UvOriginTool::UvOriginTool(UvViewState& state, const BrushFaceUvAdapter& adapter)
+UvOriginTool::UvOriginTool(UvViewState& state, const UvAdapter& adapter)
   : ToolController{}
   , Tool{true}
   , m_state{state}
@@ -350,9 +330,8 @@ void UvOriginTool::pick(const InputState& inputState, mdl::PickResult& pickResul
   {
     const auto [xHandle, yHandle] = computeOriginHandles(m_state, m_adapter);
 
-    const auto fromTex =
-      m_adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-    const auto origin = fromTex * vm::vec3d{originInViewCoords(m_state, m_adapter)};
+    const auto origin =
+      m_adapter.viewToWorld() * vm::vec3d{originInViewCoords(m_state, m_adapter)};
 
     const auto& pickRay = inputState.pickRay();
     const auto oDistance = vm::distance(pickRay, origin);

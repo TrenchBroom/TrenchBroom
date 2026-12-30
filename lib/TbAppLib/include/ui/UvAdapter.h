@@ -103,13 +103,14 @@ public:
   virtual vm::vec3d cameraUp() const = 0;
 
   /**
-   * Returns the point in world coordinates that the view centers on.
+   * Returns the point in world coordinates that the view centers on. The origin snaps to
+   * it.
    */
   virtual vm::vec3d center() const = 0;
 
   /**
    * Returns the target's vertices in world coordinates. The view fits them into its
-   * viewport.
+   * viewport, and the origin snaps to them.
    */
   virtual std::vector<vm::vec3d> vertices() const = 0;
 
