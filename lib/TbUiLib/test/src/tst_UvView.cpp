@@ -20,6 +20,7 @@
 #include <QApplication>
 #include <QShowEvent>
 
+#include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -31,17 +32,22 @@
 #include "mdl/Map.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/PatchNode.h"
 #include "mdl/WorldNode.h"
 #include "ui/AppControllerFixture.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/InputEvent.h"
 #include "ui/MapDocument.h"
 #include "ui/MapDocumentFixture.h"
+#include "ui/PatchUvAdapter.h"
 #include "ui/UvView.h"
 
+#include "kd/ranges/to.h"
 #include "kd/result.h"
 
 #include <memory>
+#include <ranges>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -116,6 +122,65 @@ TEST_CASE("UvView")
 
     drag(view, {320, 240}, {350, 240});
     CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-80, 0});
+  }
+
+  SECTION("patch")
+  {
+    // in texel coordinates, the control points are at 0, 64 and 128 along each axis
+    // clang-format off
+    auto* patchNode = mdl::addNode(map, *map.editorContext().currentLayer(), std::make_unique<mdl::PatchNode>(mdl::BezierPatch{3, 3, {
+      {{0, 0, 0}, {0, 0}}, {{1, 0, 1}, {1, 0}}, {{2, 0, 0}, {2, 0}},
+      {{0, 1, 1}, {0, 1}}, {{1, 1, 2}, {1, 1}}, {{2, 1, 1}, {2, 1}},
+      {{0, 2, 0}, {0, 2}}, {{1, 2, 1}, {1, 2}}, {{2, 2, 0}, {2, 2}},
+    }, "material"}));
+    // clang-format on
+
+    const auto uvCoords = [&]() {
+      return patchNode->patch().controlPoints()
+             | std::views::transform([](const auto& point) { return point.uvCoords; })
+             | kdl::ranges::to<std::vector>();
+    };
+    const auto originalUvCoords = uvCoords();
+
+    auto patchAdapter = std::make_unique<PatchUvAdapter>();
+    const auto& adapter = *patchAdapter;
+    auto patchView =
+      UvView{appControllerFixture.appController(), document, std::move(patchAdapter)};
+
+    // the patch fits into the 240 points high view minus its margins of 24 points at a
+    // zoom of 1.5, so its corners are at 64, 24 and 256, 216
+    patchView.resize(320, 240);
+    mdl::selectNodes(map, {patchNode});
+    sendShowEvent(patchView);
+
+    SECTION("dragging a control point takes precedence over dragging the origin")
+    {
+      drag(patchView, {160, 120}, {184, 120});
+
+      auto expectedUvCoords = originalUvCoords;
+      expectedUvCoords[4] = {1.25, 1};
+      CHECK(uvCoords() == expectedUvCoords);
+      CHECK(adapter.selectedControlPoints() == kdl::flat_set<size_t>{4});
+    }
+
+    SECTION("dragging the patch moves all control points")
+    {
+      drag(patchView, {90, 50}, {114, 50});
+
+      const auto expectedUvCoords =
+        originalUvCoords
+        | std::views::transform([](const auto& x) { return x + vm::vec2d{0.25, 0}; })
+        | kdl::ranges::to<std::vector>();
+      CHECK(uvCoords() == expectedUvCoords);
+    }
+
+    SECTION("dragging outside of the patch selects control points with a lasso")
+    {
+      drag(patchView, {40, 5}, {180, 60});
+
+      CHECK(uvCoords() == originalUvCoords);
+      CHECK(adapter.selectedControlPoints() == kdl::flat_set<size_t>{0, 1});
+    }
   }
 }
 

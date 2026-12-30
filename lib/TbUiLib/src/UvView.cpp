@@ -51,6 +51,7 @@
 #include "kd/contracts.h"
 
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace tb::ui
@@ -186,6 +187,11 @@ void UvView::showEvent(QShowEvent* event)
 
 void UvView::createTools()
 {
+  for (auto& tool : m_adapter->createTools(m_document, m_state))
+  {
+    addToolController(std::move(tool));
+  }
+
   addToolController(std::make_unique<UvRotateTool>(m_document, m_state, *m_adapter));
   addToolController(std::make_unique<UvOriginTool>(m_state, *m_adapter));
   addToolController(std::make_unique<UvScaleTool>(m_document, m_state, *m_adapter));

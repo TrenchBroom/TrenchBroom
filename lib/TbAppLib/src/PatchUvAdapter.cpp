@@ -33,11 +33,14 @@
 #include "render/EdgeRenderer.h"
 #include "render/PointHandleRenderer.h"
 #include "render/RenderBatch.h"
+#include "ui/PatchUvControlPointTool.h"
+#include "ui/PatchUvLassoTool.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/to.h"
+#include "kd/vector_utils.h"
 
 #include "vm/bbox.h"
 #include "vm/intersection.h"
@@ -221,6 +224,14 @@ std::vector<EdgeVertex> getOutlineVertices(
 }
 
 } // namespace
+
+std::vector<std::unique_ptr<ToolController>> PatchUvAdapter::createTools(
+  MapDocument& document, const UvViewState& state)
+{
+  return kdl::vec_from<std::unique_ptr<ToolController>>(
+    std::make_unique<PatchUvControlPointTool>(document, state, *this),
+    std::make_unique<PatchUvLassoTool>(state, *this));
+}
 
 bool PatchUvAdapter::update(const mdl::Selection& selection)
 {

@@ -46,6 +46,12 @@ private:
   std::optional<mdl::BrushFaceHandle> m_faceHandle;
 
 public:
+  /**
+   * Returns no tools.
+   */
+  std::vector<std::unique_ptr<ToolController>> createTools(
+    MapDocument& document, const UvViewState& state) override;
+
   bool update(const mdl::Selection& selection) override;
   bool valid() const override;
 

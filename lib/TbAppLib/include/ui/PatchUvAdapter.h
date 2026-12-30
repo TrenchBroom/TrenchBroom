@@ -56,6 +56,12 @@ private:
 
 public:
   /**
+   * Returns the tools that select control points and move the selected ones.
+   */
+  std::vector<std::unique_ptr<ToolController>> createTools(
+    MapDocument& document, const UvViewState& state) override;
+
+  /**
    * Takes the patch if it is the only selected patch. Deselects all control points if the
    * patch or its number of control points changed.
    *

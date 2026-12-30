@@ -23,6 +23,7 @@
 #include "vm/plane.h"
 #include "vm/vec.h"
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -47,6 +48,8 @@ class RenderBatch;
 
 namespace ui
 {
+class MapDocument;
+class ToolController;
 struct UvViewState;
 
 /**
@@ -60,6 +63,16 @@ class UvAdapter
 {
 public:
   virtual ~UvAdapter() = default;
+
+  /**
+   * Creates the tools that the view only needs for this kind of target. They take
+   * precedence over the view's other tools.
+   *
+   * The tools may refer to the given document, the given state and this adapter, so they
+   * must not be used after any of these are destroyed.
+   */
+  virtual std::vector<std::unique_ptr<ToolController>> createTools(
+    MapDocument& document, const UvViewState& state) = 0;
 
   /**
    * Takes the target from the given selection.

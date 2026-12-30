@@ -34,6 +34,7 @@
 #include "mdl/UvUtils.h"
 #include "prefs/Preferences.h"
 #include "render/EdgeRenderer.h"
+#include "ui/ToolController.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
@@ -144,6 +145,12 @@ void moveOriginToTexelCoords(
 }
 
 } // namespace
+
+std::vector<std::unique_ptr<ToolController>> BrushFaceUvAdapter::createTools(
+  MapDocument&, const UvViewState&)
+{
+  return {};
+}
 
 bool BrushFaceUvAdapter::update(const mdl::Selection& selection)
 {
