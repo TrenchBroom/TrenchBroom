@@ -64,7 +64,6 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvRotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvShearTool.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/UvViewHelper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvViewUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/VertexTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/VertexToolController.cpp
@@ -140,7 +139,6 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvRotateTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvScaleTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvShearTool.h
-      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewHelper.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewState.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewUtils.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/VertexTool.h

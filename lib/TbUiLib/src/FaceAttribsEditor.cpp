@@ -47,7 +47,6 @@
 #include "ui/SignalDelayer.h"
 #include "ui/SpinControl.h"
 #include "ui/UvEditor.h"
-#include "ui/UvViewHelper.h"
 #include "ui/ViewConstants.h"
 #include "ui/ViewUtils.h"
 

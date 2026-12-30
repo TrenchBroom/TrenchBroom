@@ -33,7 +33,6 @@ target_sources(TbAppLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvRotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvShearTool.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvViewHelper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvViewUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_VertexTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_VertexToolController.cpp
