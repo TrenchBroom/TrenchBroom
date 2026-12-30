@@ -23,6 +23,7 @@
 #include "vm/plane.h"
 #include "vm/vec.h"
 
+#include <optional>
 #include <vector>
 
 namespace tb
@@ -125,6 +126,18 @@ public:
    * Indicates whether the target's UV coordinates can be rotated, scaled and sheared.
    */
   virtual bool canTransform() const = 0;
+
+  /**
+   * Finds the lines closest to a point that can be dragged to scale or shear the target's
+   * UV coordinates. These handle lines are parallel to the axes of the texel coordinates.
+   *
+   * @param state the state of the view
+   * @param point the point in texel coordinates
+   * @return the X coordinate of the closest vertical line and the Y coordinate of the
+   * closest horizontal line in texel coordinates, or nullopt if there are no handle lines
+   */
+  virtual std::optional<vm::vec2d> closestHandleLines(
+    const UvViewState& state, const vm::vec2d& point) const = 0;
 
   /**
    * Changes the target's UV coordinates such that whatever the user drags in the view

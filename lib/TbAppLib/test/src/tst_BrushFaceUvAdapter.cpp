@@ -52,6 +52,7 @@
 
 #include <cmath>
 #include <memory>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -226,6 +227,31 @@ TEST_CASE("BrushFaceUvAdapter")
 
     setUvAttributes({0, 0}, {0, 1});
     CHECK(!adapter.canTransform());
+  }
+
+  SECTION("closestHandleLines")
+  {
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+
+    SECTION("returns nullopt without a texture")
+    {
+      REQUIRE(adapter.material() == nullptr);
+      CHECK(adapter.closestHandleLines(state, vm::vec2d{0, 0}) == std::nullopt);
+    }
+
+    SECTION("returns the closest lines of the UV grid")
+    {
+      map.assetManager().materialManager().setMaterialCollections(
+        kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+          gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
+      setUvAttributes({10, 20}, {2, 4});
+      REQUIRE(adapter.material() != nullptr);
+
+      state.subDivisions = vm::vec2i{2, 1};
+      CHECK(adapter.closestHandleLines(state, vm::vec2d{40, 40}) == vm::vec2d{32, 64});
+      CHECK(adapter.closestHandleLines(state, vm::vec2d{-20, 30}) == vm::vec2d{-32, 0});
+    }
   }
 
   SECTION("rotate")

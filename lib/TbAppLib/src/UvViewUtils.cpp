@@ -43,7 +43,7 @@ namespace
 {
 
 vm::vec2f texelsToViewportCoords(
-  const UvViewState& state, const UvAdapter& adapter, const vm::vec2f& pos)
+  const UvViewState& state, const UvAdapter& adapter, const vm::vec2d& pos)
 {
   const auto posInWorldCoords = adapter.texelsToWorld() * vm::vec3d{pos, 0.0};
   return state.camera.project(vm::vec3f(posInWorldCoords)).xy();
@@ -214,7 +214,7 @@ std::optional<vm::vec2f> hitPointInViewCoords(
            });
 }
 
-void pickUvGrid(
+void pickHandleLines(
   const UvViewState& state,
   const UvAdapter& adapter,
   const vm::ray3d& ray,
@@ -223,51 +223,37 @@ void pickUvGrid(
 {
   contract_pre(adapter.valid());
 
-  if (gl::getTexture(adapter.material()))
+  if (const auto distance = vm::intersect_ray_plane(ray, adapter.plane()))
   {
-    if (const auto distance = vm::intersect_ray_plane(ray, adapter.plane()))
+    const auto hitPoint = vm::point_at_distance(ray, *distance);
+    const auto hitPointInTexelCoords = vm::vec2d{adapter.worldToTexels() * hitPoint};
+
+    if (const auto handleLines = adapter.closestHandleLines(state, hitPointInTexelCoords))
     {
-      const auto hitPointInWorldCoords = vm::point_at_distance(ray, *distance);
-      const auto hitPointInUvCoords =
-        vm::vec2f{adapter.worldToTexels() * hitPointInWorldCoords};
       const auto hitPointInViewportCoords =
-        texelsToViewportCoords(state, adapter, hitPointInUvCoords);
+        texelsToViewportCoords(state, adapter, hitPointInTexelCoords);
 
-      // X and Y distance in texels to the closest grid intersection.
-      // (i.e. so the X component is the distance to the closest vertical gridline, and
-      // the Y the distance to the closest horizontal gridline.)
-      const auto distanceFromGridUvCoords =
-        computeDistanceFromUvGrid(state, adapter, vm::vec3d{hitPointInUvCoords, 0});
-      const vm::vec2f closestPointsOnGridInUvCoords[2] = {
-        // closest point on a vertical gridline
-        hitPointInUvCoords + vm::vec2f{distanceFromGridUvCoords.x(), 0},
-        // closest point on a horizontal gridline
-        hitPointInUvCoords + vm::vec2f{0, distanceFromGridUvCoords.y()},
-
+      const vm::vec2d closestPointsInTexelCoords[2] = {
+        // closest point on the vertical line
+        {handleLines->x(), hitPointInTexelCoords.y()},
+        // closest point on the horizontal line
+        {hitPointInTexelCoords.x(), handleLines->y()},
       };
-
-      // FIXME: should be measured in points so the grid isn't harder to hit with high-DPI
-      const float distToClosestGridInViewportCoords[2] = {
-        vm::distance(
-          hitPointInViewportCoords,
-          texelsToViewportCoords(state, adapter, closestPointsOnGridInUvCoords[0])),
-        vm::distance(
-          hitPointInViewportCoords,
-          texelsToViewportCoords(state, adapter, closestPointsOnGridInUvCoords[1]))};
 
       // FIXME: factor out and share with other tools
       constexpr auto maxDistance = 5.0f;
 
       for (size_t i = 0; i < 2; ++i)
       {
-        const auto error = distToClosestGridInViewportCoords[i];
+        // FIXME: should be measured in points so the lines aren't harder to hit with
+        // high-DPI
+        const auto error = vm::distance(
+          hitPointInViewportCoords,
+          texelsToViewportCoords(state, adapter, closestPointsInTexelCoords[i]));
 
         if (error <= maxDistance)
         {
-          const auto stripe = stripeSize(state, adapter);
-          const auto index = int(vm::round(hitPointInUvCoords[i] / stripe[i]));
-          pickResult.addHit(
-            {hitTypes[i], *distance, hitPointInWorldCoords, index, error});
+          pickResult.addHit({hitTypes[i], *distance, hitPoint, *handleLines, error});
         }
       }
     }

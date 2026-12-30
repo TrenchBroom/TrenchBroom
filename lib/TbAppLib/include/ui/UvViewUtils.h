@@ -72,7 +72,12 @@ std::optional<vm::vec3d> hitPointInWorldCoords(
 std::optional<vm::vec2f> hitPointInViewCoords(
   const UvAdapter& adapter, const vm::ray3d& ray);
 
-void pickUvGrid(
+/**
+ * Adds a hit of the first type if the given ray hits the closest vertical handle line and
+ * a hit of the second type if it hits the closest horizontal one. The target of each hit
+ * is the position of both lines as returned by UvAdapter::closestHandleLines.
+ */
+void pickHandleLines(
   const UvViewState& state,
   const UvAdapter& adapter,
   const vm::ray3d& ray,

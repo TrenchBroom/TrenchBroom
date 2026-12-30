@@ -250,7 +250,7 @@ TEST_CASE("UvViewUtils")
     }
   }
 
-  SECTION("pickUvGrid")
+  SECTION("pickHandleLines")
   {
     selectFace(faceHandle);
 
@@ -262,7 +262,7 @@ TEST_CASE("UvViewUtils")
       // parallel to the face's boundary plane (z = 16), so it never intersects
       const auto ray = vm::ray3d{{0, 0, 100}, {1, 0, 0}};
       auto pickResult = mdl::PickResult{};
-      pickUvGrid(state, adapter, ray, hitTypes, pickResult);
+      pickHandleLines(state, adapter, ray, hitTypes, pickResult);
 
       CHECK(pickResult.empty());
     }
@@ -274,9 +274,22 @@ TEST_CASE("UvViewUtils")
       // exactly on both the vertical and horizontal gridlines through the origin
       const auto ray = vm::ray3d{{0, 0, 100}, {0, 0, -1}};
       auto pickResult = mdl::PickResult{};
-      pickUvGrid(state, adapter, ray, hitTypes, pickResult);
+      pickHandleLines(state, adapter, ray, hitTypes, pickResult);
 
-      CHECK(pickResult.all().size() == 2u);
+      REQUIRE(pickResult.all().size() == 2u);
+      CHECK(pickResult.all()[0].target<vm::vec2d>() == vm::vec2d{0, 0});
+      CHECK(pickResult.all()[1].target<vm::vec2d>() == vm::vec2d{0, 0});
+    }
+
+    SECTION("hits a single gridline away from an intersection")
+    {
+      const auto ray = vm::ray3d{{1, 30, 100}, {0, 0, -1}};
+      auto pickResult = mdl::PickResult{};
+      pickHandleLines(state, adapter, ray, hitTypes, pickResult);
+
+      REQUIRE(pickResult.all().size() == 1u);
+      CHECK(pickResult.all()[0].type() == hitTypes[0]);
+      CHECK(pickResult.all()[0].target<vm::vec2d>() == vm::vec2d{0, 0});
     }
 
     SECTION("no hit without a texture")
@@ -285,7 +298,7 @@ TEST_CASE("UvViewUtils")
 
       const auto ray = vm::ray3d{{0, 0, 100}, {0, 0, -1}};
       auto pickResult = mdl::PickResult{};
-      pickUvGrid(state, adapter, ray, hitTypes, pickResult);
+      pickHandleLines(state, adapter, ray, hitTypes, pickResult);
 
       CHECK(pickResult.empty());
     }

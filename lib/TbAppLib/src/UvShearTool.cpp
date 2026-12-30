@@ -116,7 +116,7 @@ void UvShearTool::pick(const InputState& inputState, mdl::PickResult& pickResult
   static const mdl::HitType::Type HitTypes[] = {XHandleHitType, YHandleHitType};
   if (m_adapter.valid())
   {
-    pickUvGrid(m_state, m_adapter, inputState.pickRay(), HitTypes, pickResult);
+    pickHandleLines(m_state, m_adapter, inputState.pickRay(), HitTypes, pickResult);
   }
 }
 

@@ -187,8 +187,8 @@ TEST_CASE("UvScaleTool")
       inputState.setPickRequest(
         PickRequest{vm::ray3d{{0, 0, 100}, {1, 0, 0}}, state.camera});
       auto pickResult = mdl::PickResult{};
-      pickResult.addHit(
-        mdl::Hit{UvScaleTool::XHandleHitType, 0.0, vm::vec3d{0, 0, 100}, 0});
+      pickResult.addHit(mdl::Hit{
+        UvScaleTool::XHandleHitType, 0.0, vm::vec3d{0, 0, 100}, vm::vec2d{0, 0}});
       inputState.setPickResult(std::move(pickResult));
       inputState.mouseDown(MouseButtons::Left);
 

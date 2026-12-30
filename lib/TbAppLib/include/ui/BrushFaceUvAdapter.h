@@ -73,6 +73,12 @@ public:
   bool canTransform() const override;
 
   /**
+   * The handle lines are the lines of the UV grid, so there are none without a texture.
+   */
+  std::optional<vm::vec2d> closestHandleLines(
+    const UvViewState& state, const vm::vec2d& point) const override;
+
+  /**
    * Moves the texture on the face by changing the face's UV offset.
    */
   vm::vec2f translate(

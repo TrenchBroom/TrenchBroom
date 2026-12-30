@@ -50,28 +50,18 @@ namespace tb::ui
 namespace
 {
 
-vm::vec2i getScaleHandle(const mdl::Hit& xHit, const mdl::Hit& yHit)
-{
-  const auto x = xHit.isMatch() ? xHit.target<int>() : 0;
-  const auto y = yHit.isMatch() ? yHit.target<int>() : 0;
-  return vm::vec2i{x, y};
-}
-
-std::tuple<vm::vec2i, vm::vec2b> getHandleAndSelector(const InputState& inputState)
+std::tuple<vm::vec2d, vm::vec2b> getHandleLinesAndSelector(const InputState& inputState)
 {
   using namespace mdl::HitFilters;
 
   const auto& xHit = inputState.pickResult().first(type(UvScaleTool::XHandleHitType));
   const auto& yHit = inputState.pickResult().first(type(UvScaleTool::YHandleHitType));
 
-  return {getScaleHandle(xHit, yHit), vm::vec2b{xHit.isMatch(), yHit.isMatch()}};
-}
-
-vm::vec3d getHandlePosition(
-  const UvViewState& state, const UvAdapter& adapter, const vm::vec2i& handle)
-{
-  const auto positionInTexelCoords = vm::vec2d{handle} * stripeSize(state, adapter);
-  return adapter.texelsToWorld() * vm::vec3d{positionInTexelCoords, 0.0};
+  // both hits have the same target
+  const auto handleLines = xHit.isMatch()   ? xHit.target<vm::vec2d>()
+                           : yHit.isMatch() ? yHit.target<vm::vec2d>()
+                                            : vm::vec2d{0, 0};
+  return {handleLines, vm::vec2b{xHit.isMatch(), yHit.isMatch()}};
 }
 
 using EdgeVertex = gl::VertexTypes::P3::Vertex;
@@ -203,7 +193,7 @@ void UvScaleTool::pick(const InputState& inputState, mdl::PickResult& pickResult
   static const mdl::HitType::Type HitTypes[] = {XHandleHitType, YHandleHitType};
   if (m_adapter.valid())
   {
-    pickUvGrid(m_state, m_adapter, inputState.pickRay(), HitTypes, pickResult);
+    pickHandleLines(m_state, m_adapter, inputState.pickRay(), HitTypes, pickResult);
   }
 }
 
@@ -226,7 +216,7 @@ std::unique_ptr<GestureTracker> UvScaleTool::doAcceptMouseDrag(
     return nullptr;
   }
 
-  const auto [handle, selector] = getHandleAndSelector(inputState);
+  const auto [handleLines, selector] = getHandleLinesAndSelector(inputState);
   if (!selector.x() && !selector.y())
   {
     return nullptr;
@@ -243,7 +233,7 @@ std::unique_ptr<GestureTracker> UvScaleTool::doAcceptMouseDrag(
     m_state,
     m_adapter,
     selector,
-    getHandlePosition(m_state, m_adapter, handle),
+    m_adapter.texelsToWorld() * vm::vec3d{handleLines, 0},
     *initialHitPoint);
 }
 
@@ -267,7 +257,7 @@ void UvScaleTool::render(
     return;
   }
 
-  const auto [handle, selector] = getHandleAndSelector(inputState);
+  const auto [handleLines, selector] = getHandleLinesAndSelector(inputState);
   if (!selector.x() && !selector.y())
   {
     return;
@@ -276,7 +266,7 @@ void UvScaleTool::render(
   renderHighlight(
     m_state,
     m_adapter,
-    getHandlePosition(m_state, m_adapter, handle),
+    m_adapter.texelsToWorld() * vm::vec3d{handleLines, 0},
     selector,
     renderBatch);
 }

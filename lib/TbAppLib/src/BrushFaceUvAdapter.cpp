@@ -338,6 +338,16 @@ bool BrushFaceUvAdapter::canTransform() const
   return face()->uvAttributes().valid();
 }
 
+std::optional<vm::vec2d> BrushFaceUvAdapter::closestHandleLines(
+  const UvViewState& state, const vm::vec2d& point) const
+{
+  contract_pre(valid());
+
+  return gl::getTexture(material())
+           ? std::optional{vm::snap(point, stripeSize(state, *this))}
+           : std::nullopt;
+}
+
 vm::vec2f BrushFaceUvAdapter::translate(
   mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, const bool snap) const
 {
