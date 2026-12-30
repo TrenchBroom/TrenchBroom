@@ -19,9 +19,12 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QLineEdit>
 #include <QMenu>
 #include <QString>
+#include <QTest>
 #include <QTimer>
+#include <QWidgetAction>
 
 #include "base/Result.h"
 #include "gl/GlManager.h"
@@ -54,7 +57,7 @@ namespace
  * Opens the context menu of the given view, passes it to the given function, and closes
  * it again.
  */
-void withContextMenu(MapViewBase& view, const std::function<void(const QMenu&)>& function)
+void withContextMenu(MapViewBase& view, const std::function<void(QMenu&)>& function)
 {
   waitUntilApplicationIsActive();
 
@@ -62,7 +65,10 @@ void withContextMenu(MapViewBase& view, const std::function<void(const QMenu&)>&
     if (auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget()))
     {
       function(*menu);
-      menu->close();
+      while (auto* popup = QApplication::activePopupWidget())
+      {
+        popup->close();
+      }
     }
   });
   view.showPopupMenuLater();
@@ -93,7 +99,10 @@ std::vector<QString> getTexts(const QAction* menuAction)
   {
     for (const auto* action : menuAction->menu()->actions())
     {
-      result.push_back(action->text());
+      if (action->isVisible() && !qobject_cast<const QWidgetAction*>(action))
+      {
+        result.push_back(action->text());
+      }
     }
   }
   return result;
@@ -143,7 +152,7 @@ TEST_CASE("MapViewBase")
       auto funcTexts = std::vector<QString>{};
       auto detailTexts = std::vector<QString>{};
 
-      withContextMenu(*view, [&](const auto& menu) {
+      withContextMenu(*view, [&](auto& menu) {
         monsterTexts = getTexts(findAction(menu, {"Create Point Entity", "Monster"}));
         ogreTexts =
           getTexts(findAction(menu, {"Create Point Entity", "Monster", "ogre"}));
@@ -160,9 +169,43 @@ TEST_CASE("MapViewBase")
         == std::vector<QString>{"detail", "detail_illusionary", "detail_wall"});
     }
 
+    SECTION("filter shows matching entity definitions of all categories")
+    {
+      map.assetManager().entityDefinitionManager().setDefinitions({
+        {"worldspawn", {}, "", {}},
+        {"func_door", {}, "", {}},
+        {"item_key", {}, "", {}, pointDefinition},
+        {"monster_dog", {}, "", {}, pointDefinition},
+        {"monster_ogre", {}, "", {}, pointDefinition},
+        {"trigger_monster", {}, "", {}, pointDefinition},
+      });
+
+      auto texts = std::vector<QString>{};
+      withContextMenu(*view, [&](auto& menu) {
+        auto* createAction = findAction(menu, {"Create Point Entity"});
+        menu.setActiveAction(createAction);
+
+        if (
+          auto* searchBox =
+            createAction->menu()->template findChild<QLineEdit*>("FilterMenu_SearchBox"))
+        {
+          QTest::keyClicks(searchBox, "o");
+          texts = getTexts(createAction);
+          QTest::keyClicks(searchBox, "gre");
+          QTest::keyClick(searchBox, Qt::Key_Return);
+        }
+      });
+
+      CHECK(
+        texts == std::vector<QString>{"monster_dog", "monster_ogre", "trigger_monster"});
+
+      REQUIRE(map.selection().entities.size() == 1);
+      CHECK(map.selection().entities.front()->entity().classname() == "monster_ogre");
+    }
+
     SECTION("grouped entity definitions can be used to create entities")
     {
-      withContextMenu(*view, [&](const auto& menu) {
+      withContextMenu(*view, [&](auto& menu) {
         if (
           auto* action =
             findAction(menu, {"Create Point Entity", "Monster", "ogre", "ogre_marksman"}))
