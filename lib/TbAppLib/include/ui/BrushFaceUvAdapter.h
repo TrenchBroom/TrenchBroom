@@ -103,6 +103,19 @@ public:
     const vm::vec3d& to,
     const vm::vec2b& axes,
     bool snap) const override;
+
+  /**
+   * Shears the texture on the face by changing the face's UV axes and offset, which has
+   * no effect unless the map format supports arbitrary UV axes. The shear snaps such that
+   * the texture's axes align with the face's edges.
+   */
+  void shear(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
+    const vm::vec2b& axes,
+    bool snap) const override;
 };
 
 } // namespace ui

@@ -181,6 +181,29 @@ public:
     const vm::vec3d& to,
     const vm::vec2b& axes,
     bool snap) const = 0;
+
+  /**
+   * Changes the target's UV coordinates such that whatever the user drags in the view is
+   * sheared about the origin. Requires canTransform().
+   *
+   * Shearing along both axes can't be split into steps. To update the shear during a
+   * drag, undo the previous one and shear from the drag's initial point again.
+   *
+   * @param map the map that contains the target
+   * @param state the state of the view
+   * @param from the position in world coordinates of the point that the user drags
+   * @param to the position in world coordinates to move the point to
+   * @param axes for each axis of the view coordinates, whether to shear in proportion to
+   * the distance from the origin along that axis
+   * @param snap whether to snap the shear
+   */
+  virtual void shear(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
+    const vm::vec2b& axes,
+    bool snap) const = 0;
 };
 
 } // namespace ui

@@ -33,14 +33,17 @@
 
 #include "kd/contracts.h"
 #include "kd/ranges/fold.h"
+#include "kd/ranges/to.h"
 
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numeric>
 #include <ranges>
+#include <vector>
 
 namespace tb::ui
 {
@@ -133,6 +136,79 @@ vm::vec2f snapToVertices(
   }
 
   return position - distance;
+}
+
+/**
+ * Returns the face's edge vectors in view coordinates.
+ */
+std::vector<vm::vec2f> getEdgeVectors(const BrushFaceUvAdapter& adapter)
+{
+  const auto toView = adapter.worldToView();
+  return adapter.face()->edges() | std::views::transform([&](const auto* edge) {
+           const auto& segment = edge->segment();
+           return vm::vec2f{toView * segment.end()} - vm::vec2f{toView * segment.start()};
+         })
+         | kdl::ranges::to<std::vector>();
+}
+
+std::vector<float> getSnappedShearFactors(
+  const std::vector<vm::vec2f>& edgeVectors, const vm::axis::type axis)
+{
+  return edgeVectors | std::views::filter([&](const auto& v) {
+           return !vm::is_zero(v[axis], vm::Cf::almost_zero());
+         })
+         | std::views::transform([&](const auto& v) { return -v[1 - axis] / v[axis]; })
+         | kdl::ranges::to<std::vector>();
+}
+
+float snapShearFactor(
+  const UvViewState& state,
+  const std::vector<vm::vec2f>& edgeVectors,
+  const float factor,
+  const float distToOrigin,
+  const vm::axis::type axis)
+{
+  const auto snappedFactors = getSnappedShearFactors(edgeVectors, axis);
+
+  const auto absDiff = [&](const auto& x) { return vm::abs(x - factor); };
+
+  const auto it = std::ranges::min_element(
+    snappedFactors,
+    [&](const auto& lhs, const auto& rhs) { return absDiff(lhs) < absDiff(rhs); });
+
+  const auto threshold = 10.0f / vm::abs(distToOrigin) / state.camera.zoom();
+  return it != snappedFactors.end() && absDiff(*it) < threshold ? *it : factor;
+}
+
+vm::vec2f snapShearFactors(
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter,
+  const vm::vec2f& factors,
+  const vm::vec2f& distToOrigin)
+{
+  const auto edgeVectors = getEdgeVectors(adapter);
+  return vm::vec2f{
+    snapShearFactor(state, edgeVectors, factors.x(), distToOrigin.x(), vm::axis::x),
+    snapShearFactor(state, edgeVectors, factors.y(), distToOrigin.y(), vm::axis::y),
+  };
+}
+
+/**
+ * Changes the face's UV offset such that the origin has the given texel coordinates.
+ */
+void moveOriginToTexelCoords(
+  mdl::Map& map,
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter,
+  const vm::vec2f& texelCoords)
+{
+  const auto delta = texelCoords - originInTexelCoords(state, adapter);
+  setBrushFaceAttributes(
+    map,
+    {
+      .xOffset = mdl::AddValue{delta.x()},
+      .yOffset = mdl::AddValue{delta.y()},
+    });
 }
 
 } // namespace
@@ -302,7 +378,7 @@ vm::vec3d BrushFaceUvAdapter::rotate(
   contract_pre(canTransform());
 
   const auto oldToView = worldToView();
-  const auto oldOrigin = originInViewCoords(state, *this);
+  const auto oldOriginInTexelCoords = originInTexelCoords(state, *this);
 
   const auto angle = face()->uvAttributes().rotation
                      + measureAngle(state, *this, vm::vec2f{oldToView * to})
@@ -313,18 +389,7 @@ vm::vec3d BrushFaceUvAdapter::rotate(
 
   setBrushFaceAttributes(map, {.rotation = mdl::SetValue{newRotation}});
 
-  // Correct the offset so that the origin keeps its UV coordinates.
-  const auto newOrigin = originInViewCoords(state, *this);
-  const auto& uvAttributes = face()->uvAttributes();
-  const auto newOffset = vm::correct(
-    uvAttributes.offset + (oldOrigin - newOrigin) / uvAttributes.scale, 4, 0.0f);
-
-  setBrushFaceAttributes(
-    map,
-    {
-      .xOffset = mdl::SetValue{newOffset.x()},
-      .yOffset = mdl::SetValue{newOffset.y()},
-    });
+  moveOriginToTexelCoords(map, state, *this, oldOriginInTexelCoords);
 
   // The view coordinates rotate with the texture, so the dragged point keeps its position
   // relative to the origin.
@@ -373,20 +438,44 @@ vm::vec3d BrushFaceUvAdapter::scale(
       .yScale = mdl::SetValue{newScale.y()},
     });
 
-  // Correct the offset so that the origin keeps its UV coordinates.
-  const auto newOriginInTexelCoords =
-    vm::correct(originInTexelCoords(state, *this), 4, 0.0f);
-  const auto originDelta = oldOriginInTexelCoords - newOriginInTexelCoords;
-
-  setBrushFaceAttributes(
-    map,
-    {
-      .xOffset = mdl::AddValue{originDelta.x()},
-      .yOffset = mdl::AddValue{originDelta.y()},
-    });
+  moveOriginToTexelCoords(map, state, *this, oldOriginInTexelCoords);
 
   // The handle is attached to the texture, so it keeps its texel coordinates.
   return texelsToWorld() * handleInTexelCoords;
+}
+
+void BrushFaceUvAdapter::shear(
+  mdl::Map& map,
+  const UvViewState& state,
+  const vm::vec3d& from,
+  const vm::vec3d& to,
+  const vm::vec2b& axes,
+  const bool snap) const
+{
+  contract_pre(canTransform());
+
+  const auto toView = worldToView();
+  const auto fromDist = vm::vec2f{toView * from - toView * state.origin};
+  const auto toDist = vm::vec2f{toView * to - toView * state.origin};
+  const auto delta = toDist - fromDist;
+
+  const auto factors = vm::vec2f{
+    -delta.y() / fromDist.x(),
+    -delta.x() / fromDist.y(),
+  };
+  const auto snappedFactors =
+    snap ? snapShearFactors(state, *this, factors, toDist) : factors;
+  const auto selectedFactors = vm::vec2f{
+    axes.x() ? snappedFactors.x() : 0.0f,
+    axes.y() ? snappedFactors.y() : 0.0f,
+  };
+
+  if (!vm::is_zero(selectedFactors, vm::Cf::almost_zero()))
+  {
+    const auto oldOriginInTexelCoords = originInTexelCoords(state, *this);
+    shearUv(map, selectedFactors);
+    moveOriginToTexelCoords(map, state, *this, oldOriginInTexelCoords);
+  }
 }
 
 } // namespace tb::ui

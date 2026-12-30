@@ -339,6 +339,61 @@ TEST_CASE("BrushFaceUvAdapter")
       CHECK(adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8, 4}});
     }
   }
+
+  SECTION("shear")
+  {
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+    setUvAttributes({8, 4}, {2, 4});
+
+    state.origin = vm::vec3d{-4, 8, 16};
+
+    // 20 units from the origin along both axes
+    const auto from = vm::vec3d{16, -12, 16};
+    const auto oldOrigin = originInTexelCoords(state, adapter);
+
+    REQUIRE(adapter.face()->uAxis() == vm::vec3d{1, 0, 0});
+    REQUIRE(adapter.face()->vAxis() == vm::vec3d{0, -1, 0});
+
+    SECTION("shears in proportion to the distance along the given axes if not snapping")
+    {
+      const auto to = vm::vec3d{22, -2, 16};
+
+      SECTION("X axis")
+      {
+        adapter.shear(map, state, from, to, vm::vec2b{true, false}, false);
+        CHECK(adapter.face()->uAxis() == vm::approx{vm::vec3d{1, 0, 0}});
+        CHECK(adapter.face()->vAxis() == vm::approx{vm::vec3d{0.5, -1, 0}});
+      }
+
+      SECTION("Y axis")
+      {
+        adapter.shear(map, state, from, to, vm::vec2b{false, true}, false);
+        CHECK(adapter.face()->uAxis() == vm::approx{vm::vec3d{1, 0.3, 0}});
+        CHECK(adapter.face()->vAxis() == vm::approx{vm::vec3d{0, -1, 0}});
+      }
+
+      SECTION("both axes")
+      {
+        adapter.shear(map, state, from, to, vm::vec2b{true, true}, false);
+        CHECK(adapter.face()->uAxis() == vm::approx{vm::vec3d{1, 0.3, 0}});
+        CHECK(adapter.face()->vAxis() == vm::approx{vm::vec3d{0.5, -1, 0}});
+      }
+
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOrigin});
+    }
+
+    SECTION("changes nothing if the shear is snapped to the face's edges")
+    {
+      const auto modificationCount = map.modificationCount();
+
+      adapter.shear(
+        map, state, from, vm::vec3d{16, -10, 16}, vm::vec2b{true, false}, true);
+      CHECK(adapter.face()->uAxis() == vm::vec3d{1, 0, 0});
+      CHECK(adapter.face()->vAxis() == vm::vec3d{0, -1, 0});
+      CHECK(map.modificationCount() == modificationCount);
+    }
+  }
 }
 
 } // namespace tb::ui
