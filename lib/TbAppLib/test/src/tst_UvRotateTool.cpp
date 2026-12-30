@@ -61,8 +61,11 @@
 
 #include <cmath>
 #include <memory>
+#include <tuple>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace tb::ui
 {
@@ -292,6 +295,51 @@ TEST_CASE("UvRotateTool")
         CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(70)))));
         CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{70.0f});
       }
+    }
+
+    SECTION("dragging the ring in either direction snaps the rotation to a slanted edge")
+    {
+      // the top face is a triangle with edges at 0, 90 and 120 degrees
+      auto* prismNode = mdl::addNode(
+        map,
+        *map.editorContext().currentLayer(),
+        std::make_unique<mdl::BrushNode>(
+          builder.createBrush(
+            std::vector<vm::vec3d>{
+              {0, 0, 0},
+              {16, 0, 0},
+              {0, 16.0 * std::sqrt(3.0), 0},
+              {0, 0, 16},
+              {16, 0, 16},
+              {0, 16.0 * std::sqrt(3.0), 16},
+            },
+            "material")
+          | kdl::value()));
+      const auto prismFaceHandle = mdl::BrushFaceHandle{
+        *prismNode, *prismNode->brush().findFace(vm::vec3d{0, 0, 1})};
+
+      mdl::deselectAll(map);
+      mdl::selectBrushFaces(map, {prismFaceHandle});
+      updateUvViewTarget(state, adapter, map.selection());
+
+      const auto [draggedAngle, expectedRotation] =
+        GENERATE(values<std::tuple<double, float>>({
+          {-237.0, 120.0f},
+          {-147.0, 210.0f},
+          {-57.0, 300.0f},
+          {33.0, 30.0f},
+        }));
+      CAPTURE(draggedAngle);
+
+      auto inputState = inputStateFor(rayAt(pointOnRingAt(270)));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(270 + draggedAngle)))));
+      CHECK(
+        prismFaceHandle.face().uvAttributes().rotation == vm::approx{expectedRotation});
     }
 
     SECTION("dragging the ring of a face with a UV offset and scale in several steps")

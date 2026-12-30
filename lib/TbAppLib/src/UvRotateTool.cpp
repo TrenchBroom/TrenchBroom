@@ -78,12 +78,6 @@ float snapAngle(
   const float angle,
   const float distToOrigin)
 {
-  const float angles[] = {
-    vm::mod(angle + 0.0f, 360.0f),
-    vm::mod(angle + 90.0f, 360.0f),
-    vm::mod(angle + 180.0f, 360.0f),
-    vm::mod(angle + 270.0f, 360.0f),
-  };
   auto minDelta = std::numeric_limits<float>::max();
 
   const auto toFace =
@@ -93,14 +87,14 @@ float snapAngle(
     const auto startInFaceCoords = vm::vec2f{toFace * edge->firstVertex()->position()};
     const auto endInFaceCoords = vm::vec2f{toFace * edge->secondVertex()->position()};
     const auto edgeAngle =
-      vm::mod(adapter.face()->measureUvAngle(startInFaceCoords, endInFaceCoords), 360.0f);
+      adapter.face()->measureUvAngle(startInFaceCoords, endInFaceCoords);
 
-    for (size_t i = 0; i < 4; ++i)
+    // the texture's axes align with the edge every quarter turn
+    const auto delta = angle - edgeAngle;
+    const auto deltaToQuarterTurn = delta - 90.0f * std::round(delta / 90.0f);
+    if (std::abs(deltaToQuarterTurn) < std::abs(minDelta))
     {
-      if (std::abs(angles[i] - edgeAngle) < std::abs(minDelta))
-      {
-        minDelta = angles[i] - edgeAngle;
-      }
+      minDelta = deltaToQuarterTurn;
     }
   }
 
