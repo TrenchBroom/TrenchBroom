@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QShowEvent>
 #include <QSpinBox>
@@ -148,6 +149,112 @@ TEST_CASE("UvEditor")
     CHECK(centerUvCoords() == vm::vec2d{1.25, 1});
 
     REQUIRE(editor.cancelMouseDrag());
+  }
+
+  SECTION("buttons")
+  {
+    auto* resetUvButton = editor.findChild<QAbstractButton*>("UvEditor_ResetUvButton");
+    auto* resetUvToWorldButton =
+      editor.findChild<QAbstractButton*>("UvEditor_ResetUvToWorldButton");
+    auto* flipUAxisButton =
+      editor.findChild<QAbstractButton*>("UvEditor_FlipUAxisButton");
+    auto* flipVAxisButton =
+      editor.findChild<QAbstractButton*>("UvEditor_FlipVAxisButton");
+    auto* rotateUvCCWButton =
+      editor.findChild<QAbstractButton*>("UvEditor_RotateUvCCWButton");
+    auto* rotateUvCWButton =
+      editor.findChild<QAbstractButton*>("UvEditor_RotateUvCWButton");
+    REQUIRE(resetUvButton != nullptr);
+    REQUIRE(resetUvToWorldButton != nullptr);
+    REQUIRE(flipUAxisButton != nullptr);
+    REQUIRE(flipVAxisButton != nullptr);
+    REQUIRE(rotateUvCCWButton != nullptr);
+    REQUIRE(rotateUvCWButton != nullptr);
+
+    const auto faceScale = [&]() {
+      return brushNode->brush().face(0).uvAttributes().scale;
+    };
+    const auto topLeftUvCoords = [&]() {
+      return patchNode->patch().controlPoints()[0].uvCoords;
+    };
+
+    SECTION("are disabled if nothing is selected")
+    {
+      CHECK(!resetUvButton->isEnabled());
+      CHECK(!resetUvToWorldButton->isEnabled());
+      CHECK(!flipUAxisButton->isEnabled());
+      CHECK(!flipVAxisButton->isEnabled());
+      CHECK(!rotateUvCCWButton->isEnabled());
+      CHECK(!rotateUvCWButton->isEnabled());
+    }
+
+    SECTION("are enabled if a brush face is selected")
+    {
+      mdl::selectBrushFaces(map, {mdl::BrushFaceHandle{*brushNode, 0}});
+
+      CHECK(resetUvButton->isEnabled());
+      CHECK(resetUvToWorldButton->isEnabled());
+      CHECK(flipUAxisButton->isEnabled());
+      CHECK(flipVAxisButton->isEnabled());
+      CHECK(rotateUvCCWButton->isEnabled());
+      CHECK(rotateUvCWButton->isEnabled());
+    }
+
+    SECTION("only flip and rotate are enabled if a patch is selected")
+    {
+      mdl::selectNodes(map, {patchNode});
+
+      CHECK(!resetUvButton->isEnabled());
+      CHECK(!resetUvToWorldButton->isEnabled());
+      CHECK(flipUAxisButton->isEnabled());
+      CHECK(flipVAxisButton->isEnabled());
+      CHECK(rotateUvCCWButton->isEnabled());
+      CHECK(rotateUvCWButton->isEnabled());
+    }
+
+    SECTION("flip and rotate the patch about its center")
+    {
+      mdl::selectNodes(map, {patchNode});
+      REQUIRE(topLeftUvCoords() == vm::vec2d{0, 0});
+
+      SECTION("flip U")
+      {
+        flipUAxisButton->click();
+        CHECK(topLeftUvCoords() == vm::vec2d{2, 0});
+      }
+
+      SECTION("flip V")
+      {
+        flipVAxisButton->click();
+        CHECK(topLeftUvCoords() == vm::vec2d{0, 2});
+      }
+
+      SECTION("rotate counter-clockwise")
+      {
+        rotateUvCCWButton->click();
+        CHECK(topLeftUvCoords() == vm::vec2d{0, 2});
+      }
+
+      SECTION("rotate clockwise")
+      {
+        rotateUvCWButton->click();
+        CHECK(topLeftUvCoords() == vm::vec2d{2, 0});
+      }
+    }
+
+    SECTION("change selected brushes and a selected patch in one step")
+    {
+      mdl::selectNodes(map, {brushNode, patchNode});
+      REQUIRE(faceScale() == vm::vec2f{1, 1});
+
+      flipUAxisButton->click();
+      CHECK(faceScale() == vm::vec2f{-1, 1});
+      CHECK(topLeftUvCoords() == vm::vec2d{2, 0});
+
+      map.undoCommand();
+      CHECK(faceScale() == vm::vec2f{1, 1});
+      CHECK(topLeftUvCoords() == vm::vec2d{0, 0});
+    }
   }
 
   SECTION("cancelMouseDrag")

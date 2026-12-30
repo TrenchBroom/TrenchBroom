@@ -30,6 +30,7 @@
 #include "mdl/GameInfo.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
+#include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "ui/BitmapButton.h"
 #include "ui/BrushFaceUvAdapter.h"
@@ -40,6 +41,7 @@
 #include "ui/ViewConstants.h"
 
 #include <memory>
+#include <utility>
 
 namespace tb::ui
 {
@@ -70,14 +72,15 @@ void UvEditor::updateView()
 
 void UvEditor::updateButtons()
 {
-  const bool enabled = !m_document.map().selection().allBrushFaces().empty();
+  const auto canReset = !m_document.map().selection().allBrushFaces().empty();
+  const auto canTransform = canReset || m_patchUvView->hasTarget();
 
-  m_resetUvButton->setEnabled(enabled);
-  m_resetUvToWorldButton->setEnabled(enabled);
-  m_flipUAxisButton->setEnabled(enabled);
-  m_flipVAxisButton->setEnabled(enabled);
-  m_rotateUvCCWButton->setEnabled(enabled);
-  m_rotateUvCWButton->setEnabled(enabled);
+  m_resetUvButton->setEnabled(canReset);
+  m_resetUvToWorldButton->setEnabled(canReset);
+  m_flipUAxisButton->setEnabled(canTransform);
+  m_flipVAxisButton->setEnabled(canTransform);
+  m_rotateUvCCWButton->setEnabled(canTransform);
+  m_rotateUvCWButton->setEnabled(canTransform);
 }
 
 void UvEditor::createGui(AppController& appController)
@@ -86,8 +89,9 @@ void UvEditor::createGui(AppController& appController)
     new UvView{appController, m_document, std::make_unique<BrushFaceUvAdapter>()};
   m_faceUvView->setObjectName("UvEditor_FaceUvView");
 
-  m_patchUvView =
-    new UvView{appController, m_document, std::make_unique<PatchUvAdapter>()};
+  auto patchUvAdapter = std::make_unique<PatchUvAdapter>();
+  m_patchUvAdapter = patchUvAdapter.get();
+  m_patchUvView = new UvView{appController, m_document, std::move(patchUvAdapter)};
   m_patchUvView->setObjectName("UvEditor_PatchUvView");
 
   m_uvViews = new QStackedWidget{};
@@ -103,6 +107,13 @@ void UvEditor::createGui(AppController& appController)
     createBitmapButton("RotateUVCCW.svg", tr("Rotate UV 90° counter-clockwise"), this);
   m_rotateUvCWButton =
     createBitmapButton("RotateUVCW.svg", tr("Rotate UV 90° clockwise"), this);
+
+  m_resetUvButton->setObjectName("UvEditor_ResetUvButton");
+  m_resetUvToWorldButton->setObjectName("UvEditor_ResetUvToWorldButton");
+  m_flipUAxisButton->setObjectName("UvEditor_FlipUAxisButton");
+  m_flipVAxisButton->setObjectName("UvEditor_FlipVAxisButton");
+  m_rotateUvCCWButton->setObjectName("UvEditor_RotateUvCCWButton");
+  m_rotateUvCWButton->setObjectName("UvEditor_RotateUvCWButton");
 
   connect(m_resetUvButton, &QAbstractButton::clicked, this, &UvEditor::resetUvClicked);
   connect(
@@ -196,22 +207,37 @@ void UvEditor::resetUvToWorldClicked()
 
 void UvEditor::flipUvHClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.xScale = mdl::MultiplyValue{-1.0f}});
+  transformUvs({.xScale = mdl::MultiplyValue{-1.0f}}, vm::mat4x4d::mirror_x());
 }
 
 void UvEditor::flipUvVClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.yScale = mdl::MultiplyValue{-1.0f}});
+  transformUvs({.yScale = mdl::MultiplyValue{-1.0f}}, vm::mat4x4d::mirror_y());
 }
 
 void UvEditor::rotateUvCCWClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.rotation = mdl::AddValue{90.0f}});
+  // the V axis points down in the patch view, which reverses the direction
+  transformUvs({.rotation = mdl::AddValue{90.0f}}, vm::mat4x4d::rot_90_z_cw());
 }
 
 void UvEditor::rotateUvCWClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.rotation = mdl::AddValue{-90.0f}});
+  transformUvs({.rotation = mdl::AddValue{-90.0f}}, vm::mat4x4d::rot_90_z_ccw());
+}
+
+void UvEditor::transformUvs(
+  const mdl::UpdateBrushFaceAttributes& faceUpdate, const vm::mat4x4d& patchTransform)
+{
+  auto& map = m_document.map();
+
+  auto transaction = mdl::Transaction{map};
+  setBrushFaceAttributes(map, faceUpdate);
+  if (m_patchUvView->hasTarget())
+  {
+    m_patchUvAdapter->transformAboutOrigin(map, m_patchUvView->state(), patchTransform);
+  }
+  transaction.commit();
 }
 
 void UvEditor::subDivisionChanged()

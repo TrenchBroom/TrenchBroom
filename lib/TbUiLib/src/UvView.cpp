@@ -178,6 +178,11 @@ bool UvView::hasTarget() const
   return m_adapter->valid();
 }
 
+const UvViewState& UvView::state() const
+{
+  return m_state;
+}
+
 void UvView::setSubDivisions(const vm::vec2i& subDivisions)
 {
   m_state.subDivisions = subDivisions;

@@ -438,6 +438,34 @@ TEST_CASE("PatchUvAdapter")
     }
   }
 
+  SECTION("transformAboutOrigin")
+  {
+    selectPatch(patchNode);
+    state.origin = vm::vec3d{16, 32, 0};
+
+    SECTION("transforms all control points if none are selected")
+    {
+      adapter.transformAboutOrigin(map, state, vm::mat4x4d::rot_90_z_ccw());
+
+      // the patch keeps its shape in texel coordinates
+      const auto points = texelCoords();
+      CHECK(points[0] == vm::vec2d{32, 24});
+      CHECK(points[4] == vm::vec2d{16, 32});
+      CHECK(points[5] == vm::vec2d{16, 40});
+      CHECK(points[7] == vm::vec2d{0, 32});
+    }
+
+    SECTION("only transforms the selected control points")
+    {
+      adapter.setSelectedControlPoints({5});
+      adapter.transformAboutOrigin(map, state, vm::mat4x4d::mirror_x());
+
+      const auto points = texelCoords();
+      CHECK(points[3] == vm::vec2d{8, 32});
+      CHECK(points[5] == vm::vec2d{8, 32});
+    }
+  }
+
   SECTION("rotate")
   {
     selectPatch(patchNode);

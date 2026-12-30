@@ -147,6 +147,13 @@ public:
     mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, bool snap) const;
 
   /**
+   * Applies the given transformation of texel coordinates to the control points to
+   * transform, with the origin as its center.
+   */
+  void transformAboutOrigin(
+    mdl::Map& map, const UvViewState& state, const vm::mat4x4d& transform) const;
+
+  /**
    * Rotates the control points to transform. The rotation snaps such that a line between
    * two neighboring control points aligns with the texture's axes.
    */

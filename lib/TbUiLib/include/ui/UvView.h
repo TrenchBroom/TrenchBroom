@@ -85,6 +85,8 @@ public:
    */
   bool hasTarget() const;
 
+  const UvViewState& state() const;
+
   void setSubDivisions(const vm::vec2i& subDivisions);
 
 protected:

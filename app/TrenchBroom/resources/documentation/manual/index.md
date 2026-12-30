@@ -1187,6 +1187,8 @@ To move the selected control points, left click and drag one of them. To move th
 
 The origin and the handles for scaling, rotating and shearing work like they do for brush faces, but they change the selected control points, or the entire patch if no control points are selected. To scale or shear, drag the edges of the rectangle that encloses these control points instead of the UV grid lines. Patches can be sheared in every map format that supports them.
 
+The buttons for flipping and rotating at the bottom of the UV editor also change the selected control points or the entire patch. They flip and rotate the control points about the origin as you see them in the UV editor, so on the patch itself, the material rotates in the opposite direction. The buttons for resetting the alignment have no effect on patches.
+
 ## Entity Properties {#entity_properties}
 
 An entity is, essentially, a collection of properties, and a property is a key value pair where both the key and the value is a string. Some values have a special format, such as colors, points, or angles. But in general, if you are editing an entity, you will be working with strings. In TrenchBroom, you can add, remove, and edit entity properties using the entity property editor, which is located at the top of the entity inspector.

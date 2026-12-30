@@ -440,6 +440,15 @@ vm::vec2f PatchUvAdapter::translateSelectedControlPoints(
     map, state, *this, m_selectedControlPoints, vm::vec2d{delta}, snap);
 }
 
+void PatchUvAdapter::transformAboutOrigin(
+  mdl::Map& map, const UvViewState& state, const vm::mat4x4d& transform) const
+{
+  contract_pre(valid());
+
+  transformControlPoints(
+    map, *this, controlPointsToTransform(), aboutOrigin(state, transform));
+}
+
 vm::vec3d PatchUvAdapter::rotate(
   mdl::Map& map,
   const UvViewState& state,
