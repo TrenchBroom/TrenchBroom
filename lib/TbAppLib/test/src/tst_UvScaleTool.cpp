@@ -19,9 +19,11 @@
 
 #include "gl/Camera.h"
 #include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/OrthographicCamera.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -35,6 +37,7 @@
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PickResult.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
@@ -51,6 +54,7 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
+#include "kd/vector_utils.h"
 
 #include "vm/approx.h"
 
@@ -63,12 +67,13 @@ namespace tb::ui
 
 TEST_CASE("UvScaleTool")
 {
-  auto material =
-    gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})};
-
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create();
   auto& map = document.map();
+
+  map.assetManager().materialManager().setMaterialCollections(
+    kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+      gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
 
   auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
   auto brush = builder.createCuboid(vm::bbox3d{16.0}, "material") | kdl::value();
@@ -79,15 +84,9 @@ TEST_CASE("UvScaleTool")
     *map.editorContext().currentLayer(),
     std::make_unique<mdl::BrushNode>(std::move(brush)));
 
-  // addNodes resolves materials by name against the (empty, in this fixture) material
-  // collection, which would clear a material set before insertion. Set it afterwards,
-  // directly via setBrush, which does not touch material resolution.
-  auto updatedBrush = brushNode->brush();
-  updatedBrush.face(topFaceIndex).setMaterial(&material);
-  brushNode->setBrush(std::move(updatedBrush));
-
   const auto faceHandle = mdl::BrushFaceHandle{*brushNode, topFaceIndex};
   mdl::selectBrushFaces(map, {faceHandle});
+  REQUIRE(faceHandle.face().material() != nullptr);
 
   auto camera = gl::OrthographicCamera{
     1.0f,
@@ -258,6 +257,39 @@ TEST_CASE("UvScaleTool")
       }
     }
 
+    SECTION("dragging a handle of a face with a UV offset and scale in several steps")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{-2.0f},
+          .yOffset = mdl::SetValue{-1.0f},
+          .xScale = mdl::SetValue{2.0f},
+          .yScale = mdl::SetValue{4.0f},
+        }));
+
+      // the grid lines at u = 0 and v = 0 meet at world (4, -4, 16)
+      auto inputState = inputStateFor(vm::ray3d{{4, -4, 100}, {0, 0, -1}});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+      REQUIRE(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{-10, 3}});
+
+      // the handle is 10 texels from the origin and is now 26 units away
+      auto dragInputState = inputStateFor(vm::ray3d{{10, -4, 100}, {0, 0, -1}});
+      dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
+      CHECK(tracker->update(dragInputState));
+      CHECK(faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{2.6f, 4}});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{-10, 3}});
+
+      // snaps to the vertex at x = 16, which is 32 units from the origin
+      CHECK(tracker->update(inputStateFor(vm::ray3d{{15, -4, 100}, {0, 0, -1}})));
+      CHECK(faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{3.2f, 4}});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{-10, 3}});
+      CHECK(faceHandle.face().uvAttributes().offset == vm::approx{vm::vec2f{-5, -1}});
+    }
+
     SECTION("update fails when the pick ray does not hit the face's plane")
     {
       auto inputState = inputStateFor(vm::ray3d{{0, 0, 100}, {0, 0, -1}});
@@ -278,6 +310,7 @@ TEST_CASE("UvScaleTool")
       auto inputState = inputStateFor(vm::ray3d{{0, 0, 100}, {0, 0, -1}});
       inputState.mouseDown(MouseButtons::Left);
 
+      REQUIRE(inputState.pickResult().all().size() == 2u);
       CHECK(controller.acceptMouseDrag(inputState) == nullptr);
     }
   }

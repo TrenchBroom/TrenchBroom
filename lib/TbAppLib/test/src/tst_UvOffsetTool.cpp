@@ -19,9 +19,11 @@
 
 #include "gl/Camera.h"
 #include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/OrthographicCamera.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -31,9 +33,12 @@
 #include "mdl/EditorContext.h"
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/BrushFaceUvAdapter.h"
@@ -48,6 +53,7 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
+#include "kd/vector_utils.h"
 
 #include <memory>
 
@@ -58,14 +64,13 @@ namespace tb::ui
 
 TEST_CASE("UvOffsetTool")
 {
-  // declared before the fixture, so it outlives (is destroyed after) the brush that
-  // references it via a raw, non-owning pointer
-  auto material =
-    gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})};
-
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create();
   auto& map = document.map();
+
+  map.assetManager().materialManager().setMaterialCollections(
+    kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+      gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
 
   auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
   auto brush = builder.createCuboid(vm::bbox3d{16.0}, "material") | kdl::value();
@@ -76,15 +81,9 @@ TEST_CASE("UvOffsetTool")
     *map.editorContext().currentLayer(),
     std::make_unique<mdl::BrushNode>(std::move(brush)));
 
-  // addNodes resolves materials by name against the (empty, in this fixture) material
-  // collection, which would clear a material set before insertion. Set it afterwards,
-  // directly via setBrush, which does not touch material resolution.
-  auto updatedBrush = brushNode->brush();
-  updatedBrush.face(topFaceIndex).setMaterial(&material);
-  brushNode->setBrush(std::move(updatedBrush));
-
   const auto faceHandle = mdl::BrushFaceHandle{*brushNode, topFaceIndex};
   mdl::selectBrushFaces(map, {faceHandle});
+  REQUIRE(faceHandle.face().material() != nullptr);
 
   auto camera = gl::OrthographicCamera{
     1.0f,
@@ -193,6 +192,47 @@ TEST_CASE("UvOffsetTool")
       CHECK(tracker->update(dragInputState));
 
       CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-16, 0});
+    }
+
+    SECTION("dragging a face with a UV offset and scale")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{8.0f},
+          .yOffset = mdl::SetValue{4.0f},
+          .xScale = mdl::SetValue{2.0f},
+          .yScale = mdl::SetValue{4.0f},
+        }));
+
+      auto inputState = inputStateFor(rayAt(state.origin));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      SECTION("with CtrlCmd, moves the offset by the scaled distance")
+      {
+        auto dragInputState = inputStateFor(rayAt(state.origin + vm::vec3d{17, -12, 0}));
+        dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
+        CHECK(tracker->update(dragInputState));
+
+        // (8, 4) - (17, 12) / (2, 4)
+        CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-0.5f, 1});
+      }
+
+      SECTION("in several steps, snaps each step")
+      {
+        // moves by 5.2 texels, but nothing is close to the grid, so this is rounded to 5
+        CHECK(
+          tracker->update(inputStateFor(rayAt(state.origin + vm::vec3d{10.4, 0, 0}))));
+        CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{3, 4});
+
+        // moves by 9 more texels, so the face's vertices at x = -16 and x = 16 end up at
+        // u = -14 and u = 2, and the latter snaps to the grid line at u = 0
+        CHECK(tracker->update(inputStateFor(rayAt(state.origin + vm::vec3d{28, 0, 0}))));
+        CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-8, 4});
+      }
     }
 
     SECTION("dragging without a texture rounds the offset delta")

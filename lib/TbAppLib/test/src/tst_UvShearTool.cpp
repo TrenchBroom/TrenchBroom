@@ -19,9 +19,11 @@
 
 #include "gl/Camera.h"
 #include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/OrthographicCamera.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -35,6 +37,7 @@
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PickResult.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
@@ -50,10 +53,12 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
+#include "kd/vector_utils.h"
 
 #include "vm/approx.h"
 
 #include <memory>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -62,17 +67,16 @@ namespace tb::ui
 
 TEST_CASE("UvShearTool")
 {
-  // declared before the fixture, so it outlives (is destroyed after) the brush that
-  // references it via a raw, non-owning pointer
-  auto material =
-    gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})};
-
   // shearing is only supported for the Valve UV coordinate system (ParaxialUvCoordSystem,
   // used by the default Standard format, treats shear as a no-op), so use the Quake
   // fixture config, which maps to MapFormat::Valve
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create(mdl::QuakeFixtureConfig);
   auto& map = document.map();
+
+  map.assetManager().materialManager().setMaterialCollections(
+    kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+      gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
 
   auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
   auto brush = builder.createCuboid(vm::bbox3d{16.0}, "material") | kdl::value();
@@ -83,15 +87,9 @@ TEST_CASE("UvShearTool")
     *map.editorContext().currentLayer(),
     std::make_unique<mdl::BrushNode>(std::move(brush)));
 
-  // addNodes resolves materials by name against the (empty, in this fixture) material
-  // collection, which would clear a material set before insertion. Set it afterwards,
-  // directly via setBrush, which does not touch material resolution.
-  auto updatedBrush = brushNode->brush();
-  updatedBrush.face(topFaceIndex).setMaterial(&material);
-  brushNode->setBrush(std::move(updatedBrush));
-
   const auto faceHandle = mdl::BrushFaceHandle{*brushNode, topFaceIndex};
   mdl::selectBrushFaces(map, {faceHandle});
+  REQUIRE(faceHandle.face().material() != nullptr);
 
   auto camera = gl::OrthographicCamera{
     1.0f,
@@ -249,6 +247,42 @@ TEST_CASE("UvShearTool")
       }
     }
 
+    SECTION("shearing a face with a UV offset and scale in several steps")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{-2.0f},
+          .yOffset = mdl::SetValue{-1.0f},
+          .xScale = mdl::SetValue{2.0f},
+          .yScale = mdl::SetValue{4.0f},
+        }));
+
+      // the grid lines at u = 0 and v = 0 meet at world (4, -4, 16)
+      auto inputState = inputStateFor(vm::ray3d{{4, -4, 100}, {0, 0, -1}});
+      inputState.setModifierKeys(ModifierKeys::Alt | ModifierKeys::CtrlCmd);
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+      REQUIRE(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{-10, 3}});
+
+      // the handle is 20 units from the origin; each step shears the original axes
+      for (const auto& [y, factor] : {std::pair{1.0, 0.25}, std::pair{6.0, 0.5}})
+      {
+        auto dragInputState = inputStateFor(vm::ray3d{{4, y, 100}, {0, 0, -1}});
+        dragInputState.setModifierKeys(ModifierKeys::Alt | ModifierKeys::CtrlCmd);
+        CHECK(tracker->update(dragInputState));
+
+        CHECK(faceHandle.face().uAxis() == vm::approx{vm::vec3d{1, 0, 0}});
+        CHECK(faceHandle.face().vAxis() == vm::approx{vm::vec3d{factor, -1, 0}});
+        CHECK(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{-10, 3}});
+      }
+
+      CHECK(faceHandle.face().uvAttributes().offset == vm::approx{vm::vec2f{-2, 1}});
+      CHECK(faceHandle.face().uvAttributes().scale == vm::vec2f{2, 4});
+    }
+
     SECTION("shearing without CtrlCmd snaps to the face's edges")
     {
       auto inputState = inputStateFor(gridOriginRay);
@@ -307,6 +341,7 @@ TEST_CASE("UvShearTool")
       inputState.setModifierKeys(ModifierKeys::Alt);
       inputState.mouseDown(MouseButtons::Left);
 
+      REQUIRE(inputState.pickResult().all().size() == 2u);
       CHECK(controller.acceptMouseDrag(inputState) == nullptr);
     }
 

@@ -19,9 +19,11 @@
 
 #include "gl/Camera.h"
 #include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/OrthographicCamera.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -35,6 +37,7 @@
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
 #include "mdl/PickResult.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
@@ -51,6 +54,7 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
+#include "kd/vector_utils.h"
 
 #include "vm/approx.h"
 #include "vm/scalar.h"
@@ -65,14 +69,13 @@ namespace tb::ui
 
 TEST_CASE("UvRotateTool")
 {
-  // declared before the fixture, so it outlives (is destroyed after) the brush that
-  // references it via a raw, non-owning pointer
-  auto material =
-    gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})};
-
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create();
   auto& map = document.map();
+
+  map.assetManager().materialManager().setMaterialCollections(
+    kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+      gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
 
   auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
   auto brush = builder.createCuboid(vm::bbox3d{16.0}, "material") | kdl::value();
@@ -83,15 +86,9 @@ TEST_CASE("UvRotateTool")
     *map.editorContext().currentLayer(),
     std::make_unique<mdl::BrushNode>(std::move(brush)));
 
-  // addNodes resolves materials by name against the (empty, in this fixture) material
-  // collection, which would clear a material set before insertion. Set it afterwards,
-  // directly via setBrush, which does not touch material resolution.
-  auto updatedBrush = brushNode->brush();
-  updatedBrush.face(topFaceIndex).setMaterial(&material);
-  brushNode->setBrush(std::move(updatedBrush));
-
   const auto faceHandle = mdl::BrushFaceHandle{*brushNode, topFaceIndex};
   mdl::selectBrushFaces(map, {faceHandle});
+  REQUIRE(faceHandle.face().material() != nullptr);
 
   auto camera = gl::OrthographicCamera{
     1.0f,
@@ -119,6 +116,14 @@ TEST_CASE("UvRotateTool")
   const auto pointOnRing = [&] {
     const auto zoom = double(state.camera.zoom());
     return state.origin + vm::vec3d{RotateHandleRadius / zoom, 0, 0};
+  };
+
+  const auto pointOnRingAt = [&](const double degrees) {
+    const auto zoom = double(state.camera.zoom());
+    const auto radians = vm::to_radians(degrees);
+    return state.origin
+           + RotateHandleRadius / zoom
+               * vm::vec3d{std::cos(radians), std::sin(radians), 0};
   };
 
   const auto inputStateFor = [&](const vm::ray3d& ray) {
@@ -276,14 +281,6 @@ TEST_CASE("UvRotateTool")
       auto tracker = controller.acceptMouseDrag(inputState);
       REQUIRE(tracker != nullptr);
 
-      const auto pointOnRingAt = [&](const double degrees) {
-        const auto zoom = double(state.camera.zoom());
-        const auto radians = vm::to_radians(degrees);
-        return state.origin
-               + RotateHandleRadius / zoom
-                   * vm::vec3d{std::cos(radians), std::sin(radians), 0};
-      };
-
       SECTION("close to an edge, the rotation snaps")
       {
         CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(85)))));
@@ -295,6 +292,36 @@ TEST_CASE("UvRotateTool")
         CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(70)))));
         CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{70.0f});
       }
+    }
+
+    SECTION("dragging the ring of a face with a UV offset and scale in several steps")
+    {
+      REQUIRE(mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{8.0f},
+          .yOffset = mdl::SetValue{4.0f},
+          .xScale = mdl::SetValue{2.0f},
+          .yScale = mdl::SetValue{4.0f},
+        }));
+
+      auto inputState = inputStateFor(rayAt(pointOnRingAt(0)));
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      auto dragInputState = inputStateFor(rayAt(pointOnRingAt(30)));
+      dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
+      CHECK(tracker->update(dragInputState));
+      CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{30.0f});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{0, 8}});
+
+      CHECK(tracker->update(inputStateFor(rayAt(pointOnRingAt(85)))));
+      CHECK(faceHandle.face().uvAttributes().rotation == vm::approx{90.0f});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{vm::vec2f{0, 8}});
+      CHECK(faceHandle.face().uvAttributes().offset == vm::approx{vm::vec2f{8, 12}});
+      CHECK(faceHandle.face().uvAttributes().scale == vm::vec2f{2, 4});
     }
 
     SECTION("returns nullptr when the face's UV scale is zero")
