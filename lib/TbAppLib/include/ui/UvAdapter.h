@@ -35,11 +35,13 @@ class Material;
 
 namespace mdl
 {
+class Map;
 class Selection;
 } // namespace mdl
 
 namespace ui
 {
+struct UvViewState;
 
 /**
  * Adapts the UV view to the object whose UV coordinates it edits, its target.
@@ -118,6 +120,20 @@ public:
    * Returns the origin in world coordinates that the view starts with for a new target.
    */
   virtual vm::vec3d defaultOrigin(const gl::Camera& camera) const = 0;
+
+  /**
+   * Changes the target's UV coordinates such that whatever the user drags in the view
+   * moves by the given delta.
+   *
+   * @param map the map that contains the target
+   * @param state the state of the view
+   * @param delta the delta in view coordinates
+   * @param snap whether to snap the delta
+   * @return the delta in view coordinates that was applied, which differs from the given
+   * delta if it was snapped
+   */
+  virtual vm::vec2f translate(
+    mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, bool snap) const = 0;
 };
 
 } // namespace ui

@@ -17,8 +17,15 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "gl/Material.h"
+#include "gl/MaterialCollection.h"
+#include "gl/OrthographicCamera.h"
+#include "gl/Texture.h"
+#include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
+#include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
@@ -26,12 +33,19 @@
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/BrushFaceUvAdapter.h"
+#include "ui/UvViewState.h"
 
 #include "kd/result.h"
+#include "kd/vector_utils.h"
+
+#include "vm/approx.h"
 
 #include <memory>
 
@@ -120,6 +134,81 @@ TEST_CASE("BrushFaceUvAdapter")
         CHECK(!adapter.valid());
         CHECK(adapter.face() == nullptr);
       }
+    }
+  }
+
+  SECTION("translate")
+  {
+    auto camera = gl::OrthographicCamera{
+      1.0f,
+      8000.0f,
+      gl::Camera::Viewport{0, 0, 1024, 768},
+      vm::vec3f{0, 0, 100},
+      vm::vec3f{0, 0, -1},
+      vm::vec3f{0, 1, 0}};
+    const auto state = UvViewState{.camera = camera};
+
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+
+    const auto setUvAttributes = [&](const vm::vec2f& offset, const vm::vec2f& scale) {
+      mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{offset.x()},
+          .yOffset = mdl::SetValue{offset.y()},
+          .xScale = mdl::SetValue{scale.x()},
+          .yScale = mdl::SetValue{scale.y()},
+        });
+    };
+
+    SECTION("without a texture")
+    {
+      setUvAttributes({10, 20}, {2, 4});
+      REQUIRE(adapter.material() == nullptr);
+
+      SECTION("applies the given delta if not snapping")
+      {
+        CHECK(
+          adapter.translate(map, state, vm::vec2f{3, 6}, false)
+          == vm::approx{vm::vec2f{3, 6}});
+        CHECK(
+          adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8.5f, 18.5f}});
+      }
+
+      SECTION("snaps to whole texels and returns the snapped delta")
+      {
+        CHECK(
+          adapter.translate(map, state, vm::vec2f{3.5f, 7}, true)
+          == vm::approx{vm::vec2f{4, 8}});
+        CHECK(adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8, 18}});
+      }
+
+      SECTION("returns zero and changes nothing if the delta is snapped to zero")
+      {
+        const auto modificationCount = map.modificationCount();
+
+        CHECK(
+          adapter.translate(map, state, vm::vec2f{0.5f, 0.5f}, true) == vm::vec2f{0, 0});
+        CHECK(adapter.face()->uvAttributes().offset == vm::vec2f{10, 20});
+        CHECK(map.modificationCount() == modificationCount);
+      }
+    }
+
+    SECTION("snaps a vertex to the UV grid")
+    {
+      map.assetManager().materialManager().setMaterialCollections(
+        kdl::vec_from(gl::MaterialCollection{kdl::vec_from(
+          gl::Material{"material", gl::createTextureResource(gl::Texture{64, 64})})}));
+
+      // the face's left edge is at u = 10.25 - 16 / 2 = 2.25
+      setUvAttributes({10.25f, 20.25f}, {2, 4});
+      REQUIRE(adapter.material() != nullptr);
+
+      CHECK(
+        adapter.translate(map, state, vm::vec2f{4, 0}, true)
+        == vm::approx{vm::vec2f{4.5f, 0}});
+      CHECK(adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8, 20.25f}});
     }
   }
 }

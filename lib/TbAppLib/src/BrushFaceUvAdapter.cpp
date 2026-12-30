@@ -20,17 +20,50 @@
 #include "ui/BrushFaceUvAdapter.h"
 
 #include "gl/Camera.h"
+#include "gl/Material.h"
 #include "mdl/BrushFace.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Selection.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvUtils.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/fold.h"
 
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
 
+#include <ranges>
+
 namespace tb::ui
 {
+namespace
+{
+
+vm::vec2f snapOffsetDelta(
+  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& delta)
+{
+  if (gl::getTexture(adapter.material()))
+  {
+    const auto& uvAttributes = adapter.face()->uvAttributes();
+    const auto transform = adapter.face()->toUvCoordSystemMatrix(
+      uvAttributes.offset - delta, uvAttributes.scale);
+
+    // a face always has vertices, so the fold always has a result
+    const auto distance = *kdl::ranges::fold_left_first(
+      adapter.vertices() | std::views::transform([&](const auto& vertex) {
+        return computeDistanceFromUvGrid(state, adapter, transform * vertex);
+      }),
+      [&](const auto lhs, const auto rhs) { return vm::abs_min(lhs, rhs); });
+
+    return snapDelta(state, delta, -distance);
+  }
+
+  return vm::round(delta);
+}
+
+} // namespace
 
 bool BrushFaceUvAdapter::update(const mdl::Selection& selection)
 {
@@ -148,6 +181,36 @@ vm::vec3d BrushFaceUvAdapter::defaultOrigin(const gl::Camera& camera) const
   }
 
   return viewToWorld() * vm::vec3d{vm::vec2f{originFace}};
+}
+
+vm::vec2f BrushFaceUvAdapter::translate(
+  mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, const bool snap) const
+{
+  contract_pre(valid());
+
+  // the delta is a vector, so it must not be translated
+  const auto viewToTexels = vm::strip_translation(worldToTexels() * viewToWorld());
+  const auto texelsToView = vm::strip_translation(worldToView() * texelsToWorld());
+
+  const auto deltaInTexelCoords = vm::vec2f{viewToTexels * vm::vec3d{delta}};
+  const auto snapped =
+    snap ? snapOffsetDelta(state, *this, deltaInTexelCoords) : deltaInTexelCoords;
+
+  const auto oldOffset = face()->uvAttributes().offset;
+  const auto newOffset = vm::correct(oldOffset - snapped, 4, 0.0f);
+  if (newOffset == oldOffset)
+  {
+    return vm::vec2f{0, 0};
+  }
+
+  setBrushFaceAttributes(
+    map,
+    {
+      .xOffset = mdl::SetValue{newOffset.x()},
+      .yOffset = mdl::SetValue{newOffset.y()},
+    });
+
+  return vm::vec2f{texelsToView * vm::vec3d{snapped}};
 }
 
 } // namespace tb::ui

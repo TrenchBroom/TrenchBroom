@@ -24,6 +24,8 @@
 #include "vm/ray.h"
 #include "vm/vec.h"
 
+#include <optional>
+
 namespace tb
 {
 namespace mdl
@@ -57,6 +59,12 @@ vm::vec2f originInViewCoords(const UvViewState& state, const UvAdapter& adapter)
 vm::vec2f originInTexelCoords(const UvViewState& state, const UvAdapter& adapter);
 void setOriginInViewCoords(
   UvViewState& state, const UvAdapter& adapter, const vm::vec2f& originInViewCoords);
+
+/**
+ * Returns the point where the given ray hits the adapter's plane in view coordinates.
+ */
+std::optional<vm::vec2f> hitPointInViewCoords(
+  const UvAdapter& adapter, const vm::ray3d& ray);
 
 void pickUvGrid(
   const UvViewState& state,

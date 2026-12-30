@@ -27,6 +27,7 @@
 #include "ui/UvViewState.h"
 
 #include "kd/contracts.h"
+#include "kd/optional_utils.h"
 
 #include "vm/bbox.h"
 #include "vm/intersection.h"
@@ -192,6 +193,18 @@ void setOriginInViewCoords(
   UvViewState& state, const UvAdapter& adapter, const vm::vec2f& originInViewCoords)
 {
   state.origin = adapter.viewToWorld() * vm::vec3d{originInViewCoords};
+}
+
+std::optional<vm::vec2f> hitPointInViewCoords(
+  const UvAdapter& adapter, const vm::ray3d& ray)
+{
+  contract_pre(adapter.valid());
+
+  return vm::intersect_ray_plane(ray, adapter.plane())
+         | kdl::optional_transform([&](const auto distance) {
+             const auto hitPoint = vm::point_at_distance(ray, distance);
+             return vm::vec2f{adapter.worldToView() * hitPoint};
+           });
 }
 
 void pickUvGrid(

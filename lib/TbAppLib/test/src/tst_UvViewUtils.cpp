@@ -46,6 +46,7 @@
 #include "vm/approx.h"
 
 #include <memory>
+#include <optional>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -176,6 +177,24 @@ TEST_CASE("UvViewUtils")
 
     setOriginInViewCoords(state, adapter, vm::vec2f{10, 20});
     CHECK(originInViewCoords(state, adapter) == vm::vec2f{10, 20});
+  }
+
+  SECTION("hitPointInViewCoords")
+  {
+    selectFace(faceHandle);
+
+    SECTION("returns nullopt when the ray misses the face's plane")
+    {
+      // parallel to the face's boundary plane (z = 16), so it never intersects
+      const auto ray = vm::ray3d{{0, 0, 100}, {1, 0, 0}};
+      CHECK(hitPointInViewCoords(adapter, ray) == std::nullopt);
+    }
+
+    SECTION("returns the hit point, even outside of the face")
+    {
+      const auto ray = vm::ray3d{{30, 5, 100}, {0, 0, -1}};
+      CHECK(hitPointInViewCoords(adapter, ray) == vm::vec2f{30, -5});
+    }
   }
 
   SECTION("computeDistanceFromUvGrid snaps to the nearest stripe corner")

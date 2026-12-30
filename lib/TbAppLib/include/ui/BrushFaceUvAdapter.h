@@ -66,6 +66,15 @@ public:
   vm::vec3d center() const override;
   std::vector<vm::vec3d> vertices() const override;
   vm::vec3d defaultOrigin(const gl::Camera& camera) const override;
+
+  /**
+   * Moves the texture on the face by changing the face's UV offset.
+   */
+  vm::vec2f translate(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec2f& delta,
+    bool snap) const override;
 };
 
 } // namespace ui

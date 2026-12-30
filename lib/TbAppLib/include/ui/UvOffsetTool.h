@@ -26,9 +26,9 @@
 
 namespace tb::ui
 {
-class BrushFaceUvAdapter;
 class GestureTracker;
 class MapDocument;
+class UvAdapter;
 struct UvViewState;
 
 class UvOffsetTool : public ToolController, public Tool
@@ -36,11 +36,10 @@ class UvOffsetTool : public ToolController, public Tool
 private:
   MapDocument& m_document;
   const UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
+  const UvAdapter& m_adapter;
 
 public:
-  UvOffsetTool(
-    MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter);
+  UvOffsetTool(MapDocument& document, const UvViewState& state, const UvAdapter& adapter);
 
 private:
   Tool& tool() override;

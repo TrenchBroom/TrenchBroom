@@ -45,7 +45,6 @@
 #include "kd/contracts.h"
 
 #include "vm/distance.h"
-#include "vm/intersection.h"
 #include "vm/line.h"
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
@@ -83,13 +82,6 @@ vm::vec2f getSelector(const InputState& inputState)
 
   return vm::vec2f{
     xHandleHit.isMatch() ? 1.0f : 0.0f, yHandleHit.isMatch() ? 1.0f : 0.0f};
-}
-
-vm::vec2f computeHitPoint(const UvAdapter& adapter, const vm::ray3d& ray)
-{
-  const auto distance = *vm::intersect_ray_plane(ray, adapter.plane());
-  const auto hitPoint = vm::point_at_distance(ray, distance);
-  return vm::vec2f{adapter.worldToView() * hitPoint};
 }
 
 vm::vec2f snapDelta(
@@ -262,13 +254,13 @@ public:
     : m_state{state}
     , m_adapter{adapter}
     , m_selector{getSelector(inputState)}
-    , m_lastPoint{computeHitPoint(m_adapter, inputState.pickRay())}
+    , m_lastPoint{*hitPointInViewCoords(m_adapter, inputState.pickRay())}
   {
   }
 
   bool update(const InputState& inputState) override
   {
-    const auto curPoint = computeHitPoint(m_adapter, inputState.pickRay());
+    const auto curPoint = *hitPointInViewCoords(m_adapter, inputState.pickRay());
     const auto delta = curPoint - m_lastPoint;
 
     const auto snapped = !inputState.modifierKeysDown(ModifierKeys::CtrlCmd)
