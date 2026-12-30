@@ -179,6 +179,24 @@ TEST_CASE("UvViewUtils")
     CHECK(originInViewCoords(state, adapter) == vm::vec2f{10, 20});
   }
 
+  SECTION("hitPointInWorldCoords")
+  {
+    selectFace(faceHandle);
+
+    SECTION("returns nullopt when the ray misses the face's plane")
+    {
+      // parallel to the face's boundary plane (z = 16), so it never intersects
+      const auto ray = vm::ray3d{{0, 0, 100}, {1, 0, 0}};
+      CHECK(hitPointInWorldCoords(adapter, ray) == std::nullopt);
+    }
+
+    SECTION("returns the hit point, even outside of the face")
+    {
+      const auto ray = vm::ray3d{{30, 5, 100}, {0, 0, -1}};
+      CHECK(hitPointInWorldCoords(adapter, ray) == vm::vec3d{30, 5, 16});
+    }
+  }
+
   SECTION("hitPointInViewCoords")
   {
     selectFace(faceHandle);

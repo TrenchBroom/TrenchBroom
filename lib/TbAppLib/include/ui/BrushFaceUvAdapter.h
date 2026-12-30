@@ -91,6 +91,18 @@ public:
     const vm::vec3d& from,
     const vm::vec3d& to,
     bool snap) const override;
+
+  /**
+   * Scales the texture on the face by changing the face's UV scale and offset. The handle
+   * snaps to the face's vertices.
+   */
+  vm::vec3d scale(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
+    const vm::vec2b& axes,
+    bool snap) const override;
 };
 
 } // namespace ui

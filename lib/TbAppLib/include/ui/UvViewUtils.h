@@ -61,6 +61,12 @@ void setOriginInViewCoords(
   UvViewState& state, const UvAdapter& adapter, const vm::vec2f& originInViewCoords);
 
 /**
+ * Returns the point where the given ray hits the adapter's plane in world coordinates.
+ */
+std::optional<vm::vec3d> hitPointInWorldCoords(
+  const UvAdapter& adapter, const vm::ray3d& ray);
+
+/**
  * Returns the point where the given ray hits the adapter's plane in view coordinates.
  */
 std::optional<vm::vec2f> hitPointInViewCoords(

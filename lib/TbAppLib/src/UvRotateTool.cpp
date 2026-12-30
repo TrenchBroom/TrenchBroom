@@ -43,7 +43,6 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
-#include "kd/optional_utils.h"
 
 #include "vm/intersection.h"
 #include "vm/mat.h"
@@ -60,13 +59,6 @@ namespace
 constexpr auto CenterHandleRadius = 2.5;
 constexpr auto RotateHandleRadius = 32.0;
 constexpr auto RotateHandleWidth = 5.0;
-
-std::optional<vm::vec3d> computeHitPoint(const UvAdapter& adapter, const vm::ray3d& ray)
-{
-  return vm::intersect_ray_plane(ray, adapter.plane())
-         | kdl::optional_transform(
-           [&](const auto distance) { return vm::point_at_distance(ray, distance); });
-}
 
 render::Circle makeCircle(
   const UvViewState& state, const float radius, const size_t segments, const bool fill)
@@ -172,7 +164,7 @@ public:
       m_map,
       m_state,
       m_lastPoint,
-      *computeHitPoint(m_adapter, inputState.pickRay()),
+      *hitPointInWorldCoords(m_adapter, inputState.pickRay()),
       snap);
     return true;
   }
@@ -204,7 +196,7 @@ std::optional<vm::vec3d> computeInitialPoint(
   if (inputState.modifierKeysPressed(ModifierKeys::CtrlCmd))
   {
     // If Ctrl is pressed, allow starting the drag anywhere, not just on the handle
-    return computeHitPoint(adapter, inputState.pickRay());
+    return hitPointInWorldCoords(adapter, inputState.pickRay());
   }
 
   return std::nullopt;

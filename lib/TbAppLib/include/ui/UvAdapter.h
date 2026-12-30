@@ -161,6 +161,26 @@ public:
     const vm::vec3d& from,
     const vm::vec3d& to,
     bool snap) const = 0;
+
+  /**
+   * Changes the target's UV coordinates such that whatever the user drags in the view is
+   * scaled about the origin. Requires canTransform(). A scale of 0 is not applied.
+   *
+   * @param map the map that contains the target
+   * @param state the state of the view
+   * @param from the position in world coordinates of the handle that the user drags
+   * @param to the position in world coordinates to move the handle to
+   * @param axes the axes of the view coordinates to scale along
+   * @param snap whether to snap the handle
+   * @return the position in world coordinates that the handle was moved to
+   */
+  virtual vm::vec3d scale(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
+    const vm::vec2b& axes,
+    bool snap) const = 0;
 };
 
 } // namespace ui

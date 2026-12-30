@@ -195,14 +195,21 @@ void setOriginInViewCoords(
   state.origin = adapter.viewToWorld() * vm::vec3d{originInViewCoords};
 }
 
-std::optional<vm::vec2f> hitPointInViewCoords(
+std::optional<vm::vec3d> hitPointInWorldCoords(
   const UvAdapter& adapter, const vm::ray3d& ray)
 {
   contract_pre(adapter.valid());
 
   return vm::intersect_ray_plane(ray, adapter.plane())
-         | kdl::optional_transform([&](const auto distance) {
-             const auto hitPoint = vm::point_at_distance(ray, distance);
+         | kdl::optional_transform(
+           [&](const auto distance) { return vm::point_at_distance(ray, distance); });
+}
+
+std::optional<vm::vec2f> hitPointInViewCoords(
+  const UvAdapter& adapter, const vm::ray3d& ray)
+{
+  return hitPointInWorldCoords(adapter, ray)
+         | kdl::optional_transform([&](const auto& hitPoint) {
              return vm::vec2f{adapter.worldToView() * hitPoint};
            });
 }

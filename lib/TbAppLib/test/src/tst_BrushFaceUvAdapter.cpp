@@ -276,6 +276,69 @@ TEST_CASE("BrushFaceUvAdapter")
       CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOriginSheared, 0.001f});
     }
   }
+
+  SECTION("scale")
+  {
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+    setUvAttributes({8, 4}, {2, 4});
+
+    state.origin = vm::vec3d{-4, 8, 16};
+
+    const auto oldOrigin = originInTexelCoords(state, adapter);
+    const auto from = vm::vec3d{4, 0, 16};
+
+    SECTION("scales along the given axes if not snapping")
+    {
+      // moves the handle from 8 to 16 units along X and from 8 to 24 units along Y
+      const auto to = vm::vec3d{12, -16, 16};
+
+      SECTION("X axis")
+      {
+        CHECK(
+          adapter.scale(map, state, from, to, vm::vec2b{true, false}, false)
+          == vm::approx{vm::vec3d{12, 0, 16}});
+        CHECK(adapter.face()->uvAttributes().scale == vm::approx{vm::vec2f{4, 4}});
+      }
+
+      SECTION("Y axis")
+      {
+        CHECK(
+          adapter.scale(map, state, from, to, vm::vec2b{false, true}, false)
+          == vm::approx{vm::vec3d{4, -16, 16}});
+        CHECK(adapter.face()->uvAttributes().scale == vm::approx{vm::vec2f{2, 12}});
+      }
+
+      SECTION("both axes")
+      {
+        CHECK(
+          adapter.scale(map, state, from, to, vm::vec2b{true, true}, false)
+          == vm::approx{vm::vec3d{12, -16, 16}});
+        CHECK(adapter.face()->uvAttributes().scale == vm::approx{vm::vec2f{4, 12}});
+      }
+
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOrigin});
+    }
+
+    SECTION("snaps to the face's vertices and returns the snapped position")
+    {
+      CHECK(
+        adapter.scale(
+          map, state, from, vm::vec3d{12, 0, 16}, vm::vec2b{true, false}, true)
+        == vm::approx{vm::vec3d{16, 0, 16}});
+      CHECK(adapter.face()->uvAttributes().scale == vm::approx{vm::vec2f{5, 4}});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOrigin});
+    }
+
+    SECTION("does not move the handle to the origin")
+    {
+      CHECK(
+        adapter.scale(map, state, from, state.origin, vm::vec2b{true, true}, false)
+        == vm::approx{from});
+      CHECK(adapter.face()->uvAttributes().scale == vm::vec2f{2, 4});
+      CHECK(adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8, 4}});
+    }
+  }
 }
 
 } // namespace tb::ui

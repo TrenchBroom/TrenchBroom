@@ -39,6 +39,7 @@
 
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <ranges>
 
 namespace tb::ui
@@ -107,6 +108,31 @@ float snapAngle(
     return angle - minDelta;
   }
   return angle;
+}
+
+vm::vec2f snapToVertices(
+  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& position)
+{
+  const auto toView = adapter.worldToView();
+
+  const auto vertices = adapter.vertices();
+  auto distance = std::accumulate(
+    vertices.begin(),
+    vertices.end(),
+    vm::vec2f::max(),
+    [&](const auto& current, const auto& vertex) {
+      return vm::abs_min(current, position - vm::vec2f{toView * vertex});
+    });
+
+  for (size_t i = 0; i < 2; ++i)
+  {
+    if (vm::abs(distance[i]) > 8.0f / state.camera.zoom())
+    {
+      distance[i] = 0.0f;
+    }
+  }
+
+  return position - distance;
 }
 
 } // namespace
@@ -304,6 +330,63 @@ vm::vec3d BrushFaceUvAdapter::rotate(
   // relative to the origin.
   const auto fromOrigin = oldToView * from - oldToView * state.origin;
   return viewToWorld() * (worldToView() * state.origin + fromOrigin);
+}
+
+vm::vec3d BrushFaceUvAdapter::scale(
+  mdl::Map& map,
+  const UvViewState& state,
+  const vm::vec3d& from,
+  const vm::vec3d& to,
+  const vm::vec2b& axes,
+  const bool snap) const
+{
+  contract_pre(canTransform());
+
+  const auto handleInTexelCoords = worldToTexels() * from;
+  const auto oldOriginInTexelCoords = originInTexelCoords(state, *this);
+
+  const auto toInViewCoords = vm::vec2f{worldToView() * to};
+  const auto newHandleInViewCoords =
+    snap ? snapToVertices(state, *this, toInViewCoords) : toInViewCoords;
+
+  const auto distInTexelCoords = vm::vec2f{handleInTexelCoords} - oldOriginInTexelCoords;
+  const auto newDistInViewCoords =
+    newHandleInViewCoords - originInViewCoords(state, *this);
+
+  auto newScale = face()->uvAttributes().scale;
+  for (size_t i = 0; i < 2; ++i)
+  {
+    if (axes[i])
+    {
+      if (const auto value = newDistInViewCoords[i] / distInTexelCoords[i]; value != 0.0f)
+      {
+        newScale[i] = value;
+      }
+    }
+  }
+  newScale = vm::correct(newScale, 4, 0.0f);
+
+  setBrushFaceAttributes(
+    map,
+    {
+      .xScale = mdl::SetValue{newScale.x()},
+      .yScale = mdl::SetValue{newScale.y()},
+    });
+
+  // Correct the offset so that the origin keeps its UV coordinates.
+  const auto newOriginInTexelCoords =
+    vm::correct(originInTexelCoords(state, *this), 4, 0.0f);
+  const auto originDelta = oldOriginInTexelCoords - newOriginInTexelCoords;
+
+  setBrushFaceAttributes(
+    map,
+    {
+      .xOffset = mdl::AddValue{originDelta.x()},
+      .yOffset = mdl::AddValue{originDelta.y()},
+    });
+
+  // The handle is attached to the texture, so it keeps its texel coordinates.
+  return texelsToWorld() * handleInTexelCoords;
 }
 
 } // namespace tb::ui
