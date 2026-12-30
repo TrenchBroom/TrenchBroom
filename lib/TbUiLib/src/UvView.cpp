@@ -178,6 +178,12 @@ void UvView::setSubDivisions(const vm::vec2i& subDivisions)
   update();
 }
 
+void UvView::showEvent(QShowEvent* event)
+{
+  RenderView::showEvent(event);
+  updateViewport(0, 0, width(), height());
+}
+
 void UvView::createTools()
 {
   addToolController(std::make_unique<UvRotateTool>(m_document, m_state, *m_adapter));
@@ -206,7 +212,12 @@ void UvView::connectObservers()
 
 void UvView::reload()
 {
-  updateUvViewTarget(m_state, *m_adapter, m_document.map().selection());
+  if (
+    updateUvViewTarget(m_state, *m_adapter, m_document.map().selection()) && !isVisible())
+  {
+    // a hidden view isn't resized until it is shown, so the viewport may be outdated
+    m_state.zoomValid = false;
+  }
 
   if (m_adapter->valid())
   {
@@ -222,10 +233,8 @@ void UvView::reload()
 
 void UvView::updateViewport(int x, int y, int width, int height)
 {
-  if (m_camera.setViewport({x, y, width, height}))
-  {
-    resetZoomIfInvalid(m_state, *m_adapter);
-  }
+  m_camera.setViewport({x, y, width, height});
+  resetZoomIfInvalid(m_state, *m_adapter);
 }
 
 void UvView::renderContents(gl::Gl& gl)

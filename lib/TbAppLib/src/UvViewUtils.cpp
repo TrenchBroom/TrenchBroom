@@ -183,14 +183,16 @@ double snapShearFactor(
 
 } // namespace
 
-void updateUvViewTarget(
+bool updateUvViewTarget(
   UvViewState& state, UvAdapter& adapter, const mdl::Selection& selection)
 {
   if (adapter.update(selection) && adapter.valid())
   {
     resetCamera(state, adapter);
     state.origin = adapter.defaultOrigin(state.camera);
+    return true;
   }
+  return false;
 }
 
 void resetZoomIfInvalid(UvViewState& state, const UvAdapter& adapter)

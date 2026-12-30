@@ -131,12 +131,21 @@ TEST_CASE("UvViewUtils")
       CHECK(isCorner);
     }
 
+    SECTION("updating with another face resets the view")
+    {
+      mdl::deselectAll(map);
+      mdl::selectBrushFaces(map, {untexturedFaceHandle});
+      CHECK(updateUvViewTarget(state, adapter, map.selection()));
+
+      CHECK(adapter.face() == &untexturedFaceHandle.face());
+    }
+
     SECTION("updating with the same face again is a no-op")
     {
       const auto originBefore = state.origin;
       camera.moveTo(vm::vec3f{0, 0, 200});
 
-      updateUvViewTarget(state, adapter, map.selection());
+      CHECK(!updateUvViewTarget(state, adapter, map.selection()));
 
       // the camera was not reset again, so the manual move is still in effect
       CHECK(camera.position() == vm::vec3f{0, 0, 200});
@@ -149,7 +158,7 @@ TEST_CASE("UvViewUtils")
       camera.moveTo(vm::vec3f{0, 0, 200});
 
       mdl::deselectAll(map);
-      updateUvViewTarget(state, adapter, map.selection());
+      CHECK(!updateUvViewTarget(state, adapter, map.selection()));
 
       CHECK(!adapter.valid());
       CHECK(camera.position() == vm::vec3f{0, 0, 200});

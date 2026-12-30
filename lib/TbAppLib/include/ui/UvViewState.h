@@ -49,7 +49,8 @@ struct UvViewState
   vm::vec3d origin = vm::vec3d{0, 0, 0};
 
   /**
-   * Whether the zoom has been fitted to a target since the view was created.
+   * Whether the zoom has been fitted to a target in a viewport that has the view's actual
+   * size.
    */
   bool zoomValid = false;
 };

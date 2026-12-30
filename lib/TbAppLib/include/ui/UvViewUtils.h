@@ -49,14 +49,15 @@ struct UvViewState;
 /**
  * Takes the adapter's target from the given selection. If the target changed, points
  * the camera at it, fits the zoom to it and moves the origin to its default position.
+ *
+ * @return whether the view was reset to a new target
  */
-void updateUvViewTarget(
+bool updateUvViewTarget(
   UvViewState& state, UvAdapter& adapter, const mdl::Selection& selection);
 
 /**
- * Fits the zoom to the adapter's target unless that has succeeded before. Fitting fails
- * while the viewport is too small, e.g. if a target is selected before the view is shown
- * for the first time, so call this whenever the viewport changes.
+ * Fits the zoom to the adapter's target unless it is already valid. Fitting fails while
+ * the viewport is too small, so call this whenever the viewport changes.
  */
 void resetZoomIfInvalid(UvViewState& state, const UvAdapter& adapter);
 
