@@ -1,0 +1,72 @@
+/*
+ Copyright (C) 2026 Kristian Duske
+
+ This file is part of TrenchBroom.
+
+ TrenchBroom is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ TrenchBroom is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include "mdl/BrushFaceHandle.h"
+#include "ui/UvAdapter.h"
+
+#include <optional>
+
+namespace tb
+{
+namespace mdl
+{
+class BrushFace;
+} // namespace mdl
+
+namespace ui
+{
+
+/**
+ * Adapts the UV view to a single selected brush face.
+ *
+ * The view coordinates are the face's UV coordinates without offset and scale, and the
+ * texel coordinates are its UV coordinates with offset and scale.
+ */
+class BrushFaceUvAdapter : public UvAdapter
+{
+private:
+  std::optional<mdl::BrushFaceHandle> m_faceHandle;
+
+public:
+  bool update(const mdl::Selection& selection) override;
+  bool valid() const override;
+
+  /**
+   * Returns the face, or nullptr if there is none.
+   */
+  const mdl::BrushFace* face() const;
+
+  const gl::Material* material() const override;
+  vm::plane3d plane() const override;
+
+  vm::mat4x4d worldToView() const override;
+  vm::mat4x4d viewToWorld() const override;
+  vm::mat4x4d worldToTexels() const override;
+  vm::mat4x4d texelsToWorld() const override;
+
+  vm::vec3d cameraUp() const override;
+  vm::vec3d center() const override;
+  std::vector<vm::vec3d> vertices() const override;
+  vm::vec3d defaultOrigin(const gl::Camera& camera) const override;
+};
+
+} // namespace ui
+} // namespace tb

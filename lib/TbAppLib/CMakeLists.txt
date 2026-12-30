@@ -6,6 +6,7 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/Animation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/AssembleBrushTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/AssembleBrushToolController3D.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/BrushFaceUvAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CameraAnimation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CameraLinkHelper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CameraTool2D.cpp
@@ -64,6 +65,7 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvShearTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/UvViewHelper.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/UvViewUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/VertexTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/VertexToolController.cpp
 
@@ -74,6 +76,7 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/Animation.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/AssembleBrushTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/AssembleBrushToolController3D.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/BrushFaceUvAdapter.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/BrushHandleToolBase.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/CameraAnimation.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/CameraLinkHelper.h
@@ -130,6 +133,7 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/Tool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ToolChain.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ToolController.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvAdapter.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvCameraTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvOffsetTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvOriginTool.h
@@ -137,6 +141,8 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvScaleTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvShearTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewHelper.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewState.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/UvViewUtils.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/VertexTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/VertexToolController.h
 )

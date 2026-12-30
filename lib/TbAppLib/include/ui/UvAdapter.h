@@ -1,0 +1,123 @@
+/*
+ Copyright (C) 2026 Kristian Duske
+
+ This file is part of TrenchBroom.
+
+ TrenchBroom is free software: you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or
+ (at your option) any later version.
+
+ TrenchBroom is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+#include "vm/mat.h"
+#include "vm/plane.h"
+#include "vm/vec.h"
+
+#include <vector>
+
+namespace tb
+{
+namespace gl
+{
+class Camera;
+class Material;
+} // namespace gl
+
+namespace mdl
+{
+class Selection;
+} // namespace mdl
+
+namespace ui
+{
+
+/**
+ * Adapts the UV view to the object whose UV coordinates it edits, its target.
+ *
+ * The UV view shows the target in a plane. Points in that plane have view coordinates,
+ * which are two-dimensional coordinates in the plane, and texel coordinates, which are
+ * the coordinates of the texture's texels at those points.
+ */
+class UvAdapter
+{
+public:
+  virtual ~UvAdapter() = default;
+
+  /**
+   * Takes the target from the given selection.
+   *
+   * @return true if the target changed
+   */
+  virtual bool update(const mdl::Selection& selection) = 0;
+
+  /**
+   * Indicates whether there is a target. The remaining functions require one.
+   */
+  virtual bool valid() const = 0;
+
+  /**
+   * Returns the target's material, or nullptr if it has none.
+   */
+  virtual const gl::Material* material() const = 0;
+
+  /**
+   * Returns the plane in which the view shows the target, in world coordinates.
+   */
+  virtual vm::plane3d plane() const = 0;
+
+  /**
+   * Returns the transformation from world coordinates to view coordinates. The z
+   * component of the result is the distance from the plane.
+   */
+  virtual vm::mat4x4d worldToView() const = 0;
+
+  /**
+   * Returns the inverse of worldToView().
+   */
+  virtual vm::mat4x4d viewToWorld() const = 0;
+
+  /**
+   * Returns the transformation from world coordinates to texel coordinates. The z
+   * component of the result is the distance from the plane.
+   */
+  virtual vm::mat4x4d worldToTexels() const = 0;
+
+  /**
+   * Returns the inverse of worldToTexels().
+   */
+  virtual vm::mat4x4d texelsToWorld() const = 0;
+
+  /**
+   * Returns the direction in world coordinates that points up in the view.
+   */
+  virtual vm::vec3d cameraUp() const = 0;
+
+  /**
+   * Returns the point in world coordinates that the view centers on.
+   */
+  virtual vm::vec3d center() const = 0;
+
+  /**
+   * Returns the target's vertices in world coordinates. The view fits them into its
+   * viewport.
+   */
+  virtual std::vector<vm::vec3d> vertices() const = 0;
+
+  /**
+   * Returns the origin in world coordinates that the view starts with for a new target.
+   */
+  virtual vm::vec3d defaultOrigin(const gl::Camera& camera) const = 0;
+};
+
+} // namespace ui
+} // namespace tb
