@@ -80,6 +80,7 @@
 #include "ui/AnimationManager.h"
 #include "ui/AppController.h"
 #include "ui/EnableDisableTagCallback.h"
+#include "ui/FilterMenu.h"
 #include "ui/FlashSelectionAnimation.h"
 #include "ui/MapDocument.h"
 #include "ui/MapViewActivationTracker.h"
@@ -100,6 +101,7 @@
 
 #include <algorithm>
 #include <ranges>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -1430,7 +1432,7 @@ void MapViewBase::dropEvent(QDropEvent* dropEvent)
 QMenu* MapViewBase::makeEntityCategoriesMenu(
   const mdl::EntityDefinitionType type, QWidget* parent)
 {
-  auto* menu = new QMenu{parent};
+  auto* menu = new FilterMenu{parent};
 
   switch (type)
   {
@@ -1444,24 +1446,33 @@ QMenu* MapViewBase::makeEntityCategoriesMenu(
 
   const auto enableMakeBrushEntity = canCreateBrushEntity();
 
-  const auto addDefinition = [&](QMenu& parentMenu, const auto& definition) {
-    const auto label = QString::fromStdString(std::string{mdl::getShortName(definition)});
-    QAction* action = nullptr;
+  const auto makeAction = [&](
+                            const auto& definition,
+                            const std::string_view name,
+                            QObject* actionParent) {
+    auto* action = new QAction{QString::fromStdString(std::string{name}), actionParent};
+    action->setData(QVariant::fromValue(QString::fromStdString(definition.name)));
 
     switch (type)
     {
     case mdl::EntityDefinitionType::Point:
-      action =
-        parentMenu.addAction(label, this, qOverload<>(&MapViewBase::createPointEntity));
+      connect(
+        action, &QAction::triggered, this, qOverload<>(&MapViewBase::createPointEntity));
       break;
     case mdl::EntityDefinitionType::Brush:
-      action =
-        parentMenu.addAction(label, this, qOverload<>(&MapViewBase::createBrushEntity));
+      connect(
+        action, &QAction::triggered, this, qOverload<>(&MapViewBase::createBrushEntity));
       action->setEnabled(enableMakeBrushEntity);
       break;
     }
 
-    action->setData(QVariant::fromValue(QString::fromStdString(definition.name)));
+    return action;
+  };
+
+  const auto addDefinition = [&](QMenu& parentMenu, const auto& definition) {
+    parentMenu.addAction(
+      makeAction(definition, mdl::getShortName(definition), &parentMenu));
+    menu->addFilterAction(makeAction(definition, definition.name, menu));
   };
 
   const auto& map = m_document.map();

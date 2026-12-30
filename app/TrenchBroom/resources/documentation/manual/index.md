@@ -565,7 +565,7 @@ There are two types of entities: point entities and brush entities, and it depen
 
 #### Point Entities {#point_entities}
 
-There are three ways of creating new point entities. Firstly, you can drop new entities in the 3D and 2D viewports by using the [map view context menu](#map_view_context_menu). To open the context menu, right click into the viewport. To create a point entity such as a pickup weapon or a monster, open the "Create Point Entity" sub menu and select the correct entity definition from the sub menus. There is a sub menu for each category of entities, such as "Monster". If at least three entities in a category share a common prefix, for example "ogre" and "ogre_marksman", they are grouped in another sub menu.
+There are three ways of creating new point entities. Firstly, you can drop new entities in the 3D and 2D viewports by using the [map view context menu](#map_view_context_menu). To open the context menu, right click into the viewport. To create a point entity such as a pickup weapon or a monster, open the "Create Point Entity" sub menu and select the correct entity definition from the sub menus. There is a sub menu for each category of entities, such as "Monster". If at least three entities in a category share a common prefix, for example "ogre" and "ogre_marksman", they are grouped in another sub menu. To find an entity definition by name, start typing when the "Create Point Entity" sub menu is open. The menu then shows all entity definitions whose names contain the text you entered, and pressing #key(Return) creates the first one.
 
 ![Dropping an entity with the context menu (Mac OS X)](images/CreateEntityContextMenu.png)
 
