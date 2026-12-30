@@ -257,6 +257,32 @@ TEST_CASE("UvScaleTool")
       }
     }
 
+    SECTION("dragging a handle across the origin")
+    {
+      // the origin is at x = -16 and the handle at x = 0
+      auto inputState = inputStateFor(vm::ray3d{{1, 8, 100}, {0, 0, -1}});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      // the handle would snap to the origin, which would make the scale 0
+      CHECK(tracker->update(inputStateFor(vm::ray3d{{-14, 8, 100}, {0, 0, -1}})));
+      CHECK(faceHandle.face().uvAttributes().scale == vm::vec2f{1, 1});
+
+      SECTION("the handle follows the mouse when dragging back")
+      {
+        CHECK(tracker->update(inputStateFor(vm::ray3d{{9, 8, 100}, {0, 0, -1}})));
+        CHECK(faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{1.5f, 1}});
+      }
+
+      SECTION("the handle follows the mouse to the other side")
+      {
+        CHECK(tracker->update(inputStateFor(vm::ray3d{{-23, 8, 100}, {0, 0, -1}})));
+        CHECK(faceHandle.face().uvAttributes().scale == vm::approx{vm::vec2f{-0.5f, 1}});
+      }
+    }
+
     SECTION("dragging a handle of a face with a UV offset and scale in several steps")
     {
       REQUIRE(mdl::setBrushFaceAttributes(

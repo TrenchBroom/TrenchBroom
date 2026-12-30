@@ -187,7 +187,8 @@ private:
   const BrushFaceUvAdapter& m_adapter;
   vm::vec2i m_handle;
   vm::vec2b m_selector;
-  vm::vec2f m_lastHitPoint; // in non-scaled, non-translated UV coordinates
+  vm::vec2f m_handleOffset; // from the mouse, in non-scaled, non-translated UV coords
+
 public:
   UvScaleDragTracker(
     mdl::Map& map,
@@ -195,13 +196,13 @@ public:
     const BrushFaceUvAdapter& adapter,
     const vm::vec2i& handle,
     const vm::vec2b& selector,
-    const vm::vec2f& initialHitPoint)
+    const vm::vec2f& handleOffset)
     : m_map{map}
     , m_state{state}
     , m_adapter{adapter}
     , m_handle{handle}
     , m_selector{selector}
-    , m_lastHitPoint{initialHitPoint}
+    , m_handleOffset{handleOffset}
   {
     m_map.startTransaction("Scale UV", mdl::TransactionScope::LongRunning);
   }
@@ -214,12 +215,9 @@ public:
       return false;
     }
 
-    const auto dragDeltaFaceCoords = *curPoint - m_lastHitPoint;
-
     const auto curHandlePosUvCoords =
       getScaledTranslatedHandlePos(m_state, m_adapter, m_handle);
-    const auto newHandlePosFaceCoords =
-      getHandlePos(m_state, m_adapter, m_handle) + dragDeltaFaceCoords;
+    const auto newHandlePosFaceCoords = *curPoint + m_handleOffset;
     const auto newHandlePosSnapped = !inputState.modifierKeysDown(ModifierKeys::CtrlCmd)
                                        ? snap(m_state, m_adapter, newHandlePosFaceCoords)
                                        : newHandlePosFaceCoords;
@@ -262,9 +260,6 @@ public:
         .yOffset = mdl::AddValue{originDelta.y()},
       });
 
-    m_lastHitPoint =
-      m_lastHitPoint
-      + (dragDeltaFaceCoords - newHandlePosFaceCoords + newHandlePosSnapped);
     return true;
   }
 
@@ -344,8 +339,9 @@ std::unique_ptr<GestureTracker> UvScaleTool::doAcceptMouseDrag(
     return nullptr;
   }
 
+  const auto handleOffset = getHandlePos(m_state, m_adapter, handle) - *initialHitPoint;
   return std::make_unique<UvScaleDragTracker>(
-    m_document.map(), m_state, m_adapter, handle, selector, *initialHitPoint);
+    m_document.map(), m_state, m_adapter, handle, selector, handleOffset);
 }
 
 void UvScaleTool::render(
