@@ -21,11 +21,14 @@
 
 #include "gl/Camera.h"
 #include "gl/Material.h"
+#include "gl/OrthographicCamera.h"
 #include "mdl/BrushFace.h"
+#include "mdl/BrushGeometry.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Selection.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvUtils.h"
+#include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
@@ -34,6 +37,8 @@
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
 
+#include <cmath>
+#include <limits>
 #include <ranges>
 
 namespace tb::ui
@@ -61,6 +66,47 @@ vm::vec2f snapOffsetDelta(
   }
 
   return vm::round(delta);
+}
+
+float measureAngle(
+  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& point)
+{
+  const auto origin = originInViewCoords(state, adapter);
+  return vm::mod(adapter.face()->measureUvAngle(origin, point), 360.0f);
+}
+
+float snapAngle(
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter,
+  const float angle,
+  const float distToOrigin)
+{
+  auto minDelta = std::numeric_limits<float>::max();
+
+  const auto toView = adapter.worldToView();
+  for (const auto* edge : adapter.face()->edges())
+  {
+    const auto start = vm::vec2f{toView * edge->firstVertex()->position()};
+    const auto end = vm::vec2f{toView * edge->secondVertex()->position()};
+    const auto edgeAngle = adapter.face()->measureUvAngle(start, end);
+
+    // the texture's axes align with the edge every quarter turn
+    const auto delta = angle - edgeAngle;
+    const auto deltaToQuarterTurn = delta - 90.0f * std::round(delta / 90.0f);
+    if (std::abs(deltaToQuarterTurn) < std::abs(minDelta))
+    {
+      minDelta = deltaToQuarterTurn;
+    }
+  }
+
+  // These constants and the use of POW don't have a rational -- they were just determined
+  // by trial and error.
+  const auto threshold = 150.0f / std::pow(distToOrigin, 0.8f) / state.camera.zoom();
+  if (std::abs(minDelta) < threshold)
+  {
+    return angle - minDelta;
+  }
+  return angle;
 }
 
 } // namespace
@@ -183,6 +229,13 @@ vm::vec3d BrushFaceUvAdapter::defaultOrigin(const gl::Camera& camera) const
   return viewToWorld() * vm::vec3d{vm::vec2f{originFace}};
 }
 
+bool BrushFaceUvAdapter::canTransform() const
+{
+  contract_pre(valid());
+
+  return face()->uvAttributes().valid();
+}
+
 vm::vec2f BrushFaceUvAdapter::translate(
   mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, const bool snap) const
 {
@@ -211,6 +264,46 @@ vm::vec2f BrushFaceUvAdapter::translate(
     });
 
   return vm::vec2f{texelsToView * vm::vec3d{snapped}};
+}
+
+vm::vec3d BrushFaceUvAdapter::rotate(
+  mdl::Map& map,
+  const UvViewState& state,
+  const vm::vec3d& from,
+  const vm::vec3d& to,
+  const bool snap) const
+{
+  contract_pre(canTransform());
+
+  const auto oldToView = worldToView();
+  const auto oldOrigin = originInViewCoords(state, *this);
+
+  const auto angle = face()->uvAttributes().rotation
+                     + measureAngle(state, *this, vm::vec2f{oldToView * to})
+                     - measureAngle(state, *this, vm::vec2f{oldToView * from});
+  const auto distToOrigin = float(vm::length(to - state.origin));
+  const auto newRotation =
+    vm::correct(snap ? snapAngle(state, *this, angle, distToOrigin) : angle, 4, 0.0f);
+
+  setBrushFaceAttributes(map, {.rotation = mdl::SetValue{newRotation}});
+
+  // Correct the offset so that the origin keeps its UV coordinates.
+  const auto newOrigin = originInViewCoords(state, *this);
+  const auto& uvAttributes = face()->uvAttributes();
+  const auto newOffset = vm::correct(
+    uvAttributes.offset + (oldOrigin - newOrigin) / uvAttributes.scale, 4, 0.0f);
+
+  setBrushFaceAttributes(
+    map,
+    {
+      .xOffset = mdl::SetValue{newOffset.x()},
+      .yOffset = mdl::SetValue{newOffset.y()},
+    });
+
+  // The view coordinates rotate with the texture, so the dragged point keeps its position
+  // relative to the origin.
+  const auto fromOrigin = oldToView * from - oldToView * state.origin;
+  return viewToWorld() * (worldToView() * state.origin + fromOrigin);
 }
 
 } // namespace tb::ui

@@ -40,9 +40,9 @@ class RenderContext;
 
 namespace ui
 {
-class BrushFaceUvAdapter;
 class GestureTracker;
 class MapDocument;
+class UvAdapter;
 struct UvViewState;
 
 class UvRotateTool : public ToolController, public Tool
@@ -53,11 +53,10 @@ public:
 private:
   MapDocument& m_document;
   const UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
+  const UvAdapter& m_adapter;
 
 public:
-  UvRotateTool(
-    MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter);
+  UvRotateTool(MapDocument& document, const UvViewState& state, const UvAdapter& adapter);
 
 private:
   Tool& tool() override;

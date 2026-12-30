@@ -33,6 +33,7 @@
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/MapFormat.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
@@ -41,12 +42,15 @@
 #include "mdl/WorldNode.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
 #include "kd/vector_utils.h"
 
 #include "vm/approx.h"
+#include "vm/scalar.h"
 
+#include <cmath>
 #include <memory>
 
 #include <catch2/catch_test_macros.hpp>
@@ -57,7 +61,8 @@ namespace tb::ui
 TEST_CASE("BrushFaceUvAdapter")
 {
   auto fixture = mdl::MapFixture{};
-  auto& map = fixture.create();
+  // shearing is only supported for the Valve UV coordinate system
+  auto& map = fixture.create({.mapFormat = mdl::MapFormat::Valve});
 
   auto builder = mdl::BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
   auto brush = builder.createCuboid(vm::bbox3d{16.0}, "material") | kdl::value();
@@ -73,6 +78,26 @@ TEST_CASE("BrushFaceUvAdapter")
   const auto bottomFaceHandle = mdl::BrushFaceHandle{*brushNode, bottomFaceIndex};
 
   auto adapter = BrushFaceUvAdapter{};
+
+  auto camera = gl::OrthographicCamera{
+    1.0f,
+    8000.0f,
+    gl::Camera::Viewport{0, 0, 1024, 768},
+    vm::vec3f{0, 0, 100},
+    vm::vec3f{0, 0, -1},
+    vm::vec3f{0, 1, 0}};
+  auto state = UvViewState{.camera = camera};
+
+  const auto setUvAttributes = [&](const vm::vec2f& offset, const vm::vec2f& scale) {
+    mdl::setBrushFaceAttributes(
+      map,
+      {
+        .xOffset = mdl::SetValue{offset.x()},
+        .yOffset = mdl::SetValue{offset.y()},
+        .xScale = mdl::SetValue{scale.x()},
+        .yScale = mdl::SetValue{scale.y()},
+      });
+  };
 
   SECTION("update")
   {
@@ -139,28 +164,8 @@ TEST_CASE("BrushFaceUvAdapter")
 
   SECTION("translate")
   {
-    auto camera = gl::OrthographicCamera{
-      1.0f,
-      8000.0f,
-      gl::Camera::Viewport{0, 0, 1024, 768},
-      vm::vec3f{0, 0, 100},
-      vm::vec3f{0, 0, -1},
-      vm::vec3f{0, 1, 0}};
-    const auto state = UvViewState{.camera = camera};
-
     mdl::selectBrushFaces(map, {topFaceHandle});
     adapter.update(map.selection());
-
-    const auto setUvAttributes = [&](const vm::vec2f& offset, const vm::vec2f& scale) {
-      mdl::setBrushFaceAttributes(
-        map,
-        {
-          .xOffset = mdl::SetValue{offset.x()},
-          .yOffset = mdl::SetValue{offset.y()},
-          .xScale = mdl::SetValue{scale.x()},
-          .yScale = mdl::SetValue{scale.y()},
-        });
-    };
 
     SECTION("without a texture")
     {
@@ -209,6 +214,66 @@ TEST_CASE("BrushFaceUvAdapter")
         adapter.translate(map, state, vm::vec2f{4, 0}, true)
         == vm::approx{vm::vec2f{4.5f, 0}});
       CHECK(adapter.face()->uvAttributes().offset == vm::approx{vm::vec2f{8, 20.25f}});
+    }
+  }
+
+  SECTION("canTransform")
+  {
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+
+    CHECK(adapter.canTransform());
+
+    setUvAttributes({0, 0}, {0, 1});
+    CHECK(!adapter.canTransform());
+  }
+
+  SECTION("rotate")
+  {
+    mdl::selectBrushFaces(map, {topFaceHandle});
+    adapter.update(map.selection());
+    setUvAttributes({8, 4}, {2, 4});
+
+    state.origin = vm::vec3d{4, 8, 16};
+
+    const auto pointAt = [&](const double degrees, const double distance) {
+      const auto radians = vm::to_radians(degrees);
+      return state.origin + distance * vm::vec3d{std::cos(radians), std::sin(radians), 0};
+    };
+
+    const auto oldOrigin = originInTexelCoords(state, adapter);
+
+    SECTION("rotates by the angle between the points if not snapping")
+    {
+      CHECK(
+        adapter.rotate(map, state, pointAt(10, 16), pointAt(40, 8), false)
+        == vm::approx{pointAt(40, 16), 0.001});
+      CHECK(adapter.face()->uvAttributes().rotation == vm::approx{330.0f, 0.001f});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOrigin, 0.001f});
+    }
+
+    SECTION("snaps to the face's edges and returns the snapped point")
+    {
+      CHECK(
+        adapter.rotate(map, state, pointAt(10, 16), pointAt(95, 16), true)
+        == vm::approx{pointAt(100, 16), 0.001});
+      CHECK(adapter.face()->uvAttributes().rotation == vm::approx{270.0f, 0.001f});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOrigin, 0.001f});
+    }
+
+    SECTION("returns the new position of the dragged texel if the UV axes are sheared")
+    {
+      REQUIRE(mdl::shearUv(map, vm::vec2f{0.6f, 0.0f}));
+
+      const auto from = pointAt(10, 16);
+      const auto oldOriginSheared = originInTexelCoords(state, adapter);
+      const auto draggedTexel = adapter.worldToTexels() * from;
+
+      const auto newPoint = adapter.rotate(map, state, from, pointAt(70, 16), false);
+      REQUIRE(newPoint != vm::approx{from});
+
+      CHECK(adapter.worldToTexels() * newPoint == vm::approx{draggedTexel, 0.001});
+      CHECK(originInTexelCoords(state, adapter) == vm::approx{oldOriginSheared, 0.001f});
     }
   }
 }

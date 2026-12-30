@@ -24,25 +24,21 @@
 #include "gl/OrthographicCamera.h"
 #include "gl/Shaders.h"
 #include "gl/VboManager.h"
-#include "mdl/BrushFace.h"
-#include "mdl/BrushGeometry.h"
 #include "mdl/Hit.h"
 #include "mdl/HitFilter.h"
 #include "mdl/Map.h"
-#include "mdl/Map_Brushes.h"
 #include "mdl/PickResult.h"
 #include "mdl/TransactionScope.h"
-#include "mdl/UpdateBrushFaceAttributes.h"
 #include "prefs/Preferences.h"
 #include "render/Circle.h"
 #include "render/RenderBatch.h"
 #include "render/RenderContext.h"
 #include "render/Renderable.h"
 #include "render/Transformation.h"
-#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
+#include "ui/UvAdapter.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
@@ -65,47 +61,11 @@ constexpr auto CenterHandleRadius = 2.5;
 constexpr auto RotateHandleRadius = 32.0;
 constexpr auto RotateHandleWidth = 5.0;
 
-float measureAngle(
-  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& point)
+std::optional<vm::vec3d> computeHitPoint(const UvAdapter& adapter, const vm::ray3d& ray)
 {
-  const auto origin = originInViewCoords(state, adapter);
-  return vm::mod(adapter.face()->measureUvAngle(origin, point), 360.0f);
-}
-
-float snapAngle(
-  const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
-  const float angle,
-  const float distToOrigin)
-{
-  auto minDelta = std::numeric_limits<float>::max();
-
-  const auto toFace =
-    adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  for (const auto* edge : adapter.face()->edges())
-  {
-    const auto startInFaceCoords = vm::vec2f{toFace * edge->firstVertex()->position()};
-    const auto endInFaceCoords = vm::vec2f{toFace * edge->secondVertex()->position()};
-    const auto edgeAngle =
-      adapter.face()->measureUvAngle(startInFaceCoords, endInFaceCoords);
-
-    // the texture's axes align with the edge every quarter turn
-    const auto delta = angle - edgeAngle;
-    const auto deltaToQuarterTurn = delta - 90.0f * std::round(delta / 90.0f);
-    if (std::abs(deltaToQuarterTurn) < std::abs(minDelta))
-    {
-      minDelta = deltaToQuarterTurn;
-    }
-  }
-
-  // These constants and the use of POW don't have a rational -- they were just determined
-  // by trial and error.
-  const auto threshold = 150.0f / std::pow(distToOrigin, 0.8f) / state.camera.zoom();
-  if (std::abs(minDelta) < threshold)
-  {
-    return angle - minDelta;
-  }
-  return angle;
+  return vm::intersect_ray_plane(ray, adapter.plane())
+         | kdl::optional_transform(
+           [&](const auto distance) { return vm::point_at_distance(ray, distance); });
 }
 
 render::Circle makeCircle(
@@ -119,7 +79,7 @@ class Render : public render::DirectRenderable
 {
 private:
   const UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
+  const UvAdapter& m_adapter;
   bool m_highlight;
   render::Circle m_center;
   render::Circle m_outer;
@@ -127,7 +87,7 @@ private:
 public:
   Render(
     const UvViewState& state,
-    const BrushFaceUvAdapter& adapter,
+    const UvAdapter& adapter,
     const float centerRadius,
     const float outerRadius,
     const bool highlight)
@@ -149,16 +109,13 @@ public:
   {
     auto& gl = renderContext.gl();
 
-    const auto fromFace =
-      m_adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-
-    const auto& boundary = m_adapter.face()->boundary();
-    const auto toPlane = vm::plane_projection_matrix(boundary.distance, boundary.normal);
+    const auto plane = m_adapter.plane();
+    const auto toPlane = vm::plane_projection_matrix(plane.distance, plane.normal);
     const auto fromPlane = vm::invert(toPlane);
 
-    const auto originPosition =
-      toPlane * fromFace * vm::vec3d{originInViewCoords(m_state, m_adapter)};
-    const auto faceCenterPosition = toPlane * m_adapter.face()->boundsCenter();
+    const auto originPosition = toPlane * m_adapter.viewToWorld()
+                                * vm::vec3d{originInViewCoords(m_state, m_adapter)};
+    const auto centerPosition = toPlane * m_adapter.center();
 
     const auto& handleColor = pref(Preferences::HandleColor);
     const auto& highlightColor = pref(Preferences::SelectedHandleColor);
@@ -176,7 +133,7 @@ public:
     }
 
     {
-      const auto translation = vm::translation_matrix(vm::vec3d{faceCenterPosition});
+      const auto translation = vm::translation_matrix(vm::vec3d{centerPosition});
       const auto centerTransform = render::MultiplyModelMatrix{
         renderContext.transformation(), vm::mat4x4f{translation}};
       shader.set("Color", highlightColor);
@@ -190,71 +147,33 @@ class UvRotateDragTracker : public GestureTracker
 private:
   mdl::Map& m_map;
   const UvViewState& m_state;
-  const BrushFaceUvAdapter& m_adapter;
-  float m_initialAngle;
+  const UvAdapter& m_adapter;
+  vm::vec3d m_lastPoint;
 
 public:
   UvRotateDragTracker(
     mdl::Map& map,
     const UvViewState& state,
-    const BrushFaceUvAdapter& adapter,
-    const float initialAngle)
+    const UvAdapter& adapter,
+    const vm::vec3d& initialPoint)
     : m_map{map}
     , m_state{state}
     , m_adapter{adapter}
-    , m_initialAngle{initialAngle}
+    , m_lastPoint{initialPoint}
   {
     m_map.startTransaction("Rotate UV", mdl::TransactionScope::LongRunning);
   }
 
   bool update(const InputState& inputState) override
   {
-    contract_pre(m_adapter.valid());
+    const auto snap = !inputState.modifierKeysDown(ModifierKeys::CtrlCmd);
 
-    const auto& boundary = m_adapter.face()->boundary();
-    const auto& pickRay = inputState.pickRay();
-    const auto curPointDistance = vm::intersect_ray_plane(pickRay, boundary);
-    const auto curPoint = vm::point_at_distance(pickRay, *curPointDistance);
-    const auto distToOrigin = vm::length(curPoint - m_state.origin);
-
-    const auto toFaceOld =
-      m_adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-    const auto toWorld =
-      m_adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-
-    const auto curPointInFaceCoords = vm::vec2f{toFaceOld * curPoint};
-    const auto curAngle = measureAngle(m_state, m_adapter, curPointInFaceCoords);
-
-    const auto angle = curAngle - m_initialAngle;
-    const auto snappedAngle = vm::correct(
-      !inputState.modifierKeysDown(ModifierKeys::CtrlCmd)
-        ? snapAngle(m_state, m_adapter, angle, float(distToOrigin))
-        : angle,
-      4,
-      0.0f);
-
-    const auto oldCenterInFaceCoords = originInViewCoords(m_state, m_adapter);
-    const auto oldCenterInWorldCoords = toWorld * vm::vec3d{oldCenterInFaceCoords};
-
-    setBrushFaceAttributes(m_map, {.rotation = mdl::SetValue{snappedAngle}});
-
-    // Correct the offsets.
-    const auto toFaceNew =
-      m_adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-    const auto newCenterInFaceCoords = vm::vec2f{toFaceNew * oldCenterInWorldCoords};
-
-    const auto delta = (oldCenterInFaceCoords - newCenterInFaceCoords)
-                       / m_adapter.face()->uvAttributes().scale;
-    const auto newOffset =
-      vm::correct(m_adapter.face()->uvAttributes().offset + delta, 4, 0.0f);
-
-    setBrushFaceAttributes(
+    m_lastPoint = m_adapter.rotate(
       m_map,
-      {
-        .xOffset = mdl::SetValue{newOffset.x()},
-        .yOffset = mdl::SetValue{newOffset.y()},
-      });
-
+      m_state,
+      m_lastPoint,
+      *computeHitPoint(m_adapter, inputState.pickRay()),
+      snap);
     return true;
   }
 
@@ -270,46 +189,25 @@ public:
   }
 };
 
-std::optional<vm::vec2f> hitPointInFaceCoords(
-  const BrushFaceUvAdapter& adapter, const InputState& inputState)
+std::optional<vm::vec3d> computeInitialPoint(
+  const UvAdapter& adapter, const InputState& inputState)
 {
   using namespace mdl::HitFilters;
-
-  const auto toFace =
-    adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
 
   const auto& angleHandleHit =
     inputState.pickResult().first(type(UvRotateTool::AngleHandleHitType));
   if (angleHandleHit.isMatch())
   {
-    return vm::vec2f{toFace * angleHandleHit.hitPoint()};
+    return angleHandleHit.hitPoint();
   }
 
   if (inputState.modifierKeysPressed(ModifierKeys::CtrlCmd))
   {
     // If Ctrl is pressed, allow starting the drag anywhere, not just on the handle
-    const auto& boundary = adapter.face()->boundary();
-    const auto& pickRay = inputState.pickRay();
-    return vm::intersect_ray_plane(pickRay, boundary)
-           | kdl::optional_transform([&](const auto distanceToFace) {
-               const auto hitPoint = vm::point_at_distance(pickRay, distanceToFace);
-               return vm::vec2f{toFace * hitPoint};
-             });
+    return computeHitPoint(adapter, inputState.pickRay());
   }
 
   return std::nullopt;
-}
-
-std::optional<float> computeInitialAngle(
-  const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
-  const InputState& inputState)
-{
-  return hitPointInFaceCoords(adapter, inputState)
-         | kdl::optional_transform([&](const auto& point) {
-             return measureAngle(state, adapter, point)
-                    - adapter.face()->uvAttributes().rotation;
-           });
 }
 
 } // namespace
@@ -317,7 +215,7 @@ std::optional<float> computeInitialAngle(
 const mdl::HitType::Type UvRotateTool::AngleHandleHitType = mdl::HitType::freeType();
 
 UvRotateTool::UvRotateTool(
-  MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter)
+  MapDocument& document, const UvViewState& state, const UvAdapter& adapter)
   : ToolController{}
   , Tool{true}
   , m_document{document}
@@ -343,19 +241,17 @@ void UvRotateTool::pick(const InputState& inputState, mdl::PickResult& pickResul
     return;
   }
 
-  const auto& boundary = m_adapter.face()->boundary();
+  const auto plane = m_adapter.plane();
 
   const auto& pickRay = inputState.pickRay();
-  if (const auto distanceToFace = vm::intersect_ray_plane(pickRay, boundary))
+  if (const auto distance = vm::intersect_ray_plane(pickRay, plane))
   {
-    const auto hitPoint = vm::point_at_distance(pickRay, *distanceToFace);
+    const auto hitPoint = vm::point_at_distance(pickRay, *distance);
 
-    const auto fromFace =
-      m_adapter.face()->fromUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-    const auto toPlane = vm::plane_projection_matrix(boundary.distance, boundary.normal);
+    const auto toPlane = vm::plane_projection_matrix(plane.distance, plane.normal);
 
-    const auto originOnPlane =
-      toPlane * fromFace * vm::vec3d{originInViewCoords(m_state, m_adapter)};
+    const auto originOnPlane = toPlane * m_adapter.viewToWorld()
+                               * vm::vec3d{originInViewCoords(m_state, m_adapter)};
     const auto hitPointOnPlane = toPlane * hitPoint;
 
     const auto zoom = double(m_state.camera.zoom());
@@ -363,8 +259,7 @@ void UvRotateTool::pick(const InputState& inputState, mdl::PickResult& pickResul
       vm::abs(RotateHandleRadius / zoom - vm::distance(hitPointOnPlane, originOnPlane));
     if (error <= RotateHandleWidth / zoom)
     {
-      pickResult.addHit(
-        mdl::Hit{AngleHandleHitType, *distanceToFace, hitPoint, 0, error});
+      pickResult.addHit(mdl::Hit{AngleHandleHitType, *distance, hitPoint, 0, error});
     }
   }
 }
@@ -382,19 +277,19 @@ std::unique_ptr<GestureTracker> UvRotateTool::doAcceptMouseDrag(
     return nullptr;
   }
 
-  if (!m_adapter.face()->uvAttributes().valid())
+  if (!m_adapter.canTransform())
   {
     return nullptr;
   }
 
-  const auto initialAngle = computeInitialAngle(m_state, m_adapter, inputState);
-  if (!initialAngle)
+  const auto initialPoint = computeInitialPoint(m_adapter, inputState);
+  if (!initialPoint)
   {
     return nullptr;
   }
 
   return std::make_unique<UvRotateDragTracker>(
-    m_document.map(), m_state, m_adapter, *initialAngle);
+    m_document.map(), m_state, m_adapter, *initialPoint);
 }
 
 void UvRotateTool::render(
@@ -402,9 +297,7 @@ void UvRotateTool::render(
 {
   using namespace mdl::HitFilters;
 
-  if (
-    inputState.anyToolDragging() || !m_adapter.valid()
-    || !m_adapter.face()->uvAttributes().valid())
+  if (inputState.anyToolDragging() || !m_adapter.valid() || !m_adapter.canTransform())
   {
     return;
   }

@@ -68,12 +68,28 @@ public:
   vm::vec3d defaultOrigin(const gl::Camera& camera) const override;
 
   /**
+   * Returns false if the face's UV attributes are invalid, e.g. if its UV scale is 0.
+   */
+  bool canTransform() const override;
+
+  /**
    * Moves the texture on the face by changing the face's UV offset.
    */
   vm::vec2f translate(
     mdl::Map& map,
     const UvViewState& state,
     const vm::vec2f& delta,
+    bool snap) const override;
+
+  /**
+   * Rotates the texture on the face by changing the face's UV rotation and offset. The
+   * rotation snaps such that the texture's axes align with the face's edges.
+   */
+  vm::vec3d rotate(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
     bool snap) const override;
 };
 

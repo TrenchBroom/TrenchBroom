@@ -122,6 +122,11 @@ public:
   virtual vm::vec3d defaultOrigin(const gl::Camera& camera) const = 0;
 
   /**
+   * Indicates whether the target's UV coordinates can be rotated, scaled and sheared.
+   */
+  virtual bool canTransform() const = 0;
+
+  /**
    * Changes the target's UV coordinates such that whatever the user drags in the view
    * moves by the given delta.
    *
@@ -134,6 +139,28 @@ public:
    */
   virtual vm::vec2f translate(
     mdl::Map& map, const UvViewState& state, const vm::vec2f& delta, bool snap) const = 0;
+
+  /**
+   * Changes the target's UV coordinates such that whatever the user drags in the view
+   * rotates about the origin. Requires canTransform().
+   *
+   * The points are in world coordinates because rotating the UV coordinates of a face
+   * also rotates its view coordinates.
+   *
+   * @param map the map that contains the target
+   * @param state the state of the view
+   * @param from the point that the user drags
+   * @param to the point to rotate towards
+   * @param snap whether to snap the rotation
+   * @return the point that the dragged point was moved to, which may not be in the
+   * direction of the given point, e.g. if the rotation was snapped
+   */
+  virtual vm::vec3d rotate(
+    mdl::Map& map,
+    const UvViewState& state,
+    const vm::vec3d& from,
+    const vm::vec3d& to,
+    bool snap) const = 0;
 };
 
 } // namespace ui
