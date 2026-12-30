@@ -22,11 +22,12 @@
 #include "base/NotifierConnection.h"
 #include "gl/OrthographicCamera.h"
 #include "mdl/PickResult.h"
-#include "ui/BrushFaceUvAdapter.h"
 #include "ui/RenderView.h"
 #include "ui/ToolBox.h"
 #include "ui/ToolBoxConnector.h"
 #include "ui/UvViewState.h"
+
+#include <memory>
 
 class QWidget;
 
@@ -43,6 +44,7 @@ namespace ui
 {
 class AppController;
 class MapDocument;
+class UvAdapter;
 class UvRotateTool;
 class UvOriginTool;
 class UvScaleTool;
@@ -62,7 +64,7 @@ private:
   MapDocument& m_document;
 
   gl::OrthographicCamera m_camera;
-  BrushFaceUvAdapter m_adapter;
+  std::unique_ptr<UvAdapter> m_adapter;
   UvViewState m_state;
 
   ToolBox m_toolBox;
@@ -70,7 +72,11 @@ private:
   NotifierConnection m_notifierConnection;
 
 public:
-  UvView(AppController& appController, MapDocument& document);
+  UvView(
+    AppController& appController,
+    MapDocument& document,
+    std::unique_ptr<UvAdapter> adapter);
+  ~UvView() override;
 
   void setSubDivisions(const vm::vec2i& subDivisions);
 
@@ -91,9 +97,6 @@ private:
   void renderMaterial(
     render::RenderContext& renderContext, render::RenderBatch& renderBatch);
 
-  void renderFace(render::RenderContext& renderContext, render::RenderBatch& renderBatch);
-  void renderUvAxes(
-    render::RenderContext& renderContext, render::RenderBatch& renderBatch);
   void renderToolBox(
     render::RenderContext& renderContext, render::RenderBatch& renderBatch);
 

@@ -33,9 +33,11 @@
 #include "mdl/LayerNode.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/UvViewState.h"
@@ -177,6 +179,22 @@ TEST_CASE("UvViewUtils")
 
     setOriginInViewCoords(state, adapter, vm::vec2f{10, 20});
     CHECK(originInViewCoords(state, adapter) == vm::vec2f{10, 20});
+  }
+
+  SECTION("texelSizeInViewCoords")
+  {
+    selectFace(faceHandle);
+    CHECK(texelSizeInViewCoords(adapter) == vm::approx{vm::vec2f{1, 1}});
+
+    REQUIRE(mdl::setBrushFaceAttributes(
+      map,
+      {
+        .xOffset = mdl::SetValue{8.0f},
+        .rotation = mdl::SetValue{30.0f},
+        .xScale = mdl::SetValue{2.0f},
+        .yScale = mdl::SetValue{-0.5f},
+      }));
+    CHECK(texelSizeInViewCoords(adapter) == vm::approx{vm::vec2f{2, -0.5f}});
   }
 
   SECTION("hitPointInWorldCoords")

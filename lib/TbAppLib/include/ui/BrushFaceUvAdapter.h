@@ -122,6 +122,11 @@ public:
     const vm::vec3d& to,
     const vm::vec2b& axes,
     bool snap) const override;
+
+  void renderTarget(
+    const UvViewState& state, render::RenderBatch& renderBatch) const override;
+  void renderUvAxes(
+    const UvViewState& state, render::RenderBatch& renderBatch) const override;
 };
 
 } // namespace ui

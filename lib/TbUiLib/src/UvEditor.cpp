@@ -31,10 +31,13 @@
 #include "mdl/Map_Brushes.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "ui/BitmapButton.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/MapDocument.h"
 #include "ui/QStyleUtils.h"
 #include "ui/UvView.h"
 #include "ui/ViewConstants.h"
+
+#include <memory>
 
 namespace tb::ui
 {
@@ -66,7 +69,8 @@ void UvEditor::updateButtons()
 
 void UvEditor::createGui(AppController& appController)
 {
-  m_uvView = new UvView{appController, m_document};
+  m_uvView =
+    new UvView{appController, m_document, std::make_unique<BrushFaceUvAdapter>()};
 
   m_resetUvButton = createBitmapButton("ResetUV.svg", tr("Reset UV alignment"), this);
   m_resetUvToWorldButton = createBitmapButton(

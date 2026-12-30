@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "base/Color.h"
 #include "mdl/HitType.h"
 
 #include "vm/ray.h"
@@ -28,6 +29,11 @@
 
 namespace tb
 {
+namespace gl
+{
+class Texture;
+} // namespace gl
+
 namespace mdl
 {
 class PickResult;
@@ -59,6 +65,12 @@ vm::vec2f originInViewCoords(const UvViewState& state, const UvAdapter& adapter)
 vm::vec2f originInTexelCoords(const UvViewState& state, const UvAdapter& adapter);
 void setOriginInViewCoords(
   UvViewState& state, const UvAdapter& adapter, const vm::vec2f& originInViewCoords);
+
+/**
+ * Returns the width and height of a texel in view coordinates. They are negative if the
+ * axes of the texel coordinates and the view coordinates have opposite directions.
+ */
+vm::vec2f texelSizeInViewCoords(const UvAdapter& adapter);
 
 /**
  * Returns the point where the given ray hits the adapter's plane in world coordinates.
@@ -104,6 +116,13 @@ void computeScaleHandleVertices(
   vm::vec3d& x2,
   vm::vec3d& y1,
   vm::vec3d& y2);
+
+/**
+ * Chooses a light overlay color on dark textures and a dark one on bright textures, so UV
+ * view overlays stay visible on any texture (mirrors the adaptive grid). The UV view
+ * shows a single texture, so a decision from its average color is stable.
+ */
+RgbaF adaptiveOverlayColor(const gl::Texture* texture, float alpha);
 
 } // namespace ui
 } // namespace tb

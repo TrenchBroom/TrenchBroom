@@ -40,6 +40,11 @@ class Map;
 class Selection;
 } // namespace mdl
 
+namespace render
+{
+class RenderBatch;
+} // namespace render
+
 namespace ui
 {
 struct UvViewState;
@@ -217,6 +222,18 @@ public:
     const vm::vec3d& to,
     const vm::vec2b& axes,
     bool snap) const = 0;
+
+  /**
+   * Renders the target. The view renders the handles of its tools on top.
+   */
+  virtual void renderTarget(
+    const UvViewState& state, render::RenderBatch& renderBatch) const = 0;
+
+  /**
+   * Renders the axes of the target's UV coordinates on top of the handles.
+   */
+  virtual void renderUvAxes(
+    const UvViewState& state, render::RenderBatch& renderBatch) const = 0;
 };
 
 } // namespace ui

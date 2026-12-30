@@ -19,15 +19,21 @@
 
 #include "ui/BrushFaceUvAdapter.h"
 
+#include "base/PreferenceManager.h"
 #include "gl/Camera.h"
 #include "gl/Material.h"
 #include "gl/OrthographicCamera.h"
+#include "gl/PrimType.h"
+#include "gl/VertexArray.h"
+#include "gl/VertexType.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushGeometry.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Selection.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvUtils.h"
+#include "prefs/Preferences.h"
+#include "render/EdgeRenderer.h"
 #include "ui/UvViewState.h"
 #include "ui/UvViewUtils.h"
 
@@ -486,6 +492,54 @@ void BrushFaceUvAdapter::shear(
     shearUv(map, selectedFactors);
     moveOriginToTexelCoords(map, state, *this, oldOriginInTexelCoords);
   }
+}
+
+void BrushFaceUvAdapter::renderTarget(
+  const UvViewState&, render::RenderBatch& renderBatch) const
+{
+  using Vertex = gl::VertexTypes::P3::Vertex;
+
+  contract_pre(valid());
+
+  auto edgeVertices = face()->vertices() | std::views::transform([](const auto* vertex) {
+                        return Vertex{vm::vec3f{vertex->position()}};
+                      })
+                      | kdl::ranges::to<std::vector>();
+
+  auto edgeRenderer = render::DirectEdgeRenderer{
+    gl::VertexArray::move(std::move(edgeVertices)), gl::PrimType::LineLoop};
+
+  const auto edgeColor = adaptiveOverlayColor(gl::getTexture(material()), 1.0f);
+  edgeRenderer.renderOnTop(renderBatch, edgeColor, 2.5f);
+}
+
+void BrushFaceUvAdapter::renderUvAxes(
+  const UvViewState& state, render::RenderBatch& renderBatch) const
+{
+  using Vertex = gl::VertexTypes::P3C4::Vertex;
+
+  contract_pre(valid());
+
+  const auto& normal = face()->boundary().normal;
+  const auto uAxis =
+    vm::vec3f{face()->uAxis() - vm::dot(face()->uAxis(), normal) * normal};
+  const auto vAxis =
+    vm::vec3f{face()->vAxis() - vm::dot(face()->vAxis(), normal) * normal};
+  const auto centerPosition = vm::vec3f{center()};
+
+  const auto length = 32.0f / state.camera.zoom();
+  const auto xAxisColor = pref(Preferences::XAxisColor).to<RgbaF>().toVec();
+  const auto yAxisColor = pref(Preferences::YAxisColor).to<RgbaF>().toVec();
+
+  auto edgeRenderer = render::DirectEdgeRenderer{
+    gl::VertexArray::move(std::vector{
+      Vertex{centerPosition, xAxisColor},
+      Vertex{centerPosition + length * uAxis, xAxisColor},
+      Vertex{centerPosition, yAxisColor},
+      Vertex{centerPosition + length * vAxis, yAxisColor},
+    }),
+    gl::PrimType::Lines};
+  edgeRenderer.renderOnTop(renderBatch, 2.0f);
 }
 
 } // namespace tb::ui
