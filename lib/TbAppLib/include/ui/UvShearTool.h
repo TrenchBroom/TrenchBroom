@@ -27,9 +27,10 @@
 
 namespace tb::ui
 {
+class BrushFaceUvAdapter;
 class GestureTracker;
 class MapDocument;
-class UvViewHelper;
+struct UvViewState;
 
 class UvShearTool : public ToolController, public Tool
 {
@@ -39,10 +40,12 @@ private:
 
 private:
   MapDocument& m_document;
-  UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const BrushFaceUvAdapter& m_adapter;
 
 public:
-  UvShearTool(MapDocument& document, UvViewHelper& helper);
+  UvShearTool(
+    MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter);
 
 private:
   Tool& tool() override;

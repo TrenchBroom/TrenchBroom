@@ -23,10 +23,11 @@
 #include "gl/OrthographicCamera.h"
 #include "mdl/HitType.h"
 #include "mdl/PickResult.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/RenderView.h"
 #include "ui/ToolBox.h"
 #include "ui/ToolBoxConnector.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
 
 class QWidget;
 
@@ -65,7 +66,8 @@ private:
   MapDocument& m_document;
 
   gl::OrthographicCamera m_camera;
-  UvViewHelper m_helper;
+  BrushFaceUvAdapter m_adapter;
+  UvViewState m_state;
 
   ToolBox m_toolBox;
 

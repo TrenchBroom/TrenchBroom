@@ -28,10 +28,12 @@
 #include "mdl/PickResult.h"
 #include "mdl/TransactionScope.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
 #include "kd/optional_utils.h"
@@ -48,16 +50,17 @@ namespace
 {
 
 std::optional<vm::vec2f> getHit(
-  const UvViewHelper& helper,
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter,
   const vm::vec3d& uAxis,
   const vm::vec3d& vAxis,
   const vm::ray3d& pickRay)
 {
-  const auto& boundary = helper.face()->boundary();
+  const auto& boundary = adapter.face()->boundary();
   return vm::intersect_ray_plane(pickRay, boundary)
          | kdl::optional_transform([&](const auto distance) {
              const auto hitPoint = vm::point_at_distance(pickRay, distance);
-             const auto hitVec = hitPoint - helper.origin();
+             const auto hitVec = hitPoint - state.origin;
              return vm::vec2f{
                float(vm::dot(hitVec, uAxis)), float(vm::dot(hitVec, vAxis))};
            });
@@ -66,12 +69,12 @@ std::optional<vm::vec2f> getHit(
 /**
  * Return the face's edge vectors in UV coordinates.
  */
-std::vector<vm::vec2f> getEdgeVectorsUv(const UvViewHelper& helper)
+std::vector<vm::vec2f> getEdgeVectorsUv(const BrushFaceUvAdapter& adapter)
 {
-  if (const auto* face = helper.face())
+  if (const auto* face = adapter.face())
   {
     const auto toUv =
-      helper.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{0, 0});
+      adapter.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{0, 0});
     return face->edges() | std::views::transform([&](const auto* edge) {
              const auto& segment3d = edge->segment();
              return vm::vec2f{toUv * segment3d.end()}
@@ -96,9 +99,10 @@ float snapShearFactors(
   const float factor,
   const float orthogonalOffset,
   const vm::axis::type axis,
-  const UvViewHelper& helper)
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter)
 {
-  const auto edgeVectors = getEdgeVectorsUv(helper);
+  const auto edgeVectors = getEdgeVectorsUv(adapter);
   const auto snappedFactors = getSnappedShearFactors(edgeVectors, axis);
 
   const auto absDiff = [&](const auto& x) { return vm::abs(x - factor); };
@@ -107,16 +111,19 @@ float snapShearFactors(
     snappedFactors,
     [&](const auto& lhs, const auto& rhs) { return absDiff(lhs) < absDiff(rhs); });
 
-  const auto threshold = 10.0f / vm::abs(orthogonalOffset) / helper.camera().zoom();
+  const auto threshold = 10.0f / vm::abs(orthogonalOffset) / state.camera.zoom();
   return it != snappedFactors.end() && absDiff(*it) < threshold ? *it : factor;
 }
 
 vm::vec2f snapShearFactors(
-  const vm::vec2f& factors, const vm::vec2f& offset, const UvViewHelper& helper)
+  const vm::vec2f& factors,
+  const vm::vec2f& offset,
+  const UvViewState& state,
+  const BrushFaceUvAdapter& adapter)
 {
   return vm::vec2f{
-    snapShearFactors(factors.x(), offset.x(), vm::axis::x, helper),
-    snapShearFactors(factors.y(), offset.y(), vm::axis::y, helper),
+    snapShearFactors(factors.x(), offset.x(), vm::axis::x, state, adapter),
+    snapShearFactors(factors.y(), offset.y(), vm::axis::y, state, adapter),
   };
 }
 
@@ -132,7 +139,8 @@ class UvShearDragTracker : public GestureTracker
 {
 private:
   mdl::Map& m_map;
-  const UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const BrushFaceUvAdapter& m_adapter;
   vm::vec2b m_selector;
   vm::vec3d m_uAxis;
   vm::vec3d m_vAxis;
@@ -141,13 +149,15 @@ private:
 public:
   UvShearDragTracker(
     mdl::Map& map,
-    const UvViewHelper& helper,
+    const UvViewState& state,
+    const BrushFaceUvAdapter& adapter,
     const vm::vec2b& selector,
     const vm::vec3d& uAxis,
     const vm::vec3d& vAxis,
     const vm::vec2f& initialHit)
     : m_map{map}
-    , m_helper{helper}
+    , m_state{state}
+    , m_adapter{adapter}
     , m_selector{selector}
     , m_uAxis{uAxis}
     , m_vAxis{vAxis}
@@ -160,7 +170,8 @@ public:
   {
     m_map.rollbackTransaction();
 
-    const auto currentHit = getHit(m_helper, m_uAxis, m_vAxis, inputState.pickRay());
+    const auto currentHit =
+      getHit(m_state, m_adapter, m_uAxis, m_vAxis, inputState.pickRay());
     if (!currentHit)
     {
       return false;
@@ -175,26 +186,26 @@ public:
 
     const auto snappedFactors = selectShearFactors(
       !inputState.modifierKeysDown(ModifierKeys::CtrlCmd)
-        ? snapShearFactors(factors, *currentHit, m_helper)
+        ? snapShearFactors(factors, *currentHit, m_state, m_adapter)
         : factors,
       m_selector);
 
     if (!vm::is_zero(snappedFactors, vm::Cf::almost_zero()))
     {
-      const auto origin = m_helper.origin();
+      const auto origin = m_state.origin;
       const auto oldOriginUv = vm::vec2f{
-        m_helper.face()->toUvCoordSystemMatrix(
-          vm::vec2f{0, 0}, m_helper.face()->uvAttributes().scale)
+        m_adapter.face()->toUvCoordSystemMatrix(
+          vm::vec2f{0, 0}, m_adapter.face()->uvAttributes().scale)
         * origin};
 
       shearUv(m_map, snappedFactors);
 
       const auto newOriginUv = vm::vec2f{
-        m_helper.face()->toUvCoordSystemMatrix(
-          vm::vec2f{0, 0}, m_helper.face()->uvAttributes().scale)
+        m_adapter.face()->toUvCoordSystemMatrix(
+          vm::vec2f{0, 0}, m_adapter.face()->uvAttributes().scale)
         * origin};
       const auto newOffset =
-        m_helper.face()->uvAttributes().offset + oldOriginUv - newOriginUv;
+        m_adapter.face()->uvAttributes().offset + oldOriginUv - newOriginUv;
 
       setBrushFaceAttributes(
         m_map,
@@ -217,11 +228,13 @@ public:
 const mdl::HitType::Type UvShearTool::XHandleHitType = mdl::HitType::freeType();
 const mdl::HitType::Type UvShearTool::YHandleHitType = mdl::HitType::freeType();
 
-UvShearTool::UvShearTool(MapDocument& document, UvViewHelper& helper)
+UvShearTool::UvShearTool(
+  MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter)
   : ToolController{}
   , Tool{true}
   , m_document{document}
-  , m_helper{helper}
+  , m_state{state}
+  , m_adapter{adapter}
 {
 }
 
@@ -238,9 +251,9 @@ const Tool& UvShearTool::tool() const
 void UvShearTool::pick(const InputState& inputState, mdl::PickResult& pickResult)
 {
   static const mdl::HitType::Type HitTypes[] = {XHandleHitType, YHandleHitType};
-  if (m_helper.valid())
+  if (m_adapter.valid())
   {
-    m_helper.pickUvGrid(inputState.pickRay(), HitTypes, pickResult);
+    pickUvGrid(m_state, m_adapter, inputState.pickRay(), HitTypes, pickResult);
   }
 }
 
@@ -249,7 +262,7 @@ std::unique_ptr<GestureTracker> UvShearTool::doAcceptMouseDrag(
 {
   using namespace mdl::HitFilters;
 
-  contract_pre(m_helper.valid());
+  contract_pre(m_adapter.valid());
 
   if (
     !(inputState.modifierKeysPressed(ModifierKeys::Alt)
@@ -259,7 +272,7 @@ std::unique_ptr<GestureTracker> UvShearTool::doAcceptMouseDrag(
     return nullptr;
   }
 
-  if (!m_helper.face()->uvAttributes().valid())
+  if (!m_adapter.face()->uvAttributes().valid())
   {
     return nullptr;
   }
@@ -274,9 +287,9 @@ std::unique_ptr<GestureTracker> UvShearTool::doAcceptMouseDrag(
 
   const auto selector = vm::vec2b{xHit.isMatch(), yHit.isMatch()};
 
-  const auto xAxis = m_helper.face()->uAxis();
-  const auto yAxis = m_helper.face()->vAxis();
-  const auto initialHit = getHit(m_helper, xAxis, yAxis, inputState.pickRay());
+  const auto xAxis = m_adapter.face()->uAxis();
+  const auto yAxis = m_adapter.face()->vAxis();
+  const auto initialHit = getHit(m_state, m_adapter, xAxis, yAxis, inputState.pickRay());
   if (!initialHit)
   {
     return nullptr;
@@ -290,7 +303,7 @@ std::unique_ptr<GestureTracker> UvShearTool::doAcceptMouseDrag(
   }
 
   return std::make_unique<UvShearDragTracker>(
-    m_document.map(), m_helper, selector, xAxis, yAxis, *initialHit);
+    m_document.map(), m_state, m_adapter, selector, xAxis, yAxis, *initialHit);
 }
 
 bool UvShearTool::cancel()

@@ -39,6 +39,7 @@
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
@@ -46,7 +47,8 @@
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvRotateTool.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
 
@@ -98,10 +100,11 @@ TEST_CASE("UvRotateTool")
     vm::vec3f{0, 0, 100},
     vm::vec3f{0, 0, -1},
     vm::vec3f{0, 1, 0}};
-  auto helper = UvViewHelper{camera};
-  helper.setFaceHandle(faceHandle);
+  auto adapter = BrushFaceUvAdapter{};
+  auto state = UvViewState{.camera = camera};
+  updateUvViewTarget(state, adapter, map.selection());
 
-  auto tool = UvRotateTool{document, helper};
+  auto tool = UvRotateTool{document, state, adapter};
   auto& controller = static_cast<ToolController&>(tool);
 
   // matches the private RotateHandleRadius / RotateHandleWidth constants in
@@ -114,13 +117,13 @@ TEST_CASE("UvRotateTool")
   };
 
   const auto pointOnRing = [&] {
-    const auto zoom = double(helper.camera().zoom());
-    return helper.origin() + vm::vec3d{RotateHandleRadius / zoom, 0, 0};
+    const auto zoom = double(state.camera.zoom());
+    return state.origin + vm::vec3d{RotateHandleRadius / zoom, 0, 0};
   };
 
   const auto inputStateFor = [&](const vm::ray3d& ray) {
     auto inputState = InputState{0.0f, 0.0f};
-    inputState.setPickRequest(PickRequest{ray, helper.camera()});
+    inputState.setPickRequest(PickRequest{ray, state.camera});
     auto pickResult = mdl::PickResult{};
     controller.pick(inputState, pickResult);
     inputState.setPickResult(std::move(pickResult));
@@ -139,11 +142,12 @@ TEST_CASE("UvRotateTool")
 
   SECTION("pick")
   {
-    SECTION("with an invalid helper, nothing is hit")
+    SECTION("with an invalid adapter, nothing is hit")
     {
       auto emptyCamera = gl::OrthographicCamera{};
-      auto emptyHelper = UvViewHelper{emptyCamera};
-      auto emptyTool = UvRotateTool{document, emptyHelper};
+      auto emptyAdapter = BrushFaceUvAdapter{};
+      auto emptyState = UvViewState{.camera = emptyCamera};
+      auto emptyTool = UvRotateTool{document, emptyState, emptyAdapter};
       auto& emptyController = static_cast<ToolController&>(emptyTool);
 
       auto inputState = InputState{0.0f, 0.0f};
@@ -166,7 +170,7 @@ TEST_CASE("UvRotateTool")
 
     SECTION("does not hit at the origin, far from the ring")
     {
-      const auto inputState = inputStateFor(rayAt(helper.origin()));
+      const auto inputState = inputStateFor(rayAt(state.origin));
 
       CHECK(!inputState.pickResult()
                .first(mdl::HitFilters::type(UvRotateTool::AngleHandleHitType))
@@ -177,7 +181,7 @@ TEST_CASE("UvRotateTool")
     {
       auto inputState = InputState{0.0f, 0.0f};
       inputState.setPickRequest(
-        PickRequest{vm::ray3d{{0, 0, 100}, {1, 0, 0}}, helper.camera()});
+        PickRequest{vm::ray3d{{0, 0, 100}, {1, 0, 0}}, state.camera});
       auto pickResult = mdl::PickResult{};
       controller.pick(inputState, pickResult);
 
@@ -206,7 +210,7 @@ TEST_CASE("UvRotateTool")
 
     SECTION("returns nullptr without a ring hit and without CtrlCmd")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Left);
 
       CHECK(controller.acceptMouseDrag(inputState) == nullptr);
@@ -222,7 +226,7 @@ TEST_CASE("UvRotateTool")
 
     SECTION("with CtrlCmd, starts a drag anywhere on the face")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.setModifierKeys(ModifierKeys::CtrlCmd);
       inputState.mouseDown(MouseButtons::Left);
 
@@ -239,9 +243,9 @@ TEST_CASE("UvRotateTool")
       REQUIRE(faceHandle.face().uvAttributes().rotation == 0.0f);
 
       // rotate a quarter turn around the origin
-      const auto zoom = double(helper.camera().zoom());
+      const auto zoom = double(state.camera.zoom());
       const auto quarterTurnPoint =
-        helper.origin() + vm::vec3d{0, RotateHandleRadius / zoom, 0};
+        state.origin + vm::vec3d{0, RotateHandleRadius / zoom, 0};
       auto dragInputState = inputStateFor(rayAt(quarterTurnPoint));
       dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
 
@@ -273,9 +277,9 @@ TEST_CASE("UvRotateTool")
       REQUIRE(tracker != nullptr);
 
       const auto pointOnRingAt = [&](const double degrees) {
-        const auto zoom = double(helper.camera().zoom());
+        const auto zoom = double(state.camera.zoom());
         const auto radians = vm::to_radians(degrees);
-        return helper.origin()
+        return state.origin
                + RotateHandleRadius / zoom
                    * vm::vec3d{std::cos(radians), std::sin(radians), 0};
       };

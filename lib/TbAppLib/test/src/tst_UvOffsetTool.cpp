@@ -36,6 +36,7 @@
 #include "mdl/PickResult.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
@@ -43,7 +44,8 @@
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvOffsetTool.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
 
@@ -91,10 +93,11 @@ TEST_CASE("UvOffsetTool")
     vm::vec3f{0, 0, 100},
     vm::vec3f{0, 0, -1},
     vm::vec3f{0, 1, 0}};
-  auto helper = UvViewHelper{camera};
-  helper.setFaceHandle(faceHandle);
+  auto adapter = BrushFaceUvAdapter{};
+  auto state = UvViewState{.camera = camera};
+  updateUvViewTarget(state, adapter, map.selection());
 
-  auto tool = UvOffsetTool{document, helper};
+  auto tool = UvOffsetTool{document, state, adapter};
   auto& controller = static_cast<ToolController&>(tool);
 
   // a vertical ray hits the (planar, z = 16) face exactly at (x, y, 16)
@@ -104,7 +107,7 @@ TEST_CASE("UvOffsetTool")
 
   const auto inputStateFor = [&](const vm::ray3d& ray) {
     auto inputState = InputState{0.0f, 0.0f};
-    inputState.setPickRequest(PickRequest{ray, helper.camera()});
+    inputState.setPickRequest(PickRequest{ray, state.camera});
     return inputState;
   };
 
@@ -122,7 +125,7 @@ TEST_CASE("UvOffsetTool")
   {
     SECTION("returns nullptr with a modifier key held")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.setModifierKeys(ModifierKeys::Shift);
       inputState.mouseDown(MouseButtons::Left);
 
@@ -131,7 +134,7 @@ TEST_CASE("UvOffsetTool")
 
     SECTION("returns nullptr with the wrong mouse button")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Right);
 
       CHECK(controller.acceptMouseDrag(inputState) == nullptr);
@@ -139,7 +142,7 @@ TEST_CASE("UvOffsetTool")
 
     SECTION("starts a drag anywhere on the face")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Left);
 
       CHECK(controller.acceptMouseDrag(inputState) != nullptr);
@@ -147,14 +150,14 @@ TEST_CASE("UvOffsetTool")
 
     SECTION("dragging the face pans the UV offset")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Left);
 
       auto tracker = controller.acceptMouseDrag(inputState);
       REQUIRE(tracker != nullptr);
       REQUIRE(faceHandle.face().uvAttributes().offset == vm::vec2f{0, 0});
 
-      auto dragInputState = inputStateFor(rayAt(helper.origin() + vm::vec3d{17, 0, 0}));
+      auto dragInputState = inputStateFor(rayAt(state.origin + vm::vec3d{17, 0, 0}));
       dragInputState.setModifierKeys(ModifierKeys::CtrlCmd);
       CHECK(tracker->update(dragInputState));
 
@@ -176,7 +179,7 @@ TEST_CASE("UvOffsetTool")
 
     SECTION("dragging without the snapping modifier still pans the offset")
     {
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Left);
 
       auto tracker = controller.acceptMouseDrag(inputState);
@@ -186,7 +189,7 @@ TEST_CASE("UvOffsetTool")
       // at x = -16 and x = 16 end up at u = -33 and u = -1, and the latter is close
       // enough to the grid line at u = 0 to snap the offset by another texel
       const auto dragInputState =
-        inputStateFor(rayAt(helper.origin() + vm::vec3d{17, 0, 0}));
+        inputStateFor(rayAt(state.origin + vm::vec3d{17, 0, 0}));
       CHECK(tracker->update(dragInputState));
 
       CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-16, 0});
@@ -198,14 +201,14 @@ TEST_CASE("UvOffsetTool")
       untexturedBrush.face(topFaceIndex).setMaterial(nullptr);
       brushNode->setBrush(std::move(untexturedBrush));
 
-      auto inputState = inputStateFor(rayAt(helper.origin()));
+      auto inputState = inputStateFor(rayAt(state.origin));
       inputState.mouseDown(MouseButtons::Left);
 
       auto tracker = controller.acceptMouseDrag(inputState);
       REQUIRE(tracker != nullptr);
 
       const auto dragInputState =
-        inputStateFor(rayAt(helper.origin() + vm::vec3d{20.4, 0, 0}));
+        inputStateFor(rayAt(state.origin + vm::vec3d{20.4, 0, 0}));
       CHECK(tracker->update(dragInputState));
 
       CHECK(faceHandle.face().uvAttributes().offset == vm::vec2f{-20, 0});

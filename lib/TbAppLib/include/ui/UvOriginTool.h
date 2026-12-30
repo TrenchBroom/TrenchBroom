@@ -38,8 +38,9 @@ class RenderContext;
 
 namespace ui
 {
+class BrushFaceUvAdapter;
 class GestureTracker;
-class UvViewHelper;
+struct UvViewState;
 
 class UvOriginTool : public ToolController, public Tool
 {
@@ -51,10 +52,11 @@ public:
   static const float OriginHandleRadius;
 
 private:
-  UvViewHelper& m_helper;
+  UvViewState& m_state;
+  const BrushFaceUvAdapter& m_adapter;
 
 public:
-  explicit UvOriginTool(UvViewHelper& helper);
+  UvOriginTool(UvViewState& state, const BrushFaceUvAdapter& adapter);
 
 private:
   Tool& tool() override;

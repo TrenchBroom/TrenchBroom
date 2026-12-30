@@ -38,6 +38,7 @@
 #include "mdl/PickResult.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
@@ -45,7 +46,8 @@
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvShearTool.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
 
@@ -98,15 +100,16 @@ TEST_CASE("UvShearTool")
     vm::vec3f{0, 0, 100},
     vm::vec3f{0, 0, -1},
     vm::vec3f{0, 1, 0}};
-  auto helper = UvViewHelper{camera};
-  helper.setFaceHandle(faceHandle);
+  auto adapter = BrushFaceUvAdapter{};
+  auto state = UvViewState{.camera = camera};
+  updateUvViewTarget(state, adapter, map.selection());
 
-  auto tool = UvShearTool{document, helper};
+  auto tool = UvShearTool{document, state, adapter};
   auto& controller = static_cast<ToolController&>(tool);
 
   const auto inputStateFor = [&](const vm::ray3d& ray) {
     auto inputState = InputState{0.0f, 0.0f};
-    inputState.setPickRequest(PickRequest{ray, helper.camera()});
+    inputState.setPickRequest(PickRequest{ray, state.camera});
     auto pickResult = mdl::PickResult{};
     controller.pick(inputState, pickResult);
     inputState.setPickResult(std::move(pickResult));
@@ -130,11 +133,12 @@ TEST_CASE("UvShearTool")
 
   SECTION("pick")
   {
-    SECTION("with an invalid helper, nothing is hit")
+    SECTION("with an invalid adapter, nothing is hit")
     {
       auto emptyCamera = gl::OrthographicCamera{};
-      auto emptyHelper = UvViewHelper{emptyCamera};
-      auto emptyTool = UvShearTool{document, emptyHelper};
+      auto emptyAdapter = BrushFaceUvAdapter{};
+      auto emptyState = UvViewState{.camera = emptyCamera};
+      auto emptyTool = UvShearTool{document, emptyState, emptyAdapter};
       auto& emptyController = static_cast<ToolController&>(emptyTool);
 
       auto inputState = InputState{0.0f, 0.0f};
@@ -309,7 +313,7 @@ TEST_CASE("UvShearTool")
     SECTION("returns nullptr when the handle is close to a UV axis through the origin")
     {
       // #1350: shearing there would result in very large changes
-      helper.setOriginInFaceCoords(vm::vec2f{2, 20});
+      setOriginInViewCoords(state, adapter, vm::vec2f{2, 20});
 
       auto inputState = inputStateFor(gridOriginRay);
       inputState.setModifierKeys(ModifierKeys::Alt);

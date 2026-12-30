@@ -32,7 +32,6 @@
 #include "gl/VertexArray.h"
 #include "gl/VertexType.h"
 #include "mdl/BrushFace.h"
-#include "mdl/BrushFaceHandle.h"
 #include "mdl/Grid.h"
 #include "mdl/Map.h"
 #include "prefs/Preferences.h"
@@ -48,6 +47,7 @@
 #include "ui/UvRotateTool.h"
 #include "ui/UvScaleTool.h"
 #include "ui/UvShearTool.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/to.h"
@@ -67,12 +67,14 @@ class RenderMaterial : public render::DirectRenderable
 private:
   using Vertex = gl::VertexTypes::P3NT2::Vertex;
 
-  const UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const BrushFaceUvAdapter& m_adapter;
   gl::VertexArray m_vertexArray;
 
 public:
-  explicit RenderMaterial(const UvViewHelper& helper)
-    : m_helper{helper}
+  RenderMaterial(const UvViewState& state, const BrushFaceUvAdapter& adapter)
+    : m_state{state}
+    , m_adapter{adapter}
     , m_vertexArray{gl::VertexArray::move(getVertices())}
   {
   }
@@ -80,9 +82,9 @@ public:
 private:
   std::vector<Vertex> getVertices() const
   {
-    const auto normal = vm::vec3f{m_helper.face()->boundary().normal};
+    const auto normal = vm::vec3f{m_adapter.face()->boundary().normal};
 
-    const auto& camera = m_helper.camera();
+    const auto& camera = m_state.camera;
     const auto& v = camera.zoomedViewport();
     const auto w2 = float(v.width) / 2.0f;
     const auto h2 = float(v.height) / 2.0f;
@@ -97,10 +99,10 @@ private:
     const auto pos4 = -w2 * r - h2 * u + p;
 
     return {
-      Vertex{pos1, normal, m_helper.face()->uvCoords(vm::vec3d(pos1))},
-      Vertex{pos2, normal, m_helper.face()->uvCoords(vm::vec3d(pos2))},
-      Vertex{pos3, normal, m_helper.face()->uvCoords(vm::vec3d(pos3))},
-      Vertex{pos4, normal, m_helper.face()->uvCoords(vm::vec3d(pos4))},
+      Vertex{pos1, normal, m_adapter.face()->uvCoords(vm::vec3d(pos1))},
+      Vertex{pos2, normal, m_adapter.face()->uvCoords(vm::vec3d(pos2))},
+      Vertex{pos3, normal, m_adapter.face()->uvCoords(vm::vec3d(pos3))},
+      Vertex{pos4, normal, m_adapter.face()->uvCoords(vm::vec3d(pos4))},
     };
   }
 
@@ -113,11 +115,11 @@ private:
   {
     auto& gl = renderContext.gl();
 
-    const auto uvAttributes = m_helper.face()->uvAttributes();
+    const auto uvAttributes = m_adapter.face()->uvAttributes();
     const auto toTex =
-      m_helper.face()->toUvCoordSystemMatrix(uvAttributes.offset, uvAttributes.scale);
+      m_adapter.face()->toUvCoordSystemMatrix(uvAttributes.offset, uvAttributes.scale);
 
-    const auto* material = m_helper.face()->material();
+    const auto* material = m_adapter.face()->material();
     contract_assert(material != nullptr);
 
     const auto* texture = material->texture();
@@ -134,8 +136,8 @@ private:
     shader.set("DpiScale", renderContext.dpiScale());
     shader.set("GridScales", uvAttributes.scale);
     shader.set("GridMatrix", vm::mat4x4f{toTex});
-    shader.set("GridDivider", vm::vec2f{m_helper.subDivisions()});
-    shader.set("CameraZoom", m_helper.camera().zoom());
+    shader.set("GridDivider", vm::vec2f{m_state.subDivisions});
+    shader.set("CameraZoom", m_state.camera.zoom());
     shader.set("Material", 0);
 
     gl::setAlphaFuncUniforms(shader, material);
@@ -177,7 +179,7 @@ const mdl::HitType::Type UvView::FaceHitType = mdl::HitType::freeType();
 UvView::UvView(AppController& appController, MapDocument& document)
   : RenderView{appController}
   , m_document{document}
-  , m_helper{m_camera}
+  , m_state{.camera = m_camera}
 {
   setToolBox(m_toolBox);
   createTools();
@@ -187,17 +189,17 @@ UvView::UvView(AppController& appController, MapDocument& document)
 
 void UvView::setSubDivisions(const vm::vec2i& subDivisions)
 {
-  m_helper.setSubDivisions(subDivisions);
+  m_state.subDivisions = subDivisions;
   update();
 }
 
 void UvView::createTools()
 {
-  addToolController(std::make_unique<UvRotateTool>(m_document, m_helper));
-  addToolController(std::make_unique<UvOriginTool>(m_helper));
-  addToolController(std::make_unique<UvScaleTool>(m_document, m_helper));
-  addToolController(std::make_unique<UvShearTool>(m_document, m_helper));
-  addToolController(std::make_unique<UvOffsetTool>(m_document, m_helper));
+  addToolController(std::make_unique<UvRotateTool>(m_document, m_state, m_adapter));
+  addToolController(std::make_unique<UvOriginTool>(m_state, m_adapter));
+  addToolController(std::make_unique<UvScaleTool>(m_document, m_state, m_adapter));
+  addToolController(std::make_unique<UvShearTool>(m_document, m_state, m_adapter));
+  addToolController(std::make_unique<UvOffsetTool>(m_document, m_state, m_adapter));
   addToolController(std::make_unique<UvCameraTool>(m_camera));
 }
 
@@ -219,17 +221,9 @@ void UvView::connectObservers()
 
 void UvView::reload()
 {
-  const auto faces = m_document.map().selection().brushFaces;
-  if (faces.size() != 1)
-  {
-    m_helper.setFaceHandle(std::nullopt);
-  }
-  else
-  {
-    m_helper.setFaceHandle(faces.back());
-  }
+  updateUvViewTarget(m_state, m_adapter, m_document.map().selection());
 
-  if (m_helper.valid())
+  if (m_adapter.valid())
   {
     m_toolBox.enable();
   }
@@ -245,13 +239,13 @@ void UvView::updateViewport(int x, int y, int width, int height)
 {
   if (m_camera.setViewport({x, y, width, height}))
   {
-    m_helper.cameraViewportChanged();
+    resetZoomIfInvalid(m_state, m_adapter);
   }
 }
 
 void UvView::renderContents(gl::Gl& gl)
 {
-  if (m_helper.valid())
+  if (m_adapter.valid())
   {
     auto renderContext = render::RenderContext{
       gl, render::RenderMode::Render2D, m_camera, fontManager(), shaderManager()};
@@ -312,9 +306,9 @@ void UvView::setupGL(render::RenderContext& renderContext)
 
 void UvView::renderMaterial(render::RenderContext&, render::RenderBatch& renderBatch)
 {
-  if (getTexture(m_helper.face()->material()))
+  if (getTexture(m_adapter.face()->material()))
   {
-    renderBatch.addOneShot(std::make_unique<RenderMaterial>(m_helper));
+    renderBatch.addOneShot(std::make_unique<RenderMaterial>(m_state, m_adapter));
   }
 }
 
@@ -322,9 +316,9 @@ void UvView::renderFace(render::RenderContext&, render::RenderBatch& renderBatch
 {
   using Vertex = gl::VertexTypes::P3::Vertex;
 
-  contract_pre(m_helper.valid());
+  contract_pre(m_adapter.valid());
 
-  auto edgeVertices = m_helper.face()->vertices()
+  auto edgeVertices = m_adapter.face()->vertices()
                       | std::views::transform([](const auto* vertex) {
                           return Vertex{vm::vec3f{vertex->position()}};
                         })
@@ -334,7 +328,7 @@ void UvView::renderFace(render::RenderContext&, render::RenderBatch& renderBatch
     gl::VertexArray::move(std::move(edgeVertices)), gl::PrimType::LineLoop};
 
   const auto edgeColor =
-    adaptiveOverlayColor(getTexture(m_helper.face()->material()), 1.0f);
+    adaptiveOverlayColor(getTexture(m_adapter.face()->material()), 1.0f);
   edgeRenderer.renderOnTop(renderBatch, edgeColor, 2.5f);
 }
 
@@ -342,16 +336,16 @@ void UvView::renderUvAxes(render::RenderContext&, render::RenderBatch& renderBat
 {
   using Vertex = gl::VertexTypes::P3C4::Vertex;
 
-  contract_pre(m_helper.valid());
+  contract_pre(m_adapter.valid());
 
-  const auto& normal = m_helper.face()->boundary().normal;
+  const auto& normal = m_adapter.face()->boundary().normal;
   const auto uAxis = vm::vec3f{
-    m_helper.face()->uAxis() - vm::dot(m_helper.face()->uAxis(), normal) * normal};
+    m_adapter.face()->uAxis() - vm::dot(m_adapter.face()->uAxis(), normal) * normal};
   const auto vAxis = vm::vec3f{
-    m_helper.face()->vAxis() - vm::dot(m_helper.face()->vAxis(), normal) * normal};
-  const auto center = vm::vec3f{m_helper.face()->boundsCenter()};
+    m_adapter.face()->vAxis() - vm::dot(m_adapter.face()->vAxis(), normal) * normal};
+  const auto center = vm::vec3f{m_adapter.face()->boundsCenter()};
 
-  const auto length = 32.0f / m_helper.camera().zoom();
+  const auto length = 32.0f / m_state.camera.zoom();
 
   auto edgeRenderer = render::DirectEdgeRenderer{
     gl::VertexArray::move(std::vector{
@@ -403,12 +397,12 @@ PickRequest UvView::pickRequest(const float x, const float y) const
 mdl::PickResult UvView::pick(const vm::ray3d& pickRay) const
 {
   auto pickResult = mdl::PickResult::byDistance();
-  if (m_helper.valid())
+  if (m_adapter.valid())
   {
-    if (const auto distance = m_helper.face()->intersectWithRay(pickRay))
+    if (const auto distance = m_adapter.face()->intersectWithRay(pickRay))
     {
       const auto hitPoint = vm::point_at_distance(pickRay, *distance);
-      pickResult.addHit({UvView::FaceHitType, *distance, hitPoint, m_helper.face()});
+      pickResult.addHit({UvView::FaceHitType, *distance, hitPoint, m_adapter.face()});
     }
   }
   return pickResult;

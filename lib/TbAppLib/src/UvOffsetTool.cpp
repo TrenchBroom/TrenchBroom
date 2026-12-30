@@ -25,10 +25,12 @@
 #include "mdl/Map_Brushes.h"
 #include "mdl/TransactionScope.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/fold.h"
@@ -43,34 +45,36 @@ namespace tb::ui
 namespace
 {
 
-vm::vec2f computeHitPoint(const UvViewHelper& helper, const vm::ray3d& ray)
+vm::vec2f computeHitPoint(const BrushFaceUvAdapter& adapter, const vm::ray3d& ray)
 {
-  const auto& boundary = helper.face()->boundary();
+  const auto& boundary = adapter.face()->boundary();
 
   const auto distance = *vm::intersect_ray_plane(ray, boundary);
   const auto hitPoint = vm::point_at_distance(ray, distance);
-  const auto transform = helper.face()->toUvCoordSystemMatrix(
-    vm::vec2f{0, 0}, helper.face()->uvAttributes().scale);
+  const auto transform = adapter.face()->toUvCoordSystemMatrix(
+    vm::vec2f{0, 0}, adapter.face()->uvAttributes().scale);
   return vm::vec2f{transform * hitPoint};
 }
 
-vm::vec2f snapDelta(const UvViewHelper& helper, const vm::vec2f& delta)
+vm::vec2f snapDelta(
+  const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& delta)
 {
-  contract_pre(helper.valid());
+  contract_pre(adapter.valid());
 
-  if (gl::getTexture(helper.material()))
+  if (gl::getTexture(adapter.material()))
   {
-    const auto transform = helper.face()->toUvCoordSystemMatrix(
-      helper.face()->uvAttributes().offset - delta, helper.face()->uvAttributes().scale);
+    const auto transform = adapter.face()->toUvCoordSystemMatrix(
+      adapter.face()->uvAttributes().offset - delta,
+      adapter.face()->uvAttributes().scale);
 
     // a face always has vertices, so the fold always has a result
     const auto distance = *kdl::ranges::fold_left_first(
-      helper.face()->vertices() | std::views::transform([&](const auto& vertex) {
-        return helper.computeDistanceFromUvGrid(transform * vertex->position());
+      adapter.face()->vertices() | std::views::transform([&](const auto& vertex) {
+        return computeDistanceFromUvGrid(state, adapter, transform * vertex->position());
       }),
       [&](const auto lhs, const auto rhs) { return vm::abs_min(lhs, rhs); });
 
-    return helper.snapDelta(delta, -distance);
+    return snapDelta(state, delta, -distance);
   }
 
   return vm::round(delta);
@@ -80,33 +84,38 @@ class UvOffsetDragTracker : public GestureTracker
 {
 private:
   mdl::Map& m_map;
-  const UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const BrushFaceUvAdapter& m_adapter;
   vm::vec2f m_lastPoint;
 
 public:
   UvOffsetDragTracker(
-    mdl::Map& map, const UvViewHelper& helper, const InputState& inputState)
+    mdl::Map& map,
+    const UvViewState& state,
+    const BrushFaceUvAdapter& adapter,
+    const InputState& inputState)
     : m_map{map}
-    , m_helper{helper}
-    , m_lastPoint{computeHitPoint(m_helper, inputState.pickRay())}
+    , m_state{state}
+    , m_adapter{adapter}
+    , m_lastPoint{computeHitPoint(m_adapter, inputState.pickRay())}
   {
     m_map.startTransaction("Move UV", mdl::TransactionScope::LongRunning);
   }
 
   bool update(const InputState& inputState) override
   {
-    contract_pre(m_helper.valid());
+    contract_pre(m_adapter.valid());
 
-    const auto curPoint = computeHitPoint(m_helper, inputState.pickRay());
+    const auto curPoint = computeHitPoint(m_adapter, inputState.pickRay());
     const auto delta = curPoint - m_lastPoint;
     const auto snapped = !inputState.modifierKeysDown(ModifierKeys::CtrlCmd)
-                           ? snapDelta(m_helper, delta)
+                           ? snapDelta(m_state, m_adapter, delta)
                            : delta;
 
     const auto corrected =
-      vm::correct(m_helper.face()->uvAttributes().offset - snapped, 4, 0.0f);
+      vm::correct(m_adapter.face()->uvAttributes().offset - snapped, 4, 0.0f);
 
-    if (corrected == m_helper.face()->uvAttributes().offset)
+    if (corrected == m_adapter.face()->uvAttributes().offset)
     {
       return true;
     }
@@ -129,11 +138,13 @@ public:
 
 } // namespace
 
-UvOffsetTool::UvOffsetTool(MapDocument& document, const UvViewHelper& helper)
+UvOffsetTool::UvOffsetTool(
+  MapDocument& document, const UvViewState& state, const BrushFaceUvAdapter& adapter)
   : ToolController{}
   , Tool{true}
   , m_document{document}
-  , m_helper{helper}
+  , m_state{state}
+  , m_adapter{adapter}
 {
 }
 
@@ -150,7 +161,7 @@ const Tool& UvOffsetTool::tool() const
 std::unique_ptr<GestureTracker> UvOffsetTool::doAcceptMouseDrag(
   const InputState& inputState)
 {
-  contract_pre(m_helper.valid());
+  contract_pre(m_adapter.valid());
 
   if (
     !inputState.modifierKeysPressed(ModifierKeys::None)
@@ -159,7 +170,8 @@ std::unique_ptr<GestureTracker> UvOffsetTool::doAcceptMouseDrag(
     return nullptr;
   }
 
-  return std::make_unique<UvOffsetDragTracker>(m_document.map(), m_helper, inputState);
+  return std::make_unique<UvOffsetDragTracker>(
+    m_document.map(), m_state, m_adapter, inputState);
 }
 
 bool UvOffsetTool::cancel()

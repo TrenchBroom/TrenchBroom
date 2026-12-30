@@ -39,6 +39,7 @@
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
@@ -46,7 +47,8 @@
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvScaleTool.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+#include "ui/UvViewUtils.h"
 
 #include "kd/result.h"
 
@@ -94,15 +96,16 @@ TEST_CASE("UvScaleTool")
     vm::vec3f{0, 0, 100},
     vm::vec3f{0, 0, -1},
     vm::vec3f{0, 1, 0}};
-  auto helper = UvViewHelper{camera};
-  helper.setFaceHandle(faceHandle);
+  auto adapter = BrushFaceUvAdapter{};
+  auto state = UvViewState{.camera = camera};
+  updateUvViewTarget(state, adapter, map.selection());
 
-  auto tool = UvScaleTool{document, helper};
+  auto tool = UvScaleTool{document, state, adapter};
   auto& controller = static_cast<ToolController&>(tool);
 
   const auto inputStateFor = [&](const vm::ray3d& ray) {
     auto inputState = InputState{0.0f, 0.0f};
-    inputState.setPickRequest(PickRequest{ray, helper.camera()});
+    inputState.setPickRequest(PickRequest{ray, state.camera});
     auto pickResult = mdl::PickResult{};
     controller.pick(inputState, pickResult);
     inputState.setPickResult(std::move(pickResult));
@@ -116,11 +119,12 @@ TEST_CASE("UvScaleTool")
 
   SECTION("pick")
   {
-    SECTION("with an invalid helper, nothing is hit")
+    SECTION("with an invalid adapter, nothing is hit")
     {
       auto emptyCamera = gl::OrthographicCamera{};
-      auto emptyHelper = UvViewHelper{emptyCamera};
-      auto emptyTool = UvScaleTool{document, emptyHelper};
+      auto emptyAdapter = BrushFaceUvAdapter{};
+      auto emptyState = UvViewState{.camera = emptyCamera};
+      auto emptyTool = UvScaleTool{document, emptyState, emptyAdapter};
       auto& emptyController = static_cast<ToolController&>(emptyTool);
 
       auto inputState = InputState{0.0f, 0.0f};
@@ -182,7 +186,7 @@ TEST_CASE("UvScaleTool")
       // a handle hit is present, but the ray is parallel to the face's boundary
       auto inputState = InputState{0.0f, 0.0f};
       inputState.setPickRequest(
-        PickRequest{vm::ray3d{{0, 0, 100}, {1, 0, 0}}, helper.camera()});
+        PickRequest{vm::ray3d{{0, 0, 100}, {1, 0, 0}}, state.camera});
       auto pickResult = mdl::PickResult{};
       pickResult.addHit(
         mdl::Hit{UvScaleTool::XHandleHitType, 0.0, vm::vec3d{0, 0, 100}, 0});
