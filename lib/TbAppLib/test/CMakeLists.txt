@@ -17,6 +17,7 @@ target_sources(TbAppLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_HandleDragTracker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapDocument.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MoveHandleDragTracker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleToolController.cpp

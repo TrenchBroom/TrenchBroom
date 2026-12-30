@@ -24,6 +24,7 @@
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
 #include "mdl/AssetManager.h"
+#include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -38,6 +39,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/MaterialManager.h"
+#include "mdl/PatchNode.h"
 #include "mdl/PickResult.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAttributes.h"
@@ -47,6 +49,7 @@
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
 #include "ui/MapDocumentFixture.h"
+#include "ui/PatchUvAdapter.h"
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvScaleTool.h"
@@ -338,6 +341,72 @@ TEST_CASE("UvScaleTool")
 
       REQUIRE(inputState.pickResult().all().size() == 2u);
       CHECK(controller.acceptMouseDrag(inputState) == nullptr);
+    }
+
+    SECTION("dragging an edge of a patch's bounds scales the patch")
+    {
+      // in texel coordinates, the control points are at 0, 16 and 32
+      // clang-format off
+      auto* patchNode = mdl::addNode(map, *map.editorContext().currentLayer(), std::make_unique<mdl::PatchNode>(mdl::BezierPatch{3, 3, {
+        {{0, 0, 0}, {0, 0   }}, {{1, 0, 0}, {0.25, 0   }}, {{2, 0, 0}, {0.5, 0   }},
+        {{0, 1, 0}, {0, 0.25}}, {{1, 1, 0}, {0.25, 0.25}}, {{2, 1, 0}, {0.5, 0.25}},
+        {{0, 2, 0}, {0, 0.5 }}, {{1, 2, 0}, {0.25, 0.5 }}, {{2, 2, 0}, {0.5, 0.5 }},
+      }, "material"}));
+      // clang-format on
+      REQUIRE(patchNode->patch().material() != nullptr);
+
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {patchNode});
+
+      auto patchAdapter = PatchUvAdapter{};
+      auto patchState = UvViewState{.camera = camera};
+      updateUvViewTarget(patchState, patchAdapter, map.selection());
+      camera.setZoom(1.0f);
+
+      auto patchTool = UvScaleTool{document, patchState, patchAdapter};
+      auto& patchController = static_cast<ToolController&>(patchTool);
+
+      const auto patchInputStateFor = [&](const vm::vec2d& texelCoords) {
+        auto inputState = InputState{0.0f, 0.0f};
+        inputState.setPickRequest(PickRequest{
+          vm::ray3d{vm::vec3d{texelCoords, -100}, vm::vec3d{0, 0, 1}}, camera});
+        auto pickResult = mdl::PickResult{};
+        patchController.pick(inputState, pickResult);
+        inputState.setPickResult(std::move(pickResult));
+        return inputState;
+      };
+
+      const auto uvCoords = [&](const size_t row, const size_t col) {
+        return patchNode->patch().controlPoint(row, col).uvCoords;
+      };
+
+      REQUIRE(patchState.origin == vm::vec3d{16, 16, 0});
+
+      // two units to the left of the right edge
+      auto inputState = patchInputStateFor(vm::vec2d{30, 8});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = patchController.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      // moves the edge to u = 40, which is not close to a grid line
+      CHECK(tracker->update(patchInputStateFor(vm::vec2d{38, 20})));
+      CHECK(uvCoords(0, 0) == vm::approx{vm::vec2d{-8.0 / 64.0, 0}});
+      CHECK(uvCoords(1, 1) == vm::approx{vm::vec2d{0.25, 0.25}});
+      CHECK(uvCoords(2, 2) == vm::approx{vm::vec2d{40.0 / 64.0, 0.5}});
+
+      // moves the edge to u = 60, which snaps to the grid line at u = 64
+      CHECK(tracker->update(patchInputStateFor(vm::vec2d{58, 20})));
+      CHECK(uvCoords(0, 0) == vm::approx{vm::vec2d{-0.5, 0}});
+      CHECK(uvCoords(1, 1) == vm::approx{vm::vec2d{0.25, 0.25}});
+      CHECK(uvCoords(2, 2) == vm::approx{vm::vec2d{1, 0.5}});
+
+      SECTION("cancelling the drag reverts the change")
+      {
+        tracker->cancel();
+        CHECK(uvCoords(0, 0) == vm::vec2d{0, 0});
+        CHECK(uvCoords(2, 2) == vm::vec2d{0.5, 0.5});
+      }
     }
   }
 }

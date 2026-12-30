@@ -41,6 +41,7 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MoveHandleDragTracker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MoveObjectsTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/MoveObjectsToolController.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/PatchUvAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PickRequest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/RotateHandle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/RotateHandleController.cpp
@@ -115,6 +116,7 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/NodeHandleToolBase.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/NodeHandleToolControllerBase.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/NodeHandleToolControllerParts.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PatchUvAdapter.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PickRequest.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/RotateHandle.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/RotateHandleController.h

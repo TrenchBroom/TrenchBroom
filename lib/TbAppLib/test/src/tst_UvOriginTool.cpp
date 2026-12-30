@@ -22,6 +22,7 @@
 #include "gl/OrthographicCamera.h"
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
+#include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -35,11 +36,13 @@
 #include "mdl/MapFixture.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/PatchNode.h"
 #include "mdl/PickResult.h"
 #include "mdl/WorldNode.h"
 #include "ui/BrushFaceUvAdapter.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
+#include "ui/PatchUvAdapter.h"
 #include "ui/PickRequest.h"
 #include "ui/ToolController.h"
 #include "ui/UvOriginTool.h"
@@ -312,6 +315,51 @@ TEST_CASE("UvOriginTool")
           originInViewCoords(state, adapter)
           == vm::approx{originBefore + vm::vec2f{20, 0}});
       }
+    }
+
+    SECTION("dragging the origin of a patch snaps it to a control point")
+    {
+      // in texel coordinates, the control points are at 0, 16 and 32
+      // clang-format off
+      auto* patchNode = mdl::addNode(map, *map.editorContext().currentLayer(), std::make_unique<mdl::PatchNode>(mdl::BezierPatch{3, 3, {
+        {{0, 0, 0}, {0, 0   }}, {{1, 0, 0}, {0.25, 0   }}, {{2, 0, 0}, {0.5, 0   }},
+        {{0, 1, 0}, {0, 0.25}}, {{1, 1, 0}, {0.25, 0.25}}, {{2, 1, 0}, {0.5, 0.25}},
+        {{0, 2, 0}, {0, 0.5 }}, {{1, 2, 0}, {0.25, 0.5 }}, {{2, 2, 0}, {0.5, 0.5 }},
+      }, "material"}));
+      // clang-format on
+      patchNode->setMaterial(&material);
+
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {patchNode});
+
+      auto patchAdapter = PatchUvAdapter{};
+      auto patchState = UvViewState{.camera = camera};
+      updateUvViewTarget(patchState, patchAdapter, map.selection());
+      camera.setZoom(1.0f);
+
+      auto patchTool = UvOriginTool{patchState, patchAdapter};
+      auto& patchController = static_cast<ToolController&>(patchTool);
+
+      const auto patchInputStateFor = [&](const vm::vec2d& texelCoords) {
+        auto inputState = InputState{0.0f, 0.0f};
+        inputState.setPickRequest(PickRequest{
+          vm::ray3d{vm::vec3d{texelCoords, -100}, vm::vec3d{0, 0, 1}}, camera});
+        auto pickResult = mdl::PickResult{};
+        patchController.pick(inputState, pickResult);
+        inputState.setPickResult(std::move(pickResult));
+        return inputState;
+      };
+
+      REQUIRE(patchState.origin == vm::vec3d{16, 16, 0});
+
+      auto inputState = patchInputStateFor(vm::vec2d{16, 16});
+      inputState.mouseDown(MouseButtons::Left);
+
+      auto tracker = patchController.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(patchInputStateFor(vm::vec2d{29, 3})));
+      CHECK(patchState.origin == vm::approx{vm::vec3d{32, 0, 0}});
     }
   }
 }
