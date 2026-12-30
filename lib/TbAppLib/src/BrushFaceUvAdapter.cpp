@@ -38,15 +38,11 @@
 #include "ui/UvViewUtils.h"
 
 #include "kd/contracts.h"
-#include "kd/ranges/fold.h"
 #include "kd/ranges/to.h"
 
 #include "vm/mat.h"
 #include "vm/mat_ext.h"
 
-#include <algorithm>
-#include <cmath>
-#include <limits>
 #include <numeric>
 #include <ranges>
 #include <vector>
@@ -59,23 +55,15 @@ namespace
 vm::vec2f snapOffsetDelta(
   const UvViewState& state, const BrushFaceUvAdapter& adapter, const vm::vec2f& delta)
 {
-  if (gl::getTexture(adapter.material()))
-  {
-    const auto& uvAttributes = adapter.face()->uvAttributes();
-    const auto transform = adapter.face()->toUvCoordSystemMatrix(
-      uvAttributes.offset - delta, uvAttributes.scale);
+  const auto toTexels = adapter.worldToTexels();
+  const auto vertices = adapter.vertices()
+                        | std::views::transform([&](const auto& vertex) {
+                            return vm::vec2d{toTexels * vertex};
+                          })
+                        | kdl::ranges::to<std::vector>();
 
-    // a face always has vertices, so the fold always has a result
-    const auto distance = *kdl::ranges::fold_left_first(
-      adapter.vertices() | std::views::transform([&](const auto& vertex) {
-        return computeDistanceFromUvGrid(state, adapter, transform * vertex);
-      }),
-      [&](const auto lhs, const auto rhs) { return vm::abs_min(lhs, rhs); });
-
-    return snapDelta(state, delta, -distance);
-  }
-
-  return vm::round(delta);
+  // the face's vertices move in the opposite direction on the texture
+  return vm::vec2f{-snapDeltaToUvGrid(state, adapter, vertices, -vm::vec2d{delta})};
 }
 
 float measureAngle(
@@ -85,38 +73,18 @@ float measureAngle(
   return vm::mod(adapter.face()->measureUvAngle(origin, point), 360.0f);
 }
 
-float snapAngle(
-  const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
-  const float angle,
-  const float distToOrigin)
+/**
+ * Returns the angles of the face's edges in degrees.
+ */
+std::vector<double> getEdgeAngles(const BrushFaceUvAdapter& adapter)
 {
-  auto minDelta = std::numeric_limits<float>::max();
-
   const auto toView = adapter.worldToView();
-  for (const auto* edge : adapter.face()->edges())
-  {
-    const auto start = vm::vec2f{toView * edge->firstVertex()->position()};
-    const auto end = vm::vec2f{toView * edge->secondVertex()->position()};
-    const auto edgeAngle = adapter.face()->measureUvAngle(start, end);
-
-    // the texture's axes align with the edge every quarter turn
-    const auto delta = angle - edgeAngle;
-    const auto deltaToQuarterTurn = delta - 90.0f * std::round(delta / 90.0f);
-    if (std::abs(deltaToQuarterTurn) < std::abs(minDelta))
-    {
-      minDelta = deltaToQuarterTurn;
-    }
-  }
-
-  // These constants and the use of POW don't have a rational -- they were just determined
-  // by trial and error.
-  const auto threshold = 150.0f / std::pow(distToOrigin, 0.8f) / state.camera.zoom();
-  if (std::abs(minDelta) < threshold)
-  {
-    return angle - minDelta;
-  }
-  return angle;
+  return adapter.face()->edges() | std::views::transform([&](const auto* edge) {
+           const auto start = vm::vec2f{toView * edge->firstVertex()->position()};
+           const auto end = vm::vec2f{toView * edge->secondVertex()->position()};
+           return double(adapter.face()->measureUvAngle(start, end));
+         })
+         | kdl::ranges::to<std::vector>();
 }
 
 vm::vec2f snapToVertices(
@@ -147,56 +115,14 @@ vm::vec2f snapToVertices(
 /**
  * Returns the face's edge vectors in view coordinates.
  */
-std::vector<vm::vec2f> getEdgeVectors(const BrushFaceUvAdapter& adapter)
+std::vector<vm::vec2d> getEdgeVectors(const BrushFaceUvAdapter& adapter)
 {
   const auto toView = adapter.worldToView();
   return adapter.face()->edges() | std::views::transform([&](const auto* edge) {
            const auto& segment = edge->segment();
-           return vm::vec2f{toView * segment.end()} - vm::vec2f{toView * segment.start()};
+           return vm::vec2d{toView * segment.end()} - vm::vec2d{toView * segment.start()};
          })
          | kdl::ranges::to<std::vector>();
-}
-
-std::vector<float> getSnappedShearFactors(
-  const std::vector<vm::vec2f>& edgeVectors, const vm::axis::type axis)
-{
-  return edgeVectors | std::views::filter([&](const auto& v) {
-           return !vm::is_zero(v[axis], vm::Cf::almost_zero());
-         })
-         | std::views::transform([&](const auto& v) { return -v[1 - axis] / v[axis]; })
-         | kdl::ranges::to<std::vector>();
-}
-
-float snapShearFactor(
-  const UvViewState& state,
-  const std::vector<vm::vec2f>& edgeVectors,
-  const float factor,
-  const float distToOrigin,
-  const vm::axis::type axis)
-{
-  const auto snappedFactors = getSnappedShearFactors(edgeVectors, axis);
-
-  const auto absDiff = [&](const auto& x) { return vm::abs(x - factor); };
-
-  const auto it = std::ranges::min_element(
-    snappedFactors,
-    [&](const auto& lhs, const auto& rhs) { return absDiff(lhs) < absDiff(rhs); });
-
-  const auto threshold = 10.0f / vm::abs(distToOrigin) / state.camera.zoom();
-  return it != snappedFactors.end() && absDiff(*it) < threshold ? *it : factor;
-}
-
-vm::vec2f snapShearFactors(
-  const UvViewState& state,
-  const BrushFaceUvAdapter& adapter,
-  const vm::vec2f& factors,
-  const vm::vec2f& distToOrigin)
-{
-  const auto edgeVectors = getEdgeVectors(adapter);
-  return vm::vec2f{
-    snapShearFactor(state, edgeVectors, factors.x(), distToOrigin.x(), vm::axis::x),
-    snapShearFactor(state, edgeVectors, factors.y(), distToOrigin.y(), vm::axis::y),
-  };
 }
 
 /**
@@ -399,9 +325,11 @@ vm::vec3d BrushFaceUvAdapter::rotate(
   const auto angle = face()->uvAttributes().rotation
                      + measureAngle(state, *this, vm::vec2f{oldToView * to})
                      - measureAngle(state, *this, vm::vec2f{oldToView * from});
-  const auto distToOrigin = float(vm::length(to - state.origin));
-  const auto newRotation =
-    vm::correct(snap ? snapAngle(state, *this, angle, distToOrigin) : angle, 4, 0.0f);
+  const auto distToOrigin = vm::length(to - state.origin);
+  const auto snappedAngle =
+    snap ? float(snapAngle(state, double(angle), getEdgeAngles(*this), distToOrigin))
+         : angle;
+  const auto newRotation = vm::correct(snappedAngle, 4, 0.0f);
 
   setBrushFaceAttributes(map, {.rotation = mdl::SetValue{newRotation}});
 
@@ -480,7 +408,9 @@ void BrushFaceUvAdapter::shear(
     -delta.x() / fromDist.y(),
   };
   const auto snappedFactors =
-    snap ? snapShearFactors(state, *this, factors, toDist) : factors;
+    snap ? vm::vec2f{snapShearFactors(
+             state, vm::vec2d{factors}, getEdgeVectors(*this), vm::vec2d{toDist})}
+         : factors;
   const auto selectedFactors = vm::vec2f{
     axes.x() ? snappedFactors.x() : 0.0f,
     axes.y() ? snappedFactors.y() : 0.0f,

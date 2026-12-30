@@ -49,6 +49,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -239,12 +240,11 @@ TEST_CASE("UvViewUtils")
     // stripe size is 64x64 (subDivisions defaults to {1, 1})
 
     CHECK(
-      computeDistanceFromUvGrid(state, adapter, vm::vec3d{70, 70, 0})
-      == vm::vec2f{-6, -6});
+      computeDistanceFromUvGrid(state, adapter, vm::vec2d{70, 70}) == vm::vec2d{-6, -6});
     CHECK(
-      computeDistanceFromUvGrid(state, adapter, vm::vec3d{58, 58, 0}) == vm::vec2f{6, 6});
+      computeDistanceFromUvGrid(state, adapter, vm::vec2d{58, 58}) == vm::vec2d{6, 6});
     CHECK(
-      computeDistanceFromUvGrid(state, adapter, vm::vec3d{64, 64, 0}) == vm::vec2f{0, 0});
+      computeDistanceFromUvGrid(state, adapter, vm::vec2d{64, 64}) == vm::vec2d{0, 0});
   }
 
   SECTION("snapDelta")
@@ -254,17 +254,135 @@ TEST_CASE("UvViewUtils")
 
     SECTION("snaps to the grid when close enough")
     {
-      // 8.0f / zoom == 8.0f, so a distance under that snaps
+      // 8.0 / zoom == 8.0, so a distance under that snaps
       CHECK(
-        snapDelta(state, vm::vec2f{3.4f, -2.1f}, vm::vec2f{0.5f, 1.5f})
-        == vm::approx{vm::vec2f{3.9f, -0.6f}});
+        snapDelta(state, vm::vec2d{3.4, -2.1}, vm::vec2d{0.5, 1.5})
+        == vm::approx{vm::vec2d{3.9, -0.6}});
     }
 
     SECTION("rounds the delta when too far from the grid")
     {
       CHECK(
-        snapDelta(state, vm::vec2f{3.4f, -2.6f}, vm::vec2f{10.0f, 10.0f})
-        == vm::vec2f{3.0f, -3.0f});
+        snapDelta(state, vm::vec2d{3.4, -2.6}, vm::vec2d{10.0, 10.0})
+        == vm::vec2d{3.0, -3.0});
+    }
+  }
+
+  SECTION("snapDeltaToUvGrid")
+  {
+    // the grid lines are 64 texels apart
+    const auto points = std::vector{vm::vec2d{10.25, 20.25}, vm::vec2d{50.25, 40.25}};
+
+    SECTION("snaps the closest point to the grid when close enough")
+    {
+      selectFace(faceHandle);
+      camera.setZoom(1.0f);
+
+      CHECK(
+        snapDeltaToUvGrid(state, adapter, points, vm::vec2d{11.4, -17.4})
+        == vm::approx{vm::vec2d{13.75, -20.25}});
+    }
+
+    SECTION("rounds the delta when no point is close to the grid")
+    {
+      selectFace(faceHandle);
+      camera.setZoom(1.0f);
+
+      CHECK(
+        snapDeltaToUvGrid(state, adapter, points, vm::vec2d{1.4, -2.6})
+        == vm::vec2d{1, -3});
+    }
+
+    SECTION("uses a smaller range if zoomed in")
+    {
+      selectFace(faceHandle);
+      camera.setZoom(4.0f);
+
+      CHECK(
+        snapDeltaToUvGrid(state, adapter, points, vm::vec2d{11.4, -19.4})
+        == vm::approx{vm::vec2d{11, -20.25}});
+    }
+
+    SECTION("rounds the delta without a texture")
+    {
+      selectFace(untexturedFaceHandle);
+      camera.setZoom(1.0f);
+
+      CHECK(
+        snapDeltaToUvGrid(state, adapter, points, vm::vec2d{11.4, -17.4})
+        == vm::vec2d{11, -17});
+    }
+  }
+
+  SECTION("snapAngle")
+  {
+    camera.setZoom(1.0f);
+
+    // the range is 150 / 32^0.8 = 9.375 degrees
+    const auto distToOrigin = 32.0;
+
+    SECTION("snaps to the closest edge angle when close enough")
+    {
+      CHECK(snapAngle(state, 25.0, {0.0, 30.0}, distToOrigin) == vm::approx{30.0});
+      CHECK(snapAngle(state, 8.0, {0.0, 30.0}, distToOrigin) == vm::approx{0.0});
+    }
+
+    SECTION("snaps to a quarter turn from an edge angle")
+    {
+      CHECK(snapAngle(state, 115.0, {30.0}, distToOrigin) == vm::approx{120.0});
+      CHECK(snapAngle(state, -55.0, {30.0}, distToOrigin) == vm::approx{-60.0});
+      CHECK(snapAngle(state, 387.0, {30.0}, distToOrigin) == vm::approx{390.0});
+    }
+
+    SECTION("returns the given angle if it isn't close enough")
+    {
+      CHECK(snapAngle(state, 15.0, {30.0}, distToOrigin) == 15.0);
+      CHECK(snapAngle(state, 25.0, {30.0}, 128.0) == 25.0);
+    }
+
+    SECTION("returns the given angle if there are no edge angles")
+    {
+      CHECK(snapAngle(state, 1.0, {}, distToOrigin) == 1.0);
+    }
+  }
+
+  SECTION("snapShearFactors")
+  {
+    camera.setZoom(1.0f);
+
+    // shearing by (-0.5, -2) makes the edge parallel to the X axis or the Y axis
+    const auto edgeVectors = std::vector{vm::vec2d{20, 10}};
+
+    SECTION("snaps each factor when close enough")
+    {
+      // the range is 10 / 50 = 0.2
+      CHECK(
+        snapShearFactors(state, vm::vec2d{-0.4, -1.9}, edgeVectors, vm::vec2d{50, -50})
+        == vm::approx{vm::vec2d{-0.5, -2}});
+      CHECK(
+        snapShearFactors(state, vm::vec2d{-0.4, -1.7}, edgeVectors, vm::vec2d{50, -50})
+        == vm::approx{vm::vec2d{-0.5, -1.7}});
+      CHECK(
+        snapShearFactors(state, vm::vec2d{-0.2, -1.9}, edgeVectors, vm::vec2d{50, -50})
+        == vm::approx{vm::vec2d{-0.2, -2}});
+    }
+
+    SECTION("snaps to no shear if an edge is parallel to an axis")
+    {
+      CHECK(
+        snapShearFactors(
+          state,
+          vm::vec2d{0.1, -0.1},
+          {vm::vec2d{20, 0}, vm::vec2d{0, 10}},
+          vm::vec2d{50, 50})
+        == vm::vec2d{0, 0});
+    }
+
+    SECTION("returns the given factors if there are no edges")
+    {
+      CHECK(
+        snapShearFactors(state, vm::vec2d{0.1, 0.1}, {}, vm::vec2d{50, 50})
+        == vm::vec2d{0.1, 0.1});
     }
   }
 

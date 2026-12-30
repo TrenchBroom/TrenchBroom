@@ -26,6 +26,7 @@
 #include "vm/vec.h"
 
 #include <optional>
+#include <vector>
 
 namespace tb
 {
@@ -96,10 +97,62 @@ void pickHandleLines(
   const mdl::HitType::Type hitTypes[2],
   mdl::PickResult& pickResult);
 
-vm::vec2f snapDelta(
-  const UvViewState& state, const vm::vec2f& delta, const vm::vec2f& distance);
-vm::vec2f computeDistanceFromUvGrid(
-  const UvViewState& state, const UvAdapter& adapter, const vm::vec3d& position);
+vm::vec2d snapDelta(
+  const UvViewState& state, const vm::vec2d& delta, const vm::vec2d& distance);
+vm::vec2d computeDistanceFromUvGrid(
+  const UvViewState& state, const UvAdapter& adapter, const vm::vec2d& position);
+
+/**
+ * Snaps the delta by which the given points move such that one of them ends up on a line
+ * of the UV grid. Rounds the delta to whole texels if none of the points ends up close to
+ * a grid line, or if there is no grid because the adapter has no texture.
+ *
+ * @param state the state of the view
+ * @param adapter the adapter
+ * @param points the points in texel coordinates, must not be empty
+ * @param delta the delta in texel coordinates
+ * @return the snapped delta in texel coordinates
+ */
+vm::vec2d snapDeltaToUvGrid(
+  const UvViewState& state,
+  const UvAdapter& adapter,
+  const std::vector<vm::vec2d>& points,
+  const vm::vec2d& delta);
+
+/**
+ * Snaps an angle such that it differs from one of the given edge angles by a multiple of
+ * 90 degrees.
+ *
+ * @param state the state of the view
+ * @param angle the angle in degrees
+ * @param edgeAngles the edge angles in degrees
+ * @param distToOrigin the distance of the dragged point from the origin; the angle snaps
+ * more easily the smaller it is
+ * @return the snapped angle, or the given angle if it isn't close enough to snap
+ */
+double snapAngle(
+  const UvViewState& state,
+  double angle,
+  const std::vector<double>& edgeAngles,
+  double distToOrigin);
+
+/**
+ * Snaps shear factors such that shearing makes one of the given edges parallel to an
+ * axis. The X factor changes Y coordinates in proportion to X coordinates, and the Y
+ * factor changes X coordinates in proportion to Y coordinates.
+ *
+ * @param state the state of the view
+ * @param factors the shear factors
+ * @param edgeVectors the edge vectors
+ * @param distToOrigin the distance of the dragged point from the origin along each axis;
+ * the factors snap more easily the smaller it is
+ * @return the shear factors, each snapped if it is close enough
+ */
+vm::vec2d snapShearFactors(
+  const UvViewState& state,
+  const vm::vec2d& factors,
+  const std::vector<vm::vec2d>& edgeVectors,
+  const vm::vec2d& distToOrigin);
 
 void computeOriginHandleVertices(
   const UvViewState& state,

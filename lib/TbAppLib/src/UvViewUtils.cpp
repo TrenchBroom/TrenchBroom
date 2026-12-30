@@ -30,6 +30,8 @@
 
 #include "kd/contracts.h"
 #include "kd/optional_utils.h"
+#include "kd/ranges/fold.h"
+#include "kd/ranges/to.h"
 
 #include "vm/bbox.h"
 #include "vm/intersection.h"
@@ -38,6 +40,9 @@
 #include "vm/vec.h"
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <ranges>
 
 namespace tb::ui
 {
@@ -145,6 +150,35 @@ void resetCamera(UvViewState& state, const UvAdapter& adapter)
   camera.setDirection(vm::vec3f{-normal}, vm::vec3f{adapter.cameraUp()});
   camera.moveTo(vm::vec3f{adapter.center()});
   resetZoom(state, adapter);
+}
+
+std::vector<double> getSnappedShearFactors(
+  const std::vector<vm::vec2d>& edgeVectors, const vm::axis::type axis)
+{
+  return edgeVectors | std::views::filter([&](const auto& v) {
+           return !vm::is_zero(v[axis], vm::Cd::almost_zero());
+         })
+         | std::views::transform([&](const auto& v) { return -v[1 - axis] / v[axis]; })
+         | kdl::ranges::to<std::vector>();
+}
+
+double snapShearFactor(
+  const UvViewState& state,
+  const double factor,
+  const std::vector<vm::vec2d>& edgeVectors,
+  const double distToOrigin,
+  const vm::axis::type axis)
+{
+  const auto snappedFactors = getSnappedShearFactors(edgeVectors, axis);
+
+  const auto absDiff = [&](const auto& x) { return vm::abs(x - factor); };
+
+  const auto it = std::ranges::min_element(
+    snappedFactors,
+    [&](const auto& lhs, const auto& rhs) { return absDiff(lhs) < absDiff(rhs); });
+
+  const auto threshold = 10.0 / vm::abs(distToOrigin) / double(state.camera.zoom());
+  return it != snappedFactors.end() && absDiff(*it) < threshold ? *it : factor;
 }
 
 } // namespace
@@ -270,28 +304,90 @@ void pickHandleLines(
   }
 }
 
-vm::vec2f snapDelta(
-  const UvViewState& state, const vm::vec2f& delta, const vm::vec2f& distance)
+vm::vec2d snapDelta(
+  const UvViewState& state, const vm::vec2d& delta, const vm::vec2d& distance)
 {
-  const auto zoom = state.camera.zoom();
+  const auto zoom = double(state.camera.zoom());
 
-  auto result = vm::vec2f{};
+  auto result = vm::vec2d{};
   for (size_t i = 0; i < 2; ++i)
   {
     result[i] =
-      vm::abs(distance[i]) < 8.0f / zoom ? delta[i] + distance[i] : vm::round(delta[i]);
+      vm::abs(distance[i]) < 8.0 / zoom ? delta[i] + distance[i] : vm::round(delta[i]);
   }
   return result;
 }
 
-vm::vec2f computeDistanceFromUvGrid(
-  const UvViewState& state, const UvAdapter& adapter, const vm::vec3d& position)
+vm::vec2d computeDistanceFromUvGrid(
+  const UvViewState& state, const UvAdapter& adapter, const vm::vec2d& position)
 {
   const auto stripe = stripeSize(state, adapter);
   contract_assert(stripe.x() != 0.0 && stripe.y() != 0.0);
 
-  const auto closest = snap(position.xy(), stripe);
-  return vm::vec2f{closest - position.xy()};
+  return vm::snap(position, stripe) - position;
+}
+
+vm::vec2d snapDeltaToUvGrid(
+  const UvViewState& state,
+  const UvAdapter& adapter,
+  const std::vector<vm::vec2d>& points,
+  const vm::vec2d& delta)
+{
+  contract_pre(!points.empty());
+
+  if (!gl::getTexture(adapter.material()))
+  {
+    return vm::round(delta);
+  }
+
+  const auto distance = *kdl::ranges::fold_left_first(
+    points | std::views::transform([&](const auto& point) {
+      return computeDistanceFromUvGrid(state, adapter, point + delta);
+    }),
+    [](const auto lhs, const auto rhs) { return vm::abs_min(lhs, rhs); });
+
+  return snapDelta(state, delta, distance);
+}
+
+double snapAngle(
+  const UvViewState& state,
+  const double angle,
+  const std::vector<double>& edgeAngles,
+  const double distToOrigin)
+{
+  auto minDelta = std::numeric_limits<double>::max();
+
+  for (const auto edgeAngle : edgeAngles)
+  {
+    const auto delta = angle - edgeAngle;
+    const auto deltaToQuarterTurn = delta - 90.0 * std::round(delta / 90.0);
+    if (std::abs(deltaToQuarterTurn) < std::abs(minDelta))
+    {
+      minDelta = deltaToQuarterTurn;
+    }
+  }
+
+  // These constants and the use of POW don't have a rational -- they were just determined
+  // by trial and error.
+  const auto threshold =
+    150.0 / std::pow(distToOrigin, 0.8) / double(state.camera.zoom());
+  if (std::abs(minDelta) < threshold)
+  {
+    return angle - minDelta;
+  }
+  return angle;
+}
+
+vm::vec2d snapShearFactors(
+  const UvViewState& state,
+  const vm::vec2d& factors,
+  const std::vector<vm::vec2d>& edgeVectors,
+  const vm::vec2d& distToOrigin)
+{
+  return vm::vec2d{
+    snapShearFactor(state, factors.x(), edgeVectors, distToOrigin.x(), vm::axis::x),
+    snapShearFactor(state, factors.y(), edgeVectors, distToOrigin.y(), vm::axis::y),
+  };
 }
 
 void computeOriginHandleVertices(

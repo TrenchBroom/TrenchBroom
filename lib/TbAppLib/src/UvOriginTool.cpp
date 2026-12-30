@@ -121,7 +121,8 @@ vm::vec2f snapDelta(
   {
     distanceInTexelCoords = vm::abs_min(
       distanceInTexelCoords,
-      computeDistanceFromUvGrid(state, adapter, vm::vec3d{newOriginInTexelCoords}));
+      vm::vec2f{
+        computeDistanceFromUvGrid(state, adapter, vm::vec2d{newOriginInTexelCoords})});
   }
 
   // finally snap to the center
@@ -134,7 +135,7 @@ vm::vec2f snapDelta(
   const auto distanceInViewCoords =
     newOriginInViewCoords
     - vm::vec2f{texelsToView * vm::vec3d{newOriginInTexelCoords + distanceInTexelCoords}};
-  return snapDelta(state, delta, -distanceInViewCoords);
+  return vm::vec2f{snapDelta(state, vm::vec2d{delta}, -vm::vec2d{distanceInViewCoords})};
 }
 
 using EdgeVertex = gl::VertexTypes::P3C4::Vertex;
