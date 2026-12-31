@@ -383,7 +383,6 @@ void transferMaterial(
   auto transaction = mdl::Transaction{map, TransferMaterialTransactionName};
   selectSurfaces(map, targets);
 
-  // Patches have no attributes, so only the material can be transferred to or from them.
   setPatchMaterial(map, surfaceMaterialName(source));
 
   const auto* sourceFaceHandle = std::get_if<mdl::BrushFaceHandle>(&source);
@@ -393,6 +392,7 @@ void transferMaterial(
   }
   else
   {
+    copyUvToPatches(map, sourceFaceHandle->face());
     setBrushFaceAttributes(map, mdl::copyAllExceptContentFlags(sourceFaceHandle->face()));
 
     if (auto snapshot = sourceFaceHandle->face().takeUvCoordSystemSnapshot())

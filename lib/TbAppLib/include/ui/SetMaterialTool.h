@@ -42,7 +42,9 @@ class MapDocument;
  * - LMB Drag: applies to all faces and patches dragged over
  * - LMB Double click: applies to all faces of target brush, or to the target patch
  *
- * Patches have no alignment, so only the material is transferred to and from them.
+ * Patches have no alignment. When transferring from a face to a patch, both Alt and
+ * Alt+Shift project the UV coordinates of the face onto the patch. When transferring from
+ * a patch, only the material is transferred.
  */
 class SetMaterialTool : public ToolController, public Tool
 {
