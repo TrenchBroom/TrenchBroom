@@ -78,6 +78,11 @@ TEST_CASE("Map_Materials")
       CHECK(face1.face().materialName() == "new_material");
       CHECK(face2.face().materialName() == "some_material");
       CHECK(map.selection().brushFaces == std::vector<BrushFaceHandle>{face0});
+
+      map.undoCommand();
+      CHECK(face0.face().materialName() == "some_material");
+      CHECK(face1.face().materialName() == "some_material");
+      CHECK(map.selection().brushFaces == std::vector<BrushFaceHandle>{face0});
     }
 
     SECTION("Doesn't change other selected faces")
