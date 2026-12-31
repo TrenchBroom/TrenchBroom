@@ -150,7 +150,6 @@ void ObjectRenderer::setOccludedEdgeColor(const Color& occludedEdgeColor)
 void ObjectRenderer::setTransparencyAlpha(const float transparencyAlpha)
 {
   m_brushRenderer.setTransparencyAlpha(transparencyAlpha);
-  m_patchRenderer.setTransparencyAlpha(transparencyAlpha);
 }
 
 void ObjectRenderer::setShowEntityAngles(const bool showAngles)
