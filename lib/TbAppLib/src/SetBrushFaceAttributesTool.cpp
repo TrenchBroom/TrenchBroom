@@ -164,7 +164,9 @@ size_t findClosestFace(const mdl::Brush& brush, const vm::vec3d& normal)
  * face must be linked to the old target face.
  *
  * Nested linked groups further complicate matters. We must make sure that we select the
- * innermost containing linked groups for both the old and new targets!
+ * innermost containing linked groups for both the old and new targets! If the
+ * innermost group containing the source has no counterpart of the target, then we must
+ * also search the groups that contain that group.
  */
 mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
   const mdl::BrushFaceHandle& sourceFaceHandle,
@@ -172,17 +174,20 @@ mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
 {
   const auto& oldTargetBrushNode = oldTargetFaceHandle.node();
 
-  // The target is already in the same linked group as the source
-  auto* containingSourceGroupNode = mdl::findContainingGroup(sourceFaceHandle.node());
-  if (
-    !containingSourceGroupNode
-    || containingSourceGroupNode->isAncestorOf(oldTargetBrushNode))
+  auto linkedTargetBrushNodesInSourceGroup = std::vector<mdl::BrushNode*>{};
+  for (auto* sourceGroupNode = mdl::findContainingGroup(sourceFaceHandle.node());
+       sourceGroupNode && linkedTargetBrushNodesInSourceGroup.empty();
+       sourceGroupNode = mdl::findContainingGroup(*sourceGroupNode))
   {
-    return oldTargetFaceHandle;
-  }
+    // The target is already in the same linked group as the source
+    if (sourceGroupNode->isAncestorOf(oldTargetBrushNode))
+    {
+      return oldTargetFaceHandle;
+    }
 
-  const auto linkedTargetBrushNodesInSourceGroup =
-    mdl::collectLinkedNodes({containingSourceGroupNode}, oldTargetBrushNode);
+    linkedTargetBrushNodesInSourceGroup =
+      mdl::collectLinkedNodes({sourceGroupNode}, oldTargetBrushNode);
+  }
 
   if (linkedTargetBrushNodesInSourceGroup.empty())
   {
