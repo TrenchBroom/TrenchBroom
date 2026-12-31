@@ -28,13 +28,10 @@
 #include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/Map.h"
-#include "mdl/Map_Brushes.h"
-#include "mdl/Map_Selection.h"
+#include "mdl/Map_Materials.h"
 #include "mdl/NodeQueries.h"
-#include "mdl/PushSelection.h"
-#include "mdl/Transaction.h"
-#include "mdl/UpdateBrushFaceAttributes.h" // IWYU pragma: keep
-#include "mdl/WorldNode.h"                 // IWYU pragma: keep
+#include "mdl/Selection.h"
+#include "mdl/WorldNode.h" // IWYU pragma: keep
 #include "ui/BorderLine.h"
 #include "ui/DialogButtonLayout.h"
 #include "ui/MapDocument.h"
@@ -52,27 +49,6 @@
 
 namespace tb::ui
 {
-namespace
-{
-
-void replaceMaterials(
-  mdl::Map& map,
-  const std::vector<mdl::BrushFaceHandle>& faces,
-  const std::string& materialName)
-{
-  const auto pushSelection = mdl::PushSelection{map};
-
-  auto transaction = mdl::Transaction{map, "Replace Materials"};
-  selectBrushFaces(map, faces);
-  if (!setBrushFaceAttributes(map, {.materialName = materialName}))
-  {
-    transaction.cancel();
-    return;
-  }
-  transaction.commit();
-}
-
-} // namespace
 
 ReplaceMaterialDialog::ReplaceMaterialDialog(
   AppController& appController, MapDocument& document, QWidget* parent)
@@ -92,7 +68,7 @@ void ReplaceMaterialDialog::accept()
 
   if (const auto faces = getApplicableFaces(); !faces.empty())
   {
-    replaceMaterials(m_document.map(), faces, replacement->name());
+    mdl::replaceMaterials(m_document.map(), faces, replacement->name());
 
     const auto msg = fmt::format(
       "Replaced material '{}' with '{}' on {} faces.",
