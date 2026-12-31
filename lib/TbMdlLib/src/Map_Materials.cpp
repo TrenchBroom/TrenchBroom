@@ -21,6 +21,7 @@
 
 #include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
+#include "mdl/EditorContext.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Selection.h"
@@ -61,8 +62,10 @@ std::vector<BrushFaceHandle> collectFacesWithMaterial(
     faces = collectBrushFaces({&map.worldNode()});
   }
 
+  const auto& editorContext = map.editorContext();
   return faces | std::views::filter([&](const auto& handle) {
-           return handle.face().material() == &material;
+           return handle.face().material() == &material
+                  && editorContext.selectable(handle.node(), handle.face());
          })
          | kdl::ranges::to<std::vector>();
 }
