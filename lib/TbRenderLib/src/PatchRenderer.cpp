@@ -255,11 +255,6 @@ void PatchRenderer::setTintColor(const Color& color)
   m_tintColor = color;
 }
 
-void PatchRenderer::setTransparencyAlpha(const float alpha)
-{
-  m_alpha = alpha;
-}
-
 void PatchRenderer::setShowEdges(const bool showEdges)
 {
   m_showEdges = showEdges;
@@ -378,21 +373,18 @@ struct RenderFunc : public gl::MaterialRenderFunc
   const Color& defaultColor;
   int minFilter;
   int magFilter;
-  float alpha;
 
   RenderFunc(
     gl::ActiveShader& i_shader,
     const bool i_applyMaterial,
     const Color& i_defaultColor,
     const int i_minFilter,
-    const int i_magFilter,
-    const float i_alpha)
+    const int i_magFilter)
     : shader{i_shader}
     , applyMaterial{i_applyMaterial}
     , defaultColor{i_defaultColor}
     , minFilter{i_minFilter}
     , magFilter{i_magFilter}
-    , alpha{i_alpha}
   {
   }
 
@@ -410,15 +402,7 @@ struct RenderFunc : public gl::MaterialRenderFunc
       shader.set("Color", defaultColor);
     }
 
-    const auto isRealBlend = material
-                             && material->effectiveBlendFunc().enable
-                                  == gl::MaterialBlendFunc::Enable::UseFactors;
-
     gl::setAlphaFuncUniforms(shader, material);
-
-    // A material with real per-pixel blending renders with its own true alpha,
-    // independent of the whole-batch X-ray/hidden-patch fade.
-    shader.set("Alpha", isRealBlend ? 1.0f : alpha);
   }
 
   void after(gl::Gl& gl, const gl::Material* material) override
@@ -477,8 +461,7 @@ void PatchRenderer::renderMesh(
     applyMaterial,
     m_defaultColor,
     context.minFilterMode(),
-    context.magFilterMode(),
-    m_alpha};
+    context.magFilterMode()};
 
   meshRenderer.render(gl, shader.program(), func);
 }
