@@ -212,6 +212,45 @@ TEST_CASE("Map_Selection")
       deselectAll(map);
       CHECK(map.selection().nodes == std::vector<Node*>{});
     }
+
+    SECTION("Current material")
+    {
+      auto* brushNode =
+        addNode(map, parentForNodes(map), createBrushNode(map, "brush_material"));
+      auto* patchNode1 =
+        addNode(map, parentForNodes(map), createPatchNode("patch_material_1"));
+      auto* patchNode2 =
+        addNode(map, parentForNodes(map), createPatchNode("patch_material_2"));
+
+      map.setCurrentMaterialName("current_material");
+
+      SECTION("Selecting nothing keeps the current material")
+      {
+        selectNodes(map, {});
+        CHECK(map.currentMaterialName() == "current_material");
+      }
+
+      SECTION("Selecting a brush keeps the current material")
+      {
+        selectNodes(map, {brushNode});
+        CHECK(map.currentMaterialName() == "current_material");
+      }
+
+      SECTION("Selecting a patch sets the current material")
+      {
+        selectNodes(map, {patchNode1});
+        CHECK(map.currentMaterialName() == "patch_material_1");
+
+        selectNodes(map, {patchNode2});
+        CHECK(map.currentMaterialName() == "patch_material_2");
+      }
+
+      SECTION("Selecting several patches uses the material of the last patch")
+      {
+        selectNodes(map, {patchNode1, patchNode2});
+        CHECK(map.currentMaterialName() == "patch_material_2");
+      }
+    }
   }
 
   SECTION("selectSiblingNodes")
