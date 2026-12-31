@@ -81,7 +81,6 @@ private:
   bool m_grayscale = false;
   bool m_tint = false;
   Color m_tintColor;
-  float m_alpha = 1.0f;
 
   bool m_showEdges = true;
   Color m_edgeColor;
@@ -95,7 +94,6 @@ public:
   void setGrayscale(bool grayscale);
   void setTint(bool tint);
   void setTintColor(const Color& color);
-  void setTransparencyAlpha(float alpha);
 
   /**
    * Specifies whether or not patch edges should be rendered.
