@@ -40,7 +40,9 @@
 #include "ui/MapDocument.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/to.h"
 
+#include <ranges>
 #include <vector>
 
 namespace tb::ui
@@ -164,22 +166,23 @@ size_t findClosestFace(const mdl::Brush& brush, const vm::vec3d& normal)
  * Nested linked groups further complicate matters. We must make sure that we select the
  * innermost containing linked groups for both the old and new targets!
  */
-std::optional<mdl::BrushFaceHandle> selectTargetFaceHandleForLinkedGroups(
-  mdl::GroupNode& containingSourceGroupNode,
+mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
   const mdl::BrushFaceHandle& sourceFaceHandle,
   const mdl::BrushFaceHandle& oldTargetFaceHandle)
 {
-  const auto& sourceBrushNode = sourceFaceHandle.node();
   const auto& oldTargetBrushNode = oldTargetFaceHandle.node();
 
   // The target is already in the same linked group as the source
-  if (containingSourceGroupNode.isAncestorOf(oldTargetBrushNode))
+  auto* containingSourceGroupNode = mdl::findContainingGroup(sourceFaceHandle.node());
+  if (
+    !containingSourceGroupNode
+    || containingSourceGroupNode->isAncestorOf(oldTargetBrushNode))
   {
     return oldTargetFaceHandle;
   }
 
   const auto linkedTargetBrushNodesInSourceGroup =
-    mdl::collectLinkedNodes({&containingSourceGroupNode}, oldTargetBrushNode);
+    mdl::collectLinkedNodes({containingSourceGroupNode}, oldTargetBrushNode);
 
   if (linkedTargetBrushNodesInSourceGroup.empty())
   {
@@ -216,40 +219,7 @@ std::optional<mdl::BrushFaceHandle> selectTargetFaceHandleForLinkedGroups(
   const auto newTargetFaceIndex =
     findClosestFace(newTargetBrushNode->brush(), newTargetNormal);
 
-  // Can't apply to the same face
-  if (
-    newTargetBrushNode != &sourceBrushNode
-    || sourceFaceHandle.faceIndex() != newTargetFaceIndex)
-  {
-    return mdl::BrushFaceHandle{*newTargetBrushNode, newTargetFaceIndex};
-  }
-
-  return std::nullopt;
-}
-
-auto selectTargetFaceHandlesForLinkedGroups(
-  const mdl::BrushFaceHandle& sourceFaceHandle,
-  const std::vector<mdl::BrushFaceHandle>& targetFaceHandles)
-{
-  auto* containingGroupNode = mdl::findContainingGroup(sourceFaceHandle.node());
-  if (!containingGroupNode)
-  {
-    return targetFaceHandles;
-  }
-
-  auto result = std::vector<mdl::BrushFaceHandle>{};
-  result.reserve(targetFaceHandles.size());
-
-  for (const auto& targetFaceHandle : targetFaceHandles)
-  {
-    if (
-      auto newTargetFaceHandle = selectTargetFaceHandleForLinkedGroups(
-        *containingGroupNode, sourceFaceHandle, targetFaceHandle))
-    {
-      result.push_back(std::move(*newTargetFaceHandle));
-    }
-  }
-  return result;
+  return mdl::BrushFaceHandle{*newTargetBrushNode, newTargetFaceIndex};
 }
 
 void transferFaceAttributes(
@@ -259,16 +229,13 @@ void transferFaceAttributes(
   const std::vector<mdl::BrushFaceHandle>& targetFaceHandles,
   const mdl::BrushFaceHandle& faceToSelectAfter)
 {
-  const auto targetFaceHandlesForLinkedGroups =
-    selectTargetFaceHandlesForLinkedGroups(sourceFaceHandle, targetFaceHandles);
-
   const auto style = copyMaterialAttribsRotationModifiersDown(inputState)
                        ? mdl::WrapStyle::Rotation
                        : mdl::WrapStyle::Projection;
 
   auto transaction = mdl::Transaction{map, TransferFaceAttributesTransactionName};
   deselectAll(map);
-  selectBrushFaces(map, targetFaceHandlesForLinkedGroups);
+  selectBrushFaces(map, targetFaceHandles);
 
   if (copyMaterialOnlyModifiersDown(inputState))
   {
@@ -315,12 +282,17 @@ public:
     using namespace mdl::HitFilters;
 
     const auto& hit = inputState.pickResult().first(type(mdl::BrushNode::BrushHitType));
-    const auto faceHandle = mdl::hitToFaceHandle(hit);
-    if (!faceHandle)
+    const auto hitFaceHandle = mdl::hitToFaceHandle(hit);
+    if (!hitFaceHandle)
     {
       // Dragging over void
       return true;
     }
+
+    // Changing a face updates the linked groups immediately, and this replaces the faces
+    // in all groups but the changed one. Only remember faces that won't be replaced.
+    const auto faceHandle =
+      selectTargetFaceHandleForLinkedGroups(m_initialSelectedFaceHandle, *hitFaceHandle);
 
     if (faceHandle == m_targetFaceHandle)
     {
@@ -397,9 +369,17 @@ void SetBrushFaceAttributesTool::copyAttributesFromSelection(
   if (const auto targetFaceHandle = mdl::hitToFaceHandle(hit))
   {
     const auto sourceFaceHandle = selectedFaces.front();
-    const auto targetList = applyToBrush
-                              ? mdl::toHandles(targetFaceHandle->node())
-                              : std::vector<mdl::BrushFaceHandle>{*targetFaceHandle};
+    const auto hitList = applyToBrush
+                           ? mdl::toHandles(targetFaceHandle->node())
+                           : std::vector<mdl::BrushFaceHandle>{*targetFaceHandle};
+
+    // Can't apply to the same face
+    const auto targetList =
+      hitList | std::views::transform([&](const auto& handle) {
+        return selectTargetFaceHandleForLinkedGroups(sourceFaceHandle, handle);
+      })
+      | std::views::filter([&](const auto& handle) { return handle != sourceFaceHandle; })
+      | kdl::ranges::to<std::vector>();
 
     transferFaceAttributes(
       map, inputState, sourceFaceHandle, targetList, sourceFaceHandle);
