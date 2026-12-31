@@ -17,7 +17,11 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/BezierPatch.h"
+#include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
+#include "mdl/BrushFace.h"
+#include "mdl/BrushFaceHandle.h"
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/EntityNode.h"
@@ -35,6 +39,7 @@
 #include "mdl/PatchNode.h"
 #include "mdl/TestFactory.h"
 #include "mdl/TestUtils.h"
+#include "mdl/UvAttributes.h"
 #include "mdl/WorldNode.h"
 
 #include "kd/vector_utils.h"
@@ -390,6 +395,66 @@ common/caulk
       CHECK(map.selection().hasOnlyPatches());
       REQUIRE(map.selection().patches.size() == 1u);
       CHECK(map.selection().patches.front()->patch() == originalPatch);
+    }
+
+    SECTION("Paste brush face")
+    {
+      const auto data = R"(( 0 0 0 ) ( 0 1 0 ) ( 1 0 0 ) pasted_material 1 2 3 4 5
+)";
+
+      auto& map = fixture.create();
+
+      const auto builder = BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+      auto* brushNode = addNode(
+        map,
+        parentForNodes(map),
+        std::make_unique<BrushNode>(builder.createCube(64.0, "some_material").value()));
+      auto* patchNode =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+
+      const auto originalBrush = brushNode->brush();
+      const auto originalPatch = patchNode->patch();
+
+      SECTION("onto a brush face")
+      {
+        selectBrushFaces(map, {BrushFaceHandle{*brushNode, 0}});
+
+        CHECK(paste(map, data) == PasteType::BrushFace);
+
+        const auto& face = brushNode->brush().face(0);
+        CHECK(face.materialName() == "pasted_material");
+        CHECK(face.uvAttributes() == UvAttributes{{1, 2}, {4, 5}, 3});
+        CHECK(brushNode->brush().face(1) == originalBrush.face(1));
+        CHECK(patchNode->patch() == originalPatch);
+      }
+
+      SECTION("onto a patch")
+      {
+        selectNodes(map, {patchNode});
+
+        CHECK(paste(map, data) == PasteType::BrushFace);
+
+        CHECK(patchNode->patch().materialName() == "pasted_material");
+        CHECK(patchNode->patch().controlPoints() == originalPatch.controlPoints());
+        CHECK(brushNode->brush() == originalBrush);
+      }
+
+      SECTION("onto a brush and a patch")
+      {
+        selectNodes(map, {brushNode, patchNode});
+
+        CHECK(paste(map, data) == PasteType::BrushFace);
+
+        for (const auto& face : brushNode->brush().faces())
+        {
+          CHECK(face.materialName() == "pasted_material");
+        }
+        CHECK(patchNode->patch().materialName() == "pasted_material");
+
+        map.undoCommand();
+        CHECK(brushNode->brush() == originalBrush);
+        CHECK(patchNode->patch() == originalPatch);
+      }
     }
 
     SECTION("Paste and translate a group")
