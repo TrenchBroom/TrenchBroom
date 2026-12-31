@@ -39,8 +39,25 @@
 
 #include <fmt/format.h>
 
+#include <string>
+
 namespace tb::ui
 {
+namespace
+{
+
+std::string describeCounts(const size_t faceCount, const size_t patchCount)
+{
+  const auto faces = fmt::format("{} {}", faceCount, faceCount == 1 ? "face" : "faces");
+  const auto patches =
+    fmt::format("{} {}", patchCount, patchCount == 1 ? "patch" : "patches");
+
+  return patchCount == 0  ? faces
+         : faceCount == 0 ? patches
+                          : fmt::format("{} and {}", faces, patches);
+}
+
+} // namespace
 
 ReplaceMaterialDialog::ReplaceMaterialDialog(
   AppController& appController, MapDocument& document, QWidget* parent)
@@ -59,15 +76,18 @@ void ReplaceMaterialDialog::accept()
   contract_assert(replacement != nullptr);
 
   auto& map = m_document.map();
-  if (const auto faces = mdl::collectFacesWithMaterial(map, *subject); !faces.empty())
+  const auto faces = mdl::collectFacesWithMaterial(map, *subject);
+  const auto patchNodes = mdl::collectPatchesWithMaterial(map, *subject);
+
+  if (!faces.empty() || !patchNodes.empty())
   {
-    mdl::replaceMaterials(map, faces, replacement->name());
+    mdl::replaceMaterials(map, faces, patchNodes, replacement->name());
 
     const auto msg = fmt::format(
-      "Replaced material '{}' with '{}' on {} faces.",
+      "Replaced material '{}' with '{}' on {}.",
       subject->name(),
       replacement->name(),
-      faces.size());
+      describeCounts(faces.size(), patchNodes.size()));
 
     QMessageBox::information(this, tr("Replace Succeeded"), QString::fromStdString(msg));
   }
@@ -76,7 +96,7 @@ void ReplaceMaterialDialog::accept()
     QMessageBox::warning(
       this,
       tr("Replace Failed"),
-      tr("None of the selected faces has the selected material"));
+      tr("None of the selected faces or patches has the selected material"));
   }
 }
 
@@ -124,7 +144,8 @@ void ReplaceMaterialDialog::createGui(AppController& appController)
 
   auto* buttonBox = new QDialogButtonBox{};
   m_replaceButton = buttonBox->addButton(tr("Replace"), QDialogButtonBox::AcceptRole);
-  m_replaceButton->setToolTip(tr("Perform replacement on all selected faces"));
+  m_replaceButton->setToolTip(
+    tr("Perform replacement on all selected faces and patches"));
   m_replaceButton->setEnabled(false);
   auto* closeButton = buttonBox->addButton(tr("Close"), QDialogButtonBox::RejectRole);
   closeButton->setToolTip(tr("Close this window"));

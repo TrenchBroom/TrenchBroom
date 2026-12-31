@@ -19,13 +19,17 @@
 
 #include "mdl/Map_Materials.h"
 
+#include "mdl/BezierPatch.h"
 #include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/EditorContext.h"
+#include "mdl/LinkedGroupUtils.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
+#include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/NodeQueries.h"
+#include "mdl/PatchNode.h"
 #include "mdl/PushSelection.h"
 #include "mdl/Selection.h"
 #include "mdl/Transaction.h"
@@ -33,6 +37,7 @@
 #include "mdl/WorldNode.h"
 
 #include "kd/ranges/to.h"
+#include "kd/vector_utils.h"
 
 #include <ranges>
 
@@ -41,14 +46,50 @@ namespace tb::mdl
 namespace
 {
 
-bool setMaterial(
-  Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName)
+bool hasBrushFacesOrPatches(const Selection& selection)
 {
+  return !selection.allBrushFaces().empty() || !selection.allPatches().empty();
+}
+
+/**
+ * Only one group of a link set can be changed at a time, and selecting the given faces
+ * chooses one if the groups contain any of them. Returns the patches that can be changed
+ * together with these faces.
+ */
+std::vector<Node*> constrainPatchesToLinkedGroups(
+  Map& map,
+  const std::vector<BrushFaceHandle>& faces,
+  const std::vector<PatchNode*>& patchNodes)
+{
+  auto nodes = kdl::vec_static_cast<Node*>(toNodes(faces));
+  kdl::vec_append(nodes, kdl::vec_static_cast<Node*>(patchNodes));
+
+  return nodeSelectionWithLinkedGroupConstraints(map.worldNode(), nodes).nodesToSelect
+         | std::views::filter([](const auto* node) {
+             return dynamic_cast<const PatchNode*>(node) != nullptr;
+           })
+         | kdl::ranges::to<std::vector>();
+}
+
+bool setMaterial(
+  Map& map,
+  const std::vector<BrushFaceHandle>& faces,
+  const std::vector<PatchNode*>& patchNodes,
+  const std::string& materialName)
+{
+  const auto patchNodesToSelect = constrainPatchesToLinkedGroups(map, faces, patchNodes);
   const auto pushSelection = PushSelection{map};
 
   deselectAll(map);
   selectBrushFaces(map, faces);
-  return setBrushFaceAttributes(map, {.materialName = materialName});
+  if (!setBrushFaceAttributes(map, {.materialName = materialName}))
+  {
+    return false;
+  }
+
+  deselectAll(map);
+  selectNodes(map, patchNodesToSelect);
+  return setPatchMaterial(map, materialName);
 }
 
 } // namespace
@@ -56,11 +97,9 @@ bool setMaterial(
 std::vector<BrushFaceHandle> collectFacesWithMaterial(
   Map& map, const gl::Material& material)
 {
-  auto faces = map.selection().allBrushFaces();
-  if (faces.empty())
-  {
-    faces = collectBrushFaces({&map.worldNode()});
-  }
+  const auto faces = hasBrushFacesOrPatches(map.selection())
+                       ? map.selection().allBrushFaces()
+                       : collectBrushFaces({&map.worldNode()});
 
   const auto& editorContext = map.editorContext();
   return faces | std::views::filter([&](const auto& handle) {
@@ -70,15 +109,36 @@ std::vector<BrushFaceHandle> collectFacesWithMaterial(
          | kdl::ranges::to<std::vector>();
 }
 
+std::vector<PatchNode*> collectPatchesWithMaterial(Map& map, const gl::Material& material)
+{
+  const auto patchNodes =
+    hasBrushFacesOrPatches(map.selection())
+      ? map.selection().allPatches()
+      : kdl::vec_static_cast<PatchNode*>(collectNodesAndDescendants(
+          std::vector<Node*>{&map.worldNode()}, [](const PatchNode&) { return true; }));
+
+  const auto& editorContext = map.editorContext();
+  return patchNodes | std::views::filter([&](const auto* patchNode) {
+           return patchNode->patch().material() == &material
+                  && editorContext.visible(*patchNode)
+                  && editorContext.editable(*patchNode);
+         })
+         | kdl::ranges::to<std::vector>();
+}
+
 bool replaceMaterials(
-  Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName)
+  Map& map,
+  const std::vector<BrushFaceHandle>& faces,
+  const std::vector<PatchNode*>& patchNodes,
+  const std::string& materialName)
 {
   auto transaction = Transaction{map, "Replace Materials"};
-  if (!setMaterial(map, faces, materialName))
+  if (!setMaterial(map, faces, patchNodes, materialName))
   {
     transaction.cancel();
     return false;
   }
+
   return transaction.commit();
 }
 
