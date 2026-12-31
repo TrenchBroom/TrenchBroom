@@ -21,8 +21,10 @@
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/BrushNode.h"
+#include "mdl/GroupNode.h"
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/Map_Groups.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
@@ -347,6 +349,41 @@ TEST_CASE("Map_Patches")
 
         map.redoCommand();
         CHECK(patchNode->patch().materialName() == "new_material");
+      }
+    }
+
+    SECTION("Sets the material of patches in selected groups")
+    {
+      auto* patchNode =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+      selectNodes(map, {patchNode});
+
+      auto* groupNode = groupSelectedNodes(map, "test");
+      REQUIRE(groupNode != nullptr);
+
+      SECTION("One group")
+      {
+        CHECK(setPatchMaterial(map, "new_material"));
+        CHECK(patchNode->patch().materialName() == "new_material");
+      }
+
+      SECTION("Two linked groups")
+      {
+        auto* linkedGroupNode = createLinkedDuplicate(map);
+        REQUIRE(linkedGroupNode != nullptr);
+
+        deselectAll(map);
+        selectNodes(map, {groupNode, linkedGroupNode});
+
+        CHECK(setPatchMaterial(map, "new_material"));
+
+        for (const auto* g : std::vector<GroupNode*>{groupNode, linkedGroupNode})
+        {
+          REQUIRE(g->childCount() == 1);
+          const auto* child = dynamic_cast<const PatchNode*>(g->children().front());
+          REQUIRE(child != nullptr);
+          CHECK(child->patch().materialName() == "new_material");
+        }
       }
     }
 

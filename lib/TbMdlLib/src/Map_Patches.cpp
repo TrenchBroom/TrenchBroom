@@ -171,7 +171,7 @@ bool transformControlPoints(
 
 bool setPatchMaterial(Map& map, const std::string& materialName)
 {
-  const auto patchNodes = map.selection().patches;
+  const auto patchNodes = map.selection().allPatches();
   return applyAndSwap(
     map,
     "Set Material",
