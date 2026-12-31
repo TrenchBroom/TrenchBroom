@@ -36,6 +36,7 @@ bool replaceMaterials(
   const auto pushSelection = PushSelection{map};
 
   auto transaction = Transaction{map, "Replace Materials"};
+  deselectAll(map);
   selectBrushFaces(map, faces);
   if (!setBrushFaceAttributes(map, {.materialName = materialName}))
   {

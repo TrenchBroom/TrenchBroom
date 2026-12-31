@@ -79,6 +79,30 @@ TEST_CASE("Map_Materials")
       CHECK(face2.face().materialName() == "some_material");
       CHECK(map.selection().brushFaces == std::vector<BrushFaceHandle>{face0});
     }
+
+    SECTION("Doesn't change other selected faces")
+    {
+      selectBrushFaces(map, {face0, face2});
+
+      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+
+      CHECK(face0.face().materialName() == "new_material");
+      CHECK(face1.face().materialName() == "new_material");
+      CHECK(face2.face().materialName() == "some_material");
+      CHECK(map.selection().brushFaces == std::vector<BrushFaceHandle>{face0, face2});
+    }
+
+    SECTION("Doesn't change other faces of a selected brush")
+    {
+      selectNodes(map, {brushNode});
+
+      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+
+      CHECK(face0.face().materialName() == "new_material");
+      CHECK(face1.face().materialName() == "new_material");
+      CHECK(face2.face().materialName() == "some_material");
+      CHECK(map.selection().nodes == std::vector<Node*>{brushNode});
+    }
   }
 }
 
