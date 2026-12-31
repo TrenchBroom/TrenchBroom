@@ -17,6 +17,7 @@ target_sources(TbRenderLibTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_GridRenderer.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_GroupLinkRenderer.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_LinkRenderer.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ObjectRenderer.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PointGuideRenderer.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RenderBatch.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RenderContext.cpp
