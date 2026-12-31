@@ -155,54 +155,61 @@ size_t findClosestFace(const mdl::Brush& brush, const vm::vec3d& normal)
 }
 
 /**
- * If the source face and the target face are in different linked groups with identical
- * link IDs, then applying a change to the target face will lead to the group containing
- * the source face to be deleted and replaced by the replicated group that contained the
- * target face. We want to avoid this.
+ * If the source and the target are in different linked groups with identical link IDs,
+ * then applying a change to the target will lead to the group containing the source to be
+ * deleted and replaced by the replicated group that contained the target. We want to
+ * avoid this.
  *
- * Instead, we want to find a face in the same group that contains the source face to
- * which we can apply the change, and achieve the same effect. For this, the new target
- * face must be linked to the old target face.
+ * Instead, we want to find a node in the same group that contains the source to which we
+ * can apply the change, and achieve the same effect. For this, the new target must be
+ * linked to the old target.
  *
  * Nested linked groups further complicate matters. We must make sure that we select the
- * innermost containing linked groups for both the old and new targets! If the
- * innermost group containing the source has no counterpart of the target, then we must
- * also search the groups that contain that group.
+ * innermost containing linked groups for both the old and new targets! If the innermost
+ * group containing the source has no counterpart of the target, then we must also search
+ * the groups that contain that group.
+ *
+ * Returns the given target node if there is no such node.
  */
-mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
-  const mdl::BrushFaceHandle& sourceFaceHandle,
-  const mdl::BrushFaceHandle& oldTargetFaceHandle)
+template <typename N>
+N& selectTargetNodeForLinkedGroups(mdl::Node& sourceNode, N& oldTargetNode)
 {
-  const auto& oldTargetBrushNode = oldTargetFaceHandle.node();
-
-  auto linkedTargetBrushNodesInSourceGroup = std::vector<mdl::BrushNode*>{};
-  for (auto* sourceGroupNode = mdl::findContainingGroup(sourceFaceHandle.node());
-       sourceGroupNode && linkedTargetBrushNodesInSourceGroup.empty();
+  for (auto* sourceGroupNode = mdl::findContainingGroup(sourceNode); sourceGroupNode;
        sourceGroupNode = mdl::findContainingGroup(*sourceGroupNode))
   {
     // The target is already in the same linked group as the source
-    if (sourceGroupNode->isAncestorOf(oldTargetBrushNode))
+    if (sourceGroupNode->isAncestorOf(oldTargetNode))
     {
-      return oldTargetFaceHandle;
+      return oldTargetNode;
     }
 
-    linkedTargetBrushNodesInSourceGroup =
-      mdl::collectLinkedNodes({sourceGroupNode}, oldTargetBrushNode);
+    if (const auto linkedTargetNodesInSourceGroup =
+          mdl::collectLinkedNodes({sourceGroupNode}, oldTargetNode);
+        !linkedTargetNodesInSourceGroup.empty())
+    {
+      return *linkedTargetNodesInSourceGroup.front();
+    }
   }
 
-  if (linkedTargetBrushNodesInSourceGroup.empty())
+  return oldTargetNode;
+}
+
+mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
+  mdl::Node& sourceNode, const mdl::BrushFaceHandle& oldTargetFaceHandle)
+{
+  auto& oldTargetBrushNode = oldTargetFaceHandle.node();
+  auto& newTargetBrushNode =
+    selectTargetNodeForLinkedGroups(sourceNode, oldTargetBrushNode);
+
+  if (&newTargetBrushNode == &oldTargetBrushNode)
   {
     return oldTargetFaceHandle;
   }
 
-  auto* newTargetBrushNode =
-    dynamic_cast<mdl::BrushNode*>(linkedTargetBrushNodesInSourceGroup.front());
-  contract_assert(newTargetBrushNode);
-
   const auto* oldTargetContainingGroupNode = oldTargetBrushNode.containingGroup();
   contract_assert(oldTargetContainingGroupNode);
 
-  const auto* newTargetContainingGroupNode = newTargetBrushNode->containingGroup();
+  const auto* newTargetContainingGroupNode = newTargetBrushNode.containingGroup();
   contract_assert(newTargetContainingGroupNode);
 
   contract_assert(
@@ -223,9 +230,9 @@ mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
     vm::strip_translation(oldToNewTargetTransformation) * oldTargetNormal;
 
   const auto newTargetFaceIndex =
-    findClosestFace(newTargetBrushNode->brush(), newTargetNormal);
+    findClosestFace(newTargetBrushNode.brush(), newTargetNormal);
 
-  return mdl::BrushFaceHandle{*newTargetBrushNode, newTargetFaceIndex};
+  return mdl::BrushFaceHandle{newTargetBrushNode, newTargetFaceIndex};
 }
 
 void transferFaceAttributes(
@@ -296,8 +303,8 @@ public:
 
     // Changing a face updates the linked groups immediately, and this replaces the faces
     // in all groups but the changed one. Only remember faces that won't be replaced.
-    const auto faceHandle =
-      selectTargetFaceHandleForLinkedGroups(m_initialSelectedFaceHandle, *hitFaceHandle);
+    const auto faceHandle = selectTargetFaceHandleForLinkedGroups(
+      m_initialSelectedFaceHandle.node(), *hitFaceHandle);
 
     if (!m_map.editorContext().selectable(faceHandle.node(), faceHandle.face()))
     {
@@ -387,7 +394,7 @@ void SetMaterialTool::copyAttributesFromSelection(
     // Can't apply to the same face
     const auto targetList =
       hitList | std::views::transform([&](const auto& handle) {
-        return selectTargetFaceHandleForLinkedGroups(sourceFaceHandle, handle);
+        return selectTargetFaceHandleForLinkedGroups(sourceFaceHandle.node(), handle);
       })
       | std::views::filter([&](const auto& handle) { return handle != sourceFaceHandle; })
       | kdl::ranges::to<std::vector>();
