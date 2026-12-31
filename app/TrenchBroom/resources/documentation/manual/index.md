@@ -1061,6 +1061,8 @@ Left mouse click           clicked face
 Left mouse drag            all faces dragged over (each subsequent face dragged over will transfer from the last)
 Left mouse double click    all faces of target brush
 
+This also works with patches: You can select a single patch as the source, and you can click on or drag over patches as well as faces. Patches have no attributes, so if the source or the target is a patch, only the material is transferred, regardless of which modifier combination you use. Note that dragging a selected patch with #key(Alt) moves it. To transfer its material by dragging, start dragging somewhere else.
+
 To clarify, using the #key(Alt) modifier copies the source face's UV axes to the target face without altering it. Sometimes this is desirable, but it can lead to the target face having a stretched material if the face normals are very different. The #key(Alt)#key(Shift) combination avoids this by rotating the source face's UV axes onto the target face, but it's only available on Valve format maps.
 
 Finally, you can use copy and paste to copy the material and attributes of a selected face onto other faces:

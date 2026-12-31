@@ -30,8 +30,11 @@
 #include "mdl/LinkedGroupUtils.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
+#include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/ModelUtils.h"
+#include "mdl/PatchNode.h"
+#include "mdl/Selection.h"
 #include "mdl/Transaction.h"
 #include "mdl/TransactionScope.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
@@ -41,16 +44,19 @@
 #include "ui/MapDocument.h"
 
 #include "kd/contracts.h"
+#include "kd/overload.h"
 #include "kd/ranges/to.h"
 
+#include <optional>
 #include <ranges>
+#include <string>
+#include <variant>
 #include <vector>
 
 namespace tb::ui
 {
 
-static const std::string TransferFaceAttributesTransactionName =
-  "Transfer Face Attributes";
+static const std::string TransferMaterialTransactionName = "Transfer Material";
 
 SetMaterialTool::SetMaterialTool(MapDocument& document)
   : ToolController{}
@@ -95,7 +101,7 @@ bool SetMaterialTool::mouseDoubleClick(const InputState& inputState)
     // The last click may not have been handled by this tool, see:
     // https://github.com/TrenchBroom/TrenchBroom/issues/3332
     if (const auto* undoCommandName = map.undoCommandName();
-        undoCommandName && *undoCommandName == TransferFaceAttributesTransactionName)
+        undoCommandName && *undoCommandName == TransferMaterialTransactionName)
     {
       map.undoCommand();
 
@@ -137,6 +143,120 @@ bool applies(const InputState& inputState)
 
   return inputState.mouseButtonsPressed(MouseButtons::Left)
          && (materialOnly || projection || rotation);
+}
+
+/**
+ * The things that a material can be transferred to and from.
+ */
+using Surface = std::variant<mdl::BrushFaceHandle, mdl::PatchNode*>;
+
+std::optional<Surface> selectedSurface(const mdl::Selection& selection)
+{
+  if (selection.brushFaces.size() == 1)
+  {
+    return selection.brushFaces.front();
+  }
+  if (selection.hasOnlyPatches() && selection.patches.size() == 1)
+  {
+    return selection.patches.front();
+  }
+  return std::nullopt;
+}
+
+std::optional<Surface> hitSurface(const InputState& inputState)
+{
+  using namespace mdl::HitFilters;
+
+  const auto& hit = inputState.pickResult().first(
+    type(mdl::BrushNode::BrushHitType | mdl::PatchNode::PatchHitType));
+  if (const auto faceHandle = mdl::hitToFaceHandle(hit))
+  {
+    return *faceHandle;
+  }
+  if (hit.type() == mdl::PatchNode::PatchHitType)
+  {
+    return hit.target<mdl::PatchNode*>();
+  }
+  return std::nullopt;
+}
+
+mdl::Node& surfaceNode(const Surface& surface)
+{
+  return std::visit(
+    kdl::overload(
+      [](const mdl::BrushFaceHandle& faceHandle) -> mdl::Node& {
+        return faceHandle.node();
+      },
+      [](mdl::PatchNode* patchNode) -> mdl::Node& { return *patchNode; }),
+    surface);
+}
+
+const std::string& surfaceMaterialName(const Surface& surface)
+{
+  return std::visit(
+    kdl::overload(
+      [](const mdl::BrushFaceHandle& faceHandle) -> const std::string& {
+        return faceHandle.face().materialName();
+      },
+      [](const mdl::PatchNode* patchNode) -> const std::string& {
+        return patchNode->patch().materialName();
+      }),
+    surface);
+}
+
+/**
+ * Unlike EditorContext::selectable, this accepts patches in closed groups, just like it
+ * accepts brush faces in closed groups.
+ */
+bool canSelect(const mdl::EditorContext& editorContext, const Surface& surface)
+{
+  return std::visit(
+    kdl::overload(
+      [&](const mdl::BrushFaceHandle& faceHandle) {
+        return editorContext.selectable(faceHandle.node(), faceHandle.face());
+      },
+      [&](const mdl::PatchNode* patchNode) {
+        return editorContext.visible(*patchNode) && editorContext.editable(*patchNode);
+      }),
+    surface);
+}
+
+/**
+ * Selects the given surfaces, which must be either all brush faces or all patches.
+ * Hidden and locked surfaces are not selected.
+ */
+void selectSurfaces(mdl::Map& map, const std::vector<Surface>& surfaces)
+{
+  auto faceHandles = std::vector<mdl::BrushFaceHandle>{};
+  auto patchNodes = std::vector<mdl::Node*>{};
+
+  // Deselecting can unlock linked groups, so do this before checking for locked surfaces.
+  deselectAll(map);
+
+  for (const auto& surface : surfaces)
+  {
+    if (canSelect(map.editorContext(), surface))
+    {
+      std::visit(
+        kdl::overload(
+          [&](const mdl::BrushFaceHandle& faceHandle) {
+            faceHandles.push_back(faceHandle);
+          },
+          [&](mdl::PatchNode* patchNode) { patchNodes.push_back(patchNode); }),
+        surface);
+    }
+  }
+
+  contract_assert(faceHandles.empty() || patchNodes.empty());
+
+  if (!faceHandles.empty())
+  {
+    selectBrushFaces(map, faceHandles);
+  }
+  if (!patchNodes.empty())
+  {
+    selectNodes(map, patchNodes);
+  }
 }
 
 size_t findClosestFace(const mdl::Brush& brush, const vm::vec3d& normal)
@@ -235,42 +355,58 @@ mdl::BrushFaceHandle selectTargetFaceHandleForLinkedGroups(
   return mdl::BrushFaceHandle{newTargetBrushNode, newTargetFaceIndex};
 }
 
-void transferFaceAttributes(
+Surface selectTargetForLinkedGroups(const Surface& source, const Surface& oldTarget)
+{
+  auto& sourceNode = surfaceNode(source);
+  return std::visit(
+    kdl::overload(
+      [&](const mdl::BrushFaceHandle& faceHandle) -> Surface {
+        return selectTargetFaceHandleForLinkedGroups(sourceNode, faceHandle);
+      },
+      [&](mdl::PatchNode* patchNode) -> Surface {
+        return &selectTargetNodeForLinkedGroups(sourceNode, *patchNode);
+      }),
+    oldTarget);
+}
+
+void transferMaterial(
   mdl::Map& map,
   const InputState& inputState,
-  const mdl::BrushFaceHandle& sourceFaceHandle,
-  const std::vector<mdl::BrushFaceHandle>& targetFaceHandles,
-  const mdl::BrushFaceHandle& faceToSelectAfter)
+  const Surface& source,
+  const std::vector<Surface>& targets,
+  const Surface& surfaceToSelectAfter)
 {
   const auto style = copyMaterialAttribsRotationModifiersDown(inputState)
                        ? mdl::WrapStyle::Rotation
                        : mdl::WrapStyle::Projection;
 
-  auto transaction = mdl::Transaction{map, TransferFaceAttributesTransactionName};
-  deselectAll(map);
-  selectBrushFaces(map, targetFaceHandles);
+  auto transaction = mdl::Transaction{map, TransferMaterialTransactionName};
+  selectSurfaces(map, targets);
 
-  if (copyMaterialOnlyModifiersDown(inputState))
+  // Patches have no attributes, so only the material can be transferred to or from them.
+  setPatchMaterial(map, surfaceMaterialName(source));
+
+  const auto* sourceFaceHandle = std::get_if<mdl::BrushFaceHandle>(&source);
+  if (!sourceFaceHandle || copyMaterialOnlyModifiersDown(inputState))
   {
-    setBrushFaceAttributes(map, {.materialName = sourceFaceHandle.face().materialName()});
+    setBrushFaceAttributes(map, {.materialName = surfaceMaterialName(source)});
   }
   else
   {
-    setBrushFaceAttributes(map, mdl::copyAllExceptContentFlags(sourceFaceHandle.face()));
+    setBrushFaceAttributes(map, mdl::copyAllExceptContentFlags(sourceFaceHandle->face()));
 
-    if (auto snapshot = sourceFaceHandle.face().takeUvCoordSystemSnapshot())
+    if (auto snapshot = sourceFaceHandle->face().takeUvCoordSystemSnapshot())
     {
       copyUv(
         map,
         *snapshot,
-        sourceFaceHandle.face().uvAttributes(),
-        sourceFaceHandle.face().boundary(),
+        sourceFaceHandle->face().uvAttributes(),
+        sourceFaceHandle->face().boundary(),
         style);
     }
   }
 
-  deselectAll(map);
-  selectBrushFaces(map, {faceToSelectAfter});
+  selectSurfaces(map, {surfaceToSelectAfter});
   transaction.commit();
 }
 
@@ -278,65 +414,47 @@ class SetMaterialDragTracker : public GestureTracker
 {
 private:
   mdl::Map& m_map;
-  mdl::BrushFaceHandle m_initialSelectedFaceHandle;
-  std::optional<mdl::BrushFaceHandle> m_sourceFaceHandle;
-  std::optional<mdl::BrushFaceHandle> m_targetFaceHandle;
+  Surface m_initialSelectedSurface;
+  std::optional<Surface> m_target;
 
 public:
-  SetMaterialDragTracker(mdl::Map& map, mdl::BrushFaceHandle initialSelectedFaceHandle)
+  SetMaterialDragTracker(mdl::Map& map, Surface initialSelectedSurface)
     : m_map{map}
-    , m_initialSelectedFaceHandle{std::move(initialSelectedFaceHandle)}
+    , m_initialSelectedSurface{std::move(initialSelectedSurface)}
   {
   }
 
   bool update(const InputState& inputState) override
   {
-    using namespace mdl::HitFilters;
-
-    const auto& hit = inputState.pickResult().first(type(mdl::BrushNode::BrushHitType));
-    const auto hitFaceHandle = mdl::hitToFaceHandle(hit);
-    if (!hitFaceHandle)
+    const auto surface = hitSurface(inputState);
+    if (!surface)
     {
       // Dragging over void
       return true;
     }
 
-    // Changing a face updates the linked groups immediately, and this replaces the faces
-    // in all groups but the changed one. Only remember faces that won't be replaced.
-    const auto faceHandle = selectTargetFaceHandleForLinkedGroups(
-      m_initialSelectedFaceHandle.node(), *hitFaceHandle);
+    // Changing a surface updates the linked groups immediately, and this replaces the
+    // surfaces in all groups but the changed one. Only remember surfaces that won't be
+    // replaced.
+    const auto target = selectTargetForLinkedGroups(m_initialSelectedSurface, *surface);
 
-    if (!m_map.editorContext().selectable(faceHandle.node(), faceHandle.face()))
+    if (!canSelect(m_map.editorContext(), target))
     {
-      // Dragging over a locked face, which must not become the next source
+      // Dragging over a locked surface, which must not become the next source
       return true;
     }
 
-    if (faceHandle == m_targetFaceHandle)
+    if (target == m_target)
     {
-      // Dragging on the same face as last frame
+      // Dragging on the same surface as last frame
       return true;
     }
 
-    if (!m_sourceFaceHandle && !m_targetFaceHandle)
-    {
-      // Start drag
-      m_sourceFaceHandle = m_initialSelectedFaceHandle;
-      m_targetFaceHandle = faceHandle;
-    }
-    else
-    {
-      // Continuing drag onto new face
-      m_sourceFaceHandle = m_targetFaceHandle;
-      m_targetFaceHandle = faceHandle;
-    }
+    // Start drag at the selected surface or continue it from the previous target
+    const auto source = m_target.value_or(m_initialSelectedSurface);
+    m_target = target;
 
-    transferFaceAttributes(
-      m_map,
-      inputState,
-      *m_sourceFaceHandle,
-      {*m_targetFaceHandle},
-      m_initialSelectedFaceHandle);
+    transferMaterial(m_map, inputState, source, {target}, m_initialSelectedSurface);
 
     return true;
   }
@@ -355,16 +473,16 @@ std::unique_ptr<GestureTracker> SetMaterialTool::doAcceptMouseDrag(
     return nullptr;
   }
 
-  // Need to have a selected face to start painting alignment
+  // Need to have a selected face or patch to start painting alignment
   auto& map = m_document.map();
-  const auto& selectedFaces = map.selection().brushFaces;
-  if (selectedFaces.size() != 1)
+  auto source = selectedSurface(map.selection());
+  if (!source)
   {
     return nullptr;
   }
 
-  map.startTransaction("Drag Apply Face Attributes", mdl::TransactionScope::LongRunning);
-  return std::make_unique<SetMaterialDragTracker>(map, selectedFaces.front());
+  map.startTransaction("Drag Material", mdl::TransactionScope::LongRunning);
+  return std::make_unique<SetMaterialDragTracker>(map, std::move(*source));
 }
 
 bool SetMaterialTool::cancel()
@@ -375,52 +493,37 @@ bool SetMaterialTool::cancel()
 void SetMaterialTool::copyAttributesFromSelection(
   const InputState& inputState, const bool applyToBrush)
 {
-  using namespace mdl::HitFilters;
-
   contract_pre(canCopyAttributesFromSelection(inputState));
 
   auto& map = m_document.map();
-  const auto selectedFaces = map.selection().brushFaces;
-  contract_assert(!selectedFaces.empty());
+  const auto source = selectedSurface(map.selection());
+  const auto hit = hitSurface(inputState);
+  contract_assert(source && hit);
 
-  const auto& hit = inputState.pickResult().first(type(mdl::BrushNode::BrushHitType));
-  if (const auto targetFaceHandle = mdl::hitToFaceHandle(hit))
+  auto targets = std::vector<Surface>{*hit};
+  if (const auto* faceHandle = std::get_if<mdl::BrushFaceHandle>(&*hit);
+      faceHandle && applyToBrush)
   {
-    const auto sourceFaceHandle = selectedFaces.front();
-    const auto hitList = applyToBrush
-                           ? mdl::toHandles(targetFaceHandle->node())
-                           : std::vector<mdl::BrushFaceHandle>{*targetFaceHandle};
-
-    // Can't apply to the same face
-    const auto targetList =
-      hitList | std::views::transform([&](const auto& handle) {
-        return selectTargetFaceHandleForLinkedGroups(sourceFaceHandle.node(), handle);
-      })
-      | std::views::filter([&](const auto& handle) { return handle != sourceFaceHandle; })
-      | kdl::ranges::to<std::vector>();
-
-    transferFaceAttributes(
-      map, inputState, sourceFaceHandle, targetList, sourceFaceHandle);
+    targets = mdl::toHandles(faceHandle->node())
+              | std::views::transform([](const auto& handle) { return Surface{handle}; })
+              | kdl::ranges::to<std::vector>();
   }
+
+  for (auto& target : targets)
+  {
+    target = selectTargetForLinkedGroups(*source, target);
+  }
+
+  // Can't apply to the same surface
+  std::erase(targets, *source);
+
+  transferMaterial(map, inputState, *source, targets, *source);
 }
 
 bool SetMaterialTool::canCopyAttributesFromSelection(const InputState& inputState) const
 {
-  using namespace mdl::HitFilters;
-
-  if (!applies(inputState))
-  {
-    return false;
-  }
-
-  const auto selectedFaces = m_document.map().selection().brushFaces;
-  if (selectedFaces.size() != 1)
-  {
-    return false;
-  }
-
-  const auto& hit = inputState.pickResult().first(type(mdl::BrushNode::BrushHitType));
-  return hit.isMatch();
+  return applies(inputState) && selectedSurface(m_document.map().selection())
+         && hitSurface(inputState);
 }
 
 } // namespace tb::ui

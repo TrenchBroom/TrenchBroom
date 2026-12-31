@@ -38,9 +38,11 @@ class MapDocument;
  * - Alt+Ctrl:  transfer material (but not alignment) from selected
  *
  * Actions:
- * - LMB Click: applies to clicked faces
- * - LMB Drag: applies to all faces dragged over
- * - LMB Double click: applies to all faces of target brush
+ * - LMB Click: applies to clicked faces and patches
+ * - LMB Drag: applies to all faces and patches dragged over
+ * - LMB Double click: applies to all faces of target brush, or to the target patch
+ *
+ * Patches have no alignment, so only the material is transferred to and from them.
  */
 class SetMaterialTool : public ToolController, public Tool
 {
