@@ -25,15 +25,27 @@
 #include "TestEnvironment.h"
 #include "base/Result.h"
 #include "gl/GlManager.h"
+#include "gl/Material.h"
+#include "gl/MaterialCollection.h"
 #include "gl/Resource.h"
 #include "gl/ResourceManager.h"
 #include "gl/TestGl.h"
 #include "gl/TestUtils.h"
+#include "gl/Texture.h"
+#include "gl/TextureResource.h"
+#include "mdl/AssetManager.h"
+#include "mdl/BrushNode.h"
+#include "mdl/Entity.h"
+#include "mdl/EntityNode.h"
 #include "mdl/EnvironmentConfig.h"
 #include "mdl/GameConfigFixture.h"
 #include "mdl/Grid.h"
 #include "mdl/Map.h"
 #include "mdl/MapFormat.h"
+#include "mdl/Map_Nodes.h"
+#include "mdl/Map_Selection.h"
+#include "mdl/MaterialManager.h"
+#include "mdl/TestFactory.h"
 #include "ui/AppControllerFixture.h"
 #include "ui/CatchConfig.h"
 #include "ui/DisableNativeDialogs.h"
@@ -42,7 +54,10 @@
 #include "ui/MapWindow.h"
 #include "ui/QPathUtils.h"
 
+#include "kd/vector_utils.h"
+
 #include <filesystem>
+#include <memory>
 #include <optional>
 
 #include <catch2/catch_test_macros.hpp>
@@ -175,6 +190,49 @@ TEST_CASE("MapWindow")
 
     REQUIRE(!appController.glManager().resourceManager().needsProcessing());
     CHECK(window.canReloadAssets());
+  }
+
+  SECTION("canRevealMaterial")
+  {
+    auto& map = window.document().map();
+
+    auto& materialManager = map.assetManager().materialManager();
+    materialManager.setMaterialCollections(kdl::vec_from(gl::MaterialCollection{
+      kdl::vec_from(
+        gl::Material{"material_1", gl::createTextureResource(gl::Texture{16, 16})},
+        gl::Material{"material_2", gl::createTextureResource(gl::Texture{16, 16})}),
+    }));
+
+    auto* brushNode1 = mdl::addNode(
+      map, mdl::parentForNodes(map), mdl::createBrushNode(map, "material_1"));
+    auto* brushNode2 = mdl::addNode(
+      map, mdl::parentForNodes(map), mdl::createBrushNode(map, "material_2"));
+
+    SECTION("nothing is selected")
+    {
+      CHECK(!window.canRevealMaterial());
+    }
+
+    SECTION("a point entity is selected")
+    {
+      auto* entityNode = mdl::addNode(
+        map, mdl::parentForNodes(map), std::make_unique<mdl::EntityNode>(mdl::Entity{}));
+      mdl::selectNodes(map, {entityNode});
+
+      CHECK(!window.canRevealMaterial());
+    }
+
+    SECTION("a brush is selected")
+    {
+      mdl::selectNodes(map, {brushNode1});
+      CHECK(window.canRevealMaterial());
+    }
+
+    SECTION("brushes with different materials are selected")
+    {
+      mdl::selectNodes(map, {brushNode1, brushNode2});
+      CHECK(!window.canRevealMaterial());
+    }
   }
 }
 
