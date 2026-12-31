@@ -78,4 +78,17 @@ std::vector<BezierPatch> createPatch(
 BezierPatch resamplePatch(
   const BezierPatch& patch, size_t pointRowCount, size_t pointColumnCount);
 
+/**
+ * Projects the UV coordinates of the given brush face onto the given patch.
+ *
+ * Every control point receives the UV coordinates that the face's UV alignment yields at
+ * its position, so the material continues seamlessly where the patch touches the face.
+ * The further the patch turns away from the face, the more the material is stretched.
+ *
+ * @param face the brush face to take the UV alignment from
+ * @param patch the patch to project onto
+ * @return the patch with the projected UV coordinates
+ */
+BezierPatch projectUv(const BrushFace& face, const BezierPatch& patch);
+
 } // namespace tb::mdl

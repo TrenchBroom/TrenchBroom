@@ -396,6 +396,74 @@ TEST_CASE("Map_Patches")
       CHECK(patchNode->patch().materialName() == "some_material");
     }
   }
+
+  SECTION("copyUvToPatches")
+  {
+    auto& map = fixture.create();
+
+    const auto builder = BrushBuilder{map.worldNode().mapFormat(), map.worldBounds()};
+    const auto* brushNode = addNode(
+      map,
+      parentForNodes(map),
+      std::make_unique<BrushNode>(builder.createCube(64.0, "material") | kdl::value()));
+
+    const auto faceIndex = brushNode->brush().findFace(vm::vec3d{0, 0, 1});
+    REQUIRE(faceIndex);
+    const auto& face = brushNode->brush().face(*faceIndex);
+
+    auto* patchNode = addNode(map, parentForNodes(map), createPatchNode("some_material"));
+
+    const auto originalPatch = patchNode->patch();
+    const auto projectedPatch = projectUv(face, originalPatch);
+    REQUIRE(projectedPatch != originalPatch);
+
+    SECTION("Projects the UV coordinates onto a selected patch")
+    {
+      selectNodes(map, {patchNode});
+
+      CHECK(copyUvToPatches(map, face));
+      CHECK(patchNode->patch() == projectedPatch);
+
+      SECTION("Undo and redo")
+      {
+        map.undoCommand();
+        CHECK(patchNode->patch() == originalPatch);
+
+        map.redoCommand();
+        CHECK(patchNode->patch() == projectedPatch);
+      }
+    }
+
+    SECTION("Projects the UV coordinates onto patches in linked groups")
+    {
+      selectNodes(map, {patchNode});
+
+      auto* groupNode = groupSelectedNodes(map, "test");
+      REQUIRE(groupNode != nullptr);
+
+      auto* linkedGroupNode = createLinkedDuplicate(map);
+      REQUIRE(linkedGroupNode != nullptr);
+
+      deselectAll(map);
+      selectNodes(map, {groupNode});
+
+      CHECK(copyUvToPatches(map, face));
+
+      for (const auto* g : std::vector<GroupNode*>{groupNode, linkedGroupNode})
+      {
+        REQUIRE(g->childCount() == 1);
+        const auto* child = dynamic_cast<const PatchNode*>(g->children().front());
+        REQUIRE(child != nullptr);
+        CHECK(child->patch() == projectedPatch);
+      }
+    }
+
+    SECTION("Does nothing when nothing is selected")
+    {
+      CHECK(copyUvToPatches(map, face));
+      CHECK(patchNode->patch() == originalPatch);
+    }
+  }
 }
 
 } // namespace tb::mdl

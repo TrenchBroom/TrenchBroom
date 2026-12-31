@@ -559,4 +559,20 @@ BezierPatch resamplePatch(
     pointRowCount, pointColumnCount, std::move(controlPoints), patch.materialName()};
 }
 
+BezierPatch projectUv(const BrushFace& face, const BezierPatch& patch)
+{
+  auto result = patch;
+  for (size_t row = 0; row < result.pointRowCount(); ++row)
+  {
+    for (size_t col = 0; col < result.pointColumnCount(); ++col)
+    {
+      auto& point = result.controlPoint(row, col);
+      const auto uv = vm::vec2d{face.uvCoords(point.xyz())};
+      point[3] = uv.x();
+      point[4] = uv.y();
+    }
+  }
+  return result;
+}
+
 } // namespace tb::mdl

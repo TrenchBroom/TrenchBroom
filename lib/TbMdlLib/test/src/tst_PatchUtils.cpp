@@ -20,9 +20,11 @@
 #include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
+#include "mdl/BrushFace.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/MapFormat.h"
 #include "mdl/PatchUtils.h"
+#include "mdl/UvAttributes.h"
 
 #include "kd/result.h"
 
@@ -531,6 +533,76 @@ TEST_CASE("PatchUtils")
             == patchWithManySubSurfaces.evaluateAt(u, v));
         }
       }
+    }
+  }
+
+  SECTION("projectUv")
+  {
+    const auto builder = BrushBuilder{MapFormat::Standard, vm::bbox3d{8192.0}};
+    auto brush = builder.createCube(64.0, "material") | kdl::value();
+
+    const auto faceIndex = brush.findFace(vm::vec3d{0, 0, 1});
+    REQUIRE(faceIndex);
+
+    auto& face = brush.face(*faceIndex);
+
+    SECTION("Projects the UV coordinates onto every control point")
+    {
+      REQUIRE(face.setUvAttributes(UvAttributes{{8, 16}, {2, 4}, 0}));
+
+      // The patch curves away from the face, but keeps touching it at x = 32
+      const auto patch = BezierPatch{
+        3,
+        5,
+        {
+          {32, -32, 32, 9, 9},
+          {48, -32, 32, 9, 9},
+          {64, -32, 32, 9, 9},
+          {64, -32, 48, 9, 9},
+          {64, -32, 64, 9, 9},
+          {32, 0, 32, 9, 9},
+          {48, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {64, 0, 48, 9, 9},
+          {64, 0, 64, 9, 9},
+          {32, 32, 32, 9, 9},
+          {48, 32, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {64, 32, 48, 9, 9},
+          {64, 32, 64, 9, 9},
+        },
+        "other_material"};
+
+      CHECK(
+        projectUv(face, patch)
+        == BezierPatch{
+          3,
+          5,
+          {
+            {32, -32, 32, 24, 24},
+            {48, -32, 32, 32, 24},
+            {64, -32, 32, 40, 24},
+            {64, -32, 48, 40, 24},
+            {64, -32, 64, 40, 24},
+            {32, 0, 32, 24, 16},
+            {48, 0, 32, 32, 16},
+            {64, 0, 32, 40, 16},
+            {64, 0, 48, 40, 16},
+            {64, 0, 64, 40, 16},
+            {32, 32, 32, 24, 8},
+            {48, 32, 32, 32, 8},
+            {64, 32, 32, 40, 8},
+            {64, 32, 48, 40, 8},
+            {64, 32, 64, 40, 8},
+          },
+          "other_material"});
+    }
+
+    SECTION("Doesn't change a patch that was created from the face")
+    {
+      const auto patches = createPatch(face, 3, 3);
+      REQUIRE(patches.size() == 1);
+      CHECK(projectUv(face, patches.front()) == patches.front());
     }
   }
 }
