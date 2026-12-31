@@ -19,13 +19,21 @@
 
 #include "mdl/Map_Materials.h"
 
+#include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/NodeQueries.h"
 #include "mdl/PushSelection.h"
+#include "mdl/Selection.h"
 #include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h" // IWYU pragma: keep
+#include "mdl/WorldNode.h"
+
+#include "kd/ranges/to.h"
+
+#include <ranges>
 
 namespace tb::mdl
 {
@@ -43,6 +51,21 @@ bool setMaterial(
 }
 
 } // namespace
+
+std::vector<BrushFaceHandle> collectFacesWithMaterial(
+  Map& map, const gl::Material& material)
+{
+  auto faces = map.selection().allBrushFaces();
+  if (faces.empty())
+  {
+    faces = collectBrushFaces({&map.worldNode()});
+  }
+
+  return faces | std::views::filter([&](const auto& handle) {
+           return handle.face().material() == &material;
+         })
+         | kdl::ranges::to<std::vector>();
+}
 
 bool replaceMaterials(
   Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName)

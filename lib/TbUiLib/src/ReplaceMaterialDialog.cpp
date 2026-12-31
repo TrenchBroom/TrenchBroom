@@ -25,13 +25,9 @@
 #include <QPushButton>
 
 #include "gl/Material.h"
-#include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Materials.h"
-#include "mdl/NodeQueries.h"
-#include "mdl/Selection.h"
-#include "mdl/WorldNode.h" // IWYU pragma: keep
 #include "ui/BorderLine.h"
 #include "ui/DialogButtonLayout.h"
 #include "ui/MapDocument.h"
@@ -40,12 +36,8 @@
 #include "ui/TitledPanel.h"
 
 #include "kd/contracts.h"
-#include "kd/ranges/to.h"
 
 #include <fmt/format.h>
-
-#include <ranges>
-#include <vector>
 
 namespace tb::ui
 {
@@ -66,9 +58,10 @@ void ReplaceMaterialDialog::accept()
   const auto* replacement = m_replacementBrowser->selectedMaterial();
   contract_assert(replacement != nullptr);
 
-  if (const auto faces = getApplicableFaces(); !faces.empty())
+  auto& map = m_document.map();
+  if (const auto faces = mdl::collectFacesWithMaterial(map, *subject); !faces.empty())
   {
-    mdl::replaceMaterials(m_document.map(), faces, replacement->name());
+    mdl::replaceMaterials(map, faces, replacement->name());
 
     const auto msg = fmt::format(
       "Replaced material '{}' with '{}' on {} faces.",
@@ -85,24 +78,6 @@ void ReplaceMaterialDialog::accept()
       tr("Replace Failed"),
       tr("None of the selected faces has the selected material"));
   }
-}
-
-std::vector<mdl::BrushFaceHandle> ReplaceMaterialDialog::getApplicableFaces() const
-{
-  const auto* subject = m_subjectBrowser->selectedMaterial();
-  contract_assert(subject != nullptr);
-
-  auto& map = m_document.map();
-  auto faces = map.selection().allBrushFaces();
-  if (faces.empty())
-  {
-    faces = mdl::collectBrushFaces({&map.worldNode()});
-  }
-
-  return faces | std::views::filter([&](const auto& handle) {
-           return handle.face().material() == subject;
-         })
-         | kdl::ranges::to<std::vector>();
 }
 
 void ReplaceMaterialDialog::createGui(AppController& appController)
