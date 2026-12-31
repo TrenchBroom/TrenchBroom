@@ -138,6 +138,22 @@ auto makeNodeFilter()
          | std::views::filter(kdl::is_not_null);
 }
 
+std::vector<PatchNode*> computeAllPatches(
+  const Selection& selection, WorldNode& worldNode)
+{
+  // If several groups of a link set are selected, only one of them can be changed, and
+  // allBrushFaces has already chosen one if the groups contain brushes. Add those brushes
+  // first so that the patches are taken from the same group.
+  auto nodes = kdl::vec_sort_and_remove_duplicates(
+    kdl::vec_static_cast<Node*>(toNodes(selection.allBrushFaces())));
+  kdl::vec_append(
+    nodes,
+    collectNodesAndDescendants(selection.nodes, [](const PatchNode&) { return true; }));
+
+  return nodeSelectionWithLinkedGroupConstraints(worldNode, nodes).nodesToSelect
+         | makeNodeFilter<PatchNode>() | kdl::ranges::to<std::vector>();
+}
+
 } // namespace
 
 kdl_reflect_impl(Selection);
@@ -189,6 +205,7 @@ void Selection::invalidate()
   m_cachedAllEntities = std::nullopt;
   m_cachedAllBrushes = std::nullopt;
   m_cachedAllBrushFaces = std::nullopt;
+  m_cachedAllPatches = std::nullopt;
 }
 
 bool Selection::hasAny() const
@@ -284,6 +301,16 @@ const std::vector<BrushFaceHandle>& Selection::allBrushFaces() const
   }
 
   return *m_cachedAllBrushFaces;
+}
+
+const std::vector<PatchNode*>& Selection::allPatches() const
+{
+  if (!m_cachedAllPatches)
+  {
+    m_cachedAllPatches = computeAllPatches(*this, m_map->worldNode());
+  }
+
+  return *m_cachedAllPatches;
 }
 
 } // namespace tb::mdl

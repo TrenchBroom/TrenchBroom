@@ -28,6 +28,7 @@
 #include "mdl/GroupNode.h"
 #include "mdl/Map.h"
 #include "mdl/MapFixture.h"
+#include "mdl/Map_Groups.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/PatchNode.h"
@@ -570,6 +571,73 @@ TEST_CASE("Selection")
     {
       selectNodes(map, {entityNode, brushNode});
       CHECK(map.selection().allBrushFaces().size() == 6);
+    }
+  }
+
+  SECTION("allPatches")
+  {
+    SECTION("nothing selected")
+    {
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{});
+    }
+
+    SECTION("patch selected")
+    {
+      selectNodes(map, {patchNode});
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{patchNode});
+    }
+
+    SECTION("outer group node selected")
+    {
+      selectNodes(map, {outerGroupNode});
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{patchNode});
+    }
+
+    SECTION("mixed selection")
+    {
+      selectNodes(map, {entityNode, brushNode, patchNode});
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{patchNode});
+    }
+
+    SECTION("brush selected")
+    {
+      selectNodes(map, {brushNode});
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{});
+    }
+
+    SECTION("face selected")
+    {
+      selectBrushFaces(map, {{*brushNode, 0}});
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{});
+    }
+
+    SECTION("selection changes")
+    {
+      selectNodes(map, {patchNode});
+      REQUIRE(map.selection().allPatches() == std::vector<PatchNode*>{patchNode});
+
+      deselectAll(map);
+      CHECK(map.selection().allPatches() == std::vector<PatchNode*>{});
+    }
+
+    SECTION("multiple linked groups selected")
+    {
+      selectNodes(map, {outerGroupNode});
+      auto* linkedGroupNode = createLinkedDuplicate(map);
+      REQUIRE(linkedGroupNode != nullptr);
+
+      deselectAll(map);
+      selectNodes(map, {outerGroupNode, linkedGroupNode});
+
+      const auto& patches = map.selection().allPatches();
+      REQUIRE(patches.size() == 1);
+
+      // The patches and brush faces must belong to the same linked group
+      const auto& brushFaces = map.selection().allBrushFaces();
+      REQUIRE(brushFaces.size() == 6);
+      CHECK(
+        patches.front()->isDescendantOf(*outerGroupNode)
+        == brushFaces.front().node().isDescendantOf(*outerGroupNode));
     }
   }
 }

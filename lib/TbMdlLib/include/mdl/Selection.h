@@ -48,6 +48,7 @@ private:
   mutable std::optional<std::vector<EntityNodeBase*>> m_cachedAllEntities;
   mutable std::optional<std::vector<BrushNode*>> m_cachedAllBrushes;
   mutable std::optional<std::vector<BrushFaceHandle>> m_cachedAllBrushFaces;
+  mutable std::optional<std::vector<PatchNode*>> m_cachedAllPatches;
 
 public:
   std::vector<Node*> nodes;
@@ -103,6 +104,17 @@ public:
   const std::vector<BrushNode*>& allBrushes() const;
 
   const std::vector<BrushFaceHandle>& allBrushFaces() const;
+
+  /**
+   * For commands that modify patches, this returns all patches that should be acted on,
+   * based on the current selection.
+   *
+   * - selected groups implicitly act on any contained patches
+   *
+   * If multiple linked groups are selected, returns only the patches from one of them, so
+   * that commands can be performed on all of them without a conflict.
+   */
+  const std::vector<PatchNode*>& allPatches() const;
 };
 
 } // namespace tb::mdl
