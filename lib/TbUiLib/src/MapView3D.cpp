@@ -63,7 +63,7 @@
 #include "ui/RotateToolController.h"
 #include "ui/ScaleToolController.h"
 #include "ui/SelectionTool.h"
-#include "ui/SetBrushFaceAttributesTool.h"
+#include "ui/SetMaterialTool.h"
 #include "ui/ShearToolController.h"
 #include "ui/SweepToolController.h"
 #include "ui/VertexTool.h"
@@ -126,7 +126,7 @@ void MapView3D::initializeToolChain(MapViewToolBox& toolBox)
     std::make_unique<ControlPointToolController>(toolBox.controlPointTool()));
   addToolController(
     std::make_unique<CreateEntityToolController3D>(toolBox.createEntityTool()));
-  addToolController(std::make_unique<SetBrushFaceAttributesTool>(m_document));
+  addToolController(std::make_unique<SetMaterialTool>(m_document));
   addToolController(std::make_unique<SelectionTool>(m_document));
   addToolController(
     std::make_unique<DrawShapeToolController3D>(toolBox.drawShapeTool(), m_document));

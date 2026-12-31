@@ -42,13 +42,13 @@ class MapDocument;
  * - LMB Drag: applies to all faces dragged over
  * - LMB Double click: applies to all faces of target brush
  */
-class SetBrushFaceAttributesTool : public ToolController, public Tool
+class SetMaterialTool : public ToolController, public Tool
 {
 private:
   MapDocument& m_document;
 
 public:
-  explicit SetBrushFaceAttributesTool(MapDocument& document);
+  explicit SetMaterialTool(MapDocument& document);
 
 private:
   Tool& tool() override;

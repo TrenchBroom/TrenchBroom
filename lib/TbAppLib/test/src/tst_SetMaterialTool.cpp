@@ -39,7 +39,7 @@
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
 #include "ui/MapDocumentFixture.h"
-#include "ui/SetBrushFaceAttributesTool.h"
+#include "ui/SetMaterialTool.h"
 #include "ui/ToolController.h"
 
 #include "kd/result.h"
@@ -70,7 +70,7 @@ mdl::PickResult pickFaceCenter(mdl::Map& map, const vm::vec3d& faceCenter)
 
 } // namespace
 
-TEST_CASE("SetBrushFaceAttributesTool")
+TEST_CASE("SetMaterialTool")
 {
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create();
@@ -97,7 +97,7 @@ TEST_CASE("SetBrushFaceAttributesTool")
   const auto brushBTopFaceIndex = *brushB->brush().findFace(vm::vec3d{0, 0, 1});
   const auto brushBSideFaceIndex = *brushB->brush().findFace(vm::vec3d{1, 0, 0});
 
-  auto tool = SetBrushFaceAttributesTool{document};
+  auto tool = SetMaterialTool{document};
   // mouseClick, mouseDoubleClick and cancel are private overrides of the public
   // ToolController interface, so they must be called through the base class, just like
   // the real dispatcher (ToolBoxConnector/ToolChain) does.

@@ -17,7 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#include "ui/SetBrushFaceAttributesTool.h"
+#include "ui/SetMaterialTool.h"
 
 #include "mdl/Brush.h"
 #include "mdl/BrushFace.h"
@@ -52,24 +52,24 @@ namespace tb::ui
 static const std::string TransferFaceAttributesTransactionName =
   "Transfer Face Attributes";
 
-SetBrushFaceAttributesTool::SetBrushFaceAttributesTool(MapDocument& document)
+SetMaterialTool::SetMaterialTool(MapDocument& document)
   : ToolController{}
   , Tool{true}
   , m_document{document}
 {
 }
 
-Tool& SetBrushFaceAttributesTool::tool()
+Tool& SetMaterialTool::tool()
 {
   return *this;
 }
 
-const Tool& SetBrushFaceAttributesTool::tool() const
+const Tool& SetMaterialTool::tool() const
 {
   return *this;
 }
 
-bool SetBrushFaceAttributesTool::mouseClick(const InputState& inputState)
+bool SetMaterialTool::mouseClick(const InputState& inputState)
 {
   if (canCopyAttributesFromSelection(inputState))
   {
@@ -80,7 +80,7 @@ bool SetBrushFaceAttributesTool::mouseClick(const InputState& inputState)
   return false;
 }
 
-bool SetBrushFaceAttributesTool::mouseDoubleClick(const InputState& inputState)
+bool SetMaterialTool::mouseDoubleClick(const InputState& inputState)
 {
   if (canCopyAttributesFromSelection(inputState))
   {
@@ -267,7 +267,7 @@ void transferFaceAttributes(
   transaction.commit();
 }
 
-class SetBrushFaceAttributesDragTracker : public GestureTracker
+class SetMaterialDragTracker : public GestureTracker
 {
 private:
   mdl::Map& m_map;
@@ -276,8 +276,7 @@ private:
   std::optional<mdl::BrushFaceHandle> m_targetFaceHandle;
 
 public:
-  SetBrushFaceAttributesDragTracker(
-    mdl::Map& map, mdl::BrushFaceHandle initialSelectedFaceHandle)
+  SetMaterialDragTracker(mdl::Map& map, mdl::BrushFaceHandle initialSelectedFaceHandle)
     : m_map{map}
     , m_initialSelectedFaceHandle{std::move(initialSelectedFaceHandle)}
   {
@@ -341,7 +340,7 @@ public:
 };
 } // namespace
 
-std::unique_ptr<GestureTracker> SetBrushFaceAttributesTool::doAcceptMouseDrag(
+std::unique_ptr<GestureTracker> SetMaterialTool::doAcceptMouseDrag(
   const InputState& inputState)
 {
   if (!applies(inputState))
@@ -358,15 +357,15 @@ std::unique_ptr<GestureTracker> SetBrushFaceAttributesTool::doAcceptMouseDrag(
   }
 
   map.startTransaction("Drag Apply Face Attributes", mdl::TransactionScope::LongRunning);
-  return std::make_unique<SetBrushFaceAttributesDragTracker>(map, selectedFaces.front());
+  return std::make_unique<SetMaterialDragTracker>(map, selectedFaces.front());
 }
 
-bool SetBrushFaceAttributesTool::cancel()
+bool SetMaterialTool::cancel()
 {
   return false;
 }
 
-void SetBrushFaceAttributesTool::copyAttributesFromSelection(
+void SetMaterialTool::copyAttributesFromSelection(
   const InputState& inputState, const bool applyToBrush)
 {
   using namespace mdl::HitFilters;
@@ -398,8 +397,7 @@ void SetBrushFaceAttributesTool::copyAttributesFromSelection(
   }
 }
 
-bool SetBrushFaceAttributesTool::canCopyAttributesFromSelection(
-  const InputState& inputState) const
+bool SetMaterialTool::canCopyAttributesFromSelection(const InputState& inputState) const
 {
   using namespace mdl::HitFilters;
 
