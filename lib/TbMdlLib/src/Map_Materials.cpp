@@ -29,16 +29,26 @@
 
 namespace tb::mdl
 {
+namespace
+{
 
-bool replaceMaterials(
+bool setMaterial(
   Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName)
 {
   const auto pushSelection = PushSelection{map};
 
-  auto transaction = Transaction{map, "Replace Materials"};
   deselectAll(map);
   selectBrushFaces(map, faces);
-  if (!setBrushFaceAttributes(map, {.materialName = materialName}))
+  return setBrushFaceAttributes(map, {.materialName = materialName});
+}
+
+} // namespace
+
+bool replaceMaterials(
+  Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName)
+{
+  auto transaction = Transaction{map, "Replace Materials"};
+  if (!setMaterial(map, faces, materialName))
   {
     transaction.cancel();
     return false;
