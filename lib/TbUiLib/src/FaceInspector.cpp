@@ -28,6 +28,9 @@
 #include "mdl/GameInfo.h"
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
+#include "mdl/Map_Patches.h"
+#include "mdl/PatchNode.h"
+#include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "ui/BorderLine.h"
 #include "ui/FaceAttribsEditor.h"
@@ -120,6 +123,7 @@ QWidget* FaceInspector::createMaterialBrowser(AppController& appController)
     new SwitchableTitledPanel{tr("Material Browser"), {{tr("Browser"), tr("Settings")}}};
 
   m_materialBrowser = new MaterialBrowser{appController, m_document};
+  m_materialBrowser->setObjectName("FaceInspector_MaterialBrowser");
 
   auto* materialBrowserLayout = new QVBoxLayout{};
   materialBrowserLayout->setContentsMargins(0, 0, 0, 0);
@@ -171,20 +175,29 @@ void FaceInspector::materialSelected(const gl::Material* material)
 {
   auto& map = m_document.map();
   const auto faces = map.selection().allBrushFaces();
+  const auto patches = map.selection().allPatches();
 
   if (material)
   {
-    if (!faces.empty())
+    if (!faces.empty() || !patches.empty())
     {
       const auto allFacesHaveMaterial = std::ranges::all_of(
         faces,
         [&](const auto& faceHandle) { return faceHandle.face().material() == material; });
+      const auto allPatchesHaveMaterial = std::ranges::all_of(
+        patches,
+        [&](const auto* patchNode) { return patchNode->patch().material() == material; });
 
-      const auto materialNameToSet =
-        !allFacesHaveMaterial ? material->name() : mdl::BrushFace::NoMaterialName;
+      const auto materialNameToSet = !allFacesHaveMaterial || !allPatchesHaveMaterial
+                                       ? material->name()
+                                       : mdl::BrushFace::NoMaterialName;
 
       map.setCurrentMaterialName(materialNameToSet);
-      setBrushFaceAttributes(map, {.materialName = materialNameToSet});
+
+      auto transaction = mdl::Transaction{map, "Set Material"};
+      transaction.finish(
+        setBrushFaceAttributes(map, {.materialName = materialNameToSet})
+        && setPatchMaterial(map, materialNameToSet));
     }
     else
     {

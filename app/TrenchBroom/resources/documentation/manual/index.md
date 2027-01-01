@@ -1041,7 +1041,7 @@ In TrenchBroom, there is the notion of a current material, which we have already
 
 ### Assigning Materials Manually
 
-To change the material of the currently selected faces, left click on a material in the material browser. This also works if you have selected brushes (and nothing else) - in this case, the new material is applied to all faces of the currently selected brushes.
+To change the material of the currently selected faces, left click on a material in the material browser. This also works if you have selected brushes or patches (and nothing else) - in this case, the new material is applied to all faces of the currently selected brushes and to the currently selected patches.
 
 You can also transfer material and attributes from one face to another. "Attributes" in this context refers to almost any characteristic &mdash; such as offset, scale, or surface flags &mdash; that you can modify through the [face attribute editor](#face_attribute_editor). The sole exception to this is content flags; the content flags on the target face(s) will always be preserved unchanged.
 
