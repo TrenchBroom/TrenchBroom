@@ -29,6 +29,7 @@
 #include "mdl/Map.h"
 #include "mdl/Map_Geometry.h"
 #include "mdl/Map_Groups.h"
+#include "mdl/Map_NodeLocking.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Picking.h"
 #include "mdl/Map_Selection.h"
@@ -227,6 +228,32 @@ TEST_CASE("SetBrushFaceAttributesTool")
 
       tracker->end(sideHitState);
       CHECK(brushB->brush().face(brushBSideFaceIndex).materialName() == "material_a");
+    }
+
+    SECTION("dragging across a locked brush")
+    {
+      auto* brushC = mdl::addNode(
+        map,
+        *map.editorContext().currentLayer(),
+        std::make_unique<mdl::BrushNode>(
+          builder.createCuboid(vm::bbox3d{{200, -16, -16}, {232, 16, 16}}, "material_c")
+          | kdl::value()));
+      const auto brushCTopFaceIndex = *brushC->brush().findFace(vm::vec3d{0, 0, 1});
+
+      mdl::lockNodes(map, {brushB});
+
+      auto tracker = controller.acceptMouseDrag(inputState);
+      REQUIRE(tracker != nullptr);
+
+      inputState.setPickResult(pickFaceCenter(map, vm::vec3d{116, 0, 16}));
+      CHECK(tracker->update(inputState));
+      CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
+
+      inputState.setPickResult(pickFaceCenter(map, vm::vec3d{216, 0, 16}));
+      CHECK(tracker->update(inputState));
+      CHECK(brushC->brush().face(brushCTopFaceIndex).materialName() == "material_a");
+
+      tracker->end(inputState);
     }
 
     SECTION("cancelling the drag reverts the changes")
