@@ -22,10 +22,25 @@
 #include <string>
 #include <vector>
 
-namespace tb::mdl
+namespace tb
+{
+namespace gl
+{
+class Material;
+}
+
+namespace mdl
 {
 class BrushFaceHandle;
 class Map;
+
+/**
+ * Returns the selected brush faces that have the given material. If no brush faces are
+ * selected, all brush faces in the map are considered. Hidden and locked brush faces are
+ * skipped.
+ */
+std::vector<BrushFaceHandle> collectFacesWithMaterial(
+  Map& map, const gl::Material& material);
 
 /**
  * Sets the material of the given faces and restores the selection afterwards.
@@ -33,4 +48,5 @@ class Map;
 bool replaceMaterials(
   Map& map, const std::vector<BrushFaceHandle>& faces, const std::string& materialName);
 
-} // namespace tb::mdl
+} // namespace mdl
+} // namespace tb

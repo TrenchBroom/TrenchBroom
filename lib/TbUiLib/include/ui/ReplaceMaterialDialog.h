@@ -21,8 +21,6 @@
 
 #include <QDialog>
 
-#include <vector>
-
 class QPushButton;
 
 namespace tb
@@ -31,11 +29,6 @@ namespace gl
 {
 class Material;
 } // namespace gl
-
-namespace mdl
-{
-class BrushFaceHandle;
-} // namespace mdl
 
 namespace ui
 {
@@ -59,7 +52,6 @@ public:
 
 private:
   void accept() override;
-  std::vector<mdl::BrushFaceHandle> getApplicableFaces() const;
   void createGui(AppController& appController);
 private slots:
   void subjectSelected(const gl::Material* subject);
