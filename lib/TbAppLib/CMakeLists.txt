@@ -48,7 +48,7 @@ target_sources(TbAppLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ScaleToolController.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SelectionTool.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/SetBrushFaceAttributesTool.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/SetMaterialTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ShearTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ShearToolController.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/SweepTool.cpp
@@ -121,7 +121,7 @@ target_sources(TbAppLib
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ScaleTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ScaleToolController.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/SelectionTool.h
-      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/SetBrushFaceAttributesTool.h
+      ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/SetMaterialTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ShearTool.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/ShearToolController.h
       ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/SweepTool.h

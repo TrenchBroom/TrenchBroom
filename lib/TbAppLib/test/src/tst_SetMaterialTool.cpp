@@ -17,6 +17,7 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -33,19 +34,21 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Picking.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/PatchNode.h"
 #include "mdl/PickResult.h"
 #include "mdl/WorldNode.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
 #include "ui/MapDocument.h"
 #include "ui/MapDocumentFixture.h"
-#include "ui/SetBrushFaceAttributesTool.h"
+#include "ui/SetMaterialTool.h"
 #include "ui/ToolController.h"
 
 #include "kd/result.h"
 #include "kd/vector_utils.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -68,9 +71,25 @@ mdl::PickResult pickFaceCenter(mdl::Map& map, const vm::vec3d& faceCenter)
   return pickAlongRay(map, vm::ray3d{faceCenter + vm::vec3d{0, 0, 500}, {0, 0, -1}});
 }
 
+std::unique_ptr<mdl::PatchNode> createFlatPatchNode(
+  const vm::vec3d& center, std::string materialName)
+{
+  auto controlPoints = std::vector<mdl::BezierPatch::Point>{};
+  for (const auto y : {-16.0, 0.0, 16.0})
+  {
+    for (const auto x : {-16.0, 0.0, 16.0})
+    {
+      controlPoints.push_back(
+        {center.x() + x, center.y() + y, center.z(), x / 32.0, y / 32.0});
+    }
+  }
+  return std::make_unique<mdl::PatchNode>(
+    mdl::BezierPatch{3, 3, std::move(controlPoints), std::move(materialName)});
+}
+
 } // namespace
 
-TEST_CASE("SetBrushFaceAttributesTool")
+TEST_CASE("SetMaterialTool")
 {
   auto fixture = MapDocumentFixture{};
   auto& document = fixture.create();
@@ -97,7 +116,7 @@ TEST_CASE("SetBrushFaceAttributesTool")
   const auto brushBTopFaceIndex = *brushB->brush().findFace(vm::vec3d{0, 0, 1});
   const auto brushBSideFaceIndex = *brushB->brush().findFace(vm::vec3d{1, 0, 0});
 
-  auto tool = SetBrushFaceAttributesTool{document};
+  auto tool = SetMaterialTool{document};
   // mouseClick, mouseDoubleClick and cancel are private overrides of the public
   // ToolController interface, so they must be called through the base class, just like
   // the real dispatcher (ToolBoxConnector/ToolChain) does.
@@ -413,6 +432,273 @@ TEST_CASE("SetBrushFaceAttributesTool")
     CHECK(innerGroupNode->parent() == outerGroupNode);
     CHECK(brushA->parent() == innerGroupNode);
     CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{selectedFace});
+  }
+
+  SECTION("patches")
+  {
+    const auto patchCCenter = vm::vec3d{216, 0, 16};
+    const auto patchDCenter = vm::vec3d{316, 0, 16};
+
+    auto* patchC = mdl::addNode(
+      map,
+      *map.editorContext().currentLayer(),
+      createFlatPatchNode(patchCCenter, "material_c"));
+    auto* patchD = mdl::addNode(
+      map,
+      *map.editorContext().currentLayer(),
+      createFlatPatchNode(patchDCenter, "material_d"));
+
+    const auto faceA =
+      mdl::BrushFaceHandle{*brushA, *brushA->brush().findFace(vm::vec3d{0, 0, 1})};
+    const auto faceBCenter = vm::vec3d{116, 0, 16};
+
+    const auto originalControlPoints = patchC->patch().controlPoints();
+    const auto originalUvAttributes =
+      brushB->brush().face(brushBTopFaceIndex).uvAttributes();
+
+    const auto makeInputState =
+      [&](const vm::vec3d& center, const ModifierKeyState modifierKeys) {
+        auto inputState = InputState{0.0f, 0.0f};
+        inputState.setModifierKeys(modifierKeys);
+        inputState.mouseDown(MouseButtons::Left);
+        inputState.setPickResult(pickFaceCenter(map, center));
+        return inputState;
+      };
+
+    const auto selectPatch = [&](mdl::PatchNode& patchNode) {
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {&patchNode});
+    };
+
+    SECTION("every modifier combination")
+    {
+      const auto modifierKeys = GENERATE(
+        ModifierKeyState{ModifierKeys::Alt},
+        ModifierKeyState{ModifierKeys::Alt | ModifierKeys::Shift},
+        ModifierKeyState{ModifierKeys::Alt | ModifierKeys::CtrlCmd});
+      CAPTURE(modifierKeys);
+
+      SECTION("clicking a patch with a selected face")
+      {
+        CHECK(controller.mouseClick(makeInputState(patchCCenter, modifierKeys)));
+        CHECK(patchC->patch().materialName() == "material_a");
+        CHECK(patchC->patch().controlPoints() == originalControlPoints);
+        CHECK(patchD->patch().materialName() == "material_d");
+        CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
+        CHECK(map.currentMaterialName() == "material_a");
+
+        map.undoCommand();
+        CHECK(patchC->patch().materialName() == "material_c");
+      }
+
+      SECTION("clicking a patch with a selected patch")
+      {
+        selectPatch(*patchD);
+
+        CHECK(controller.mouseClick(makeInputState(patchCCenter, modifierKeys)));
+        CHECK(patchC->patch().materialName() == "material_d");
+        CHECK(patchC->patch().controlPoints() == originalControlPoints);
+        CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchD});
+        CHECK(map.currentMaterialName() == "material_d");
+      }
+
+      SECTION("clicking a face with a selected patch")
+      {
+        selectPatch(*patchC);
+
+        CHECK(controller.mouseClick(makeInputState(faceBCenter, modifierKeys)));
+
+        const auto& brush = brushB->brush();
+        CHECK(brush.face(brushBTopFaceIndex).materialName() == "material_c");
+        CHECK(brush.face(brushBTopFaceIndex).uvAttributes() == originalUvAttributes);
+        CHECK(brush.face(brushBSideFaceIndex).materialName() == "material_b");
+        CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchC});
+      }
+    }
+
+    SECTION("double clicking a brush with a selected patch applies to the whole brush")
+    {
+      selectPatch(*patchC);
+
+      REQUIRE(controller.mouseClick(makeInputState(faceBCenter, ModifierKeys::Alt)));
+      CHECK(controller.mouseDoubleClick(makeInputState(faceBCenter, ModifierKeys::Alt)));
+
+      for (const auto& face : brushB->brush().faces())
+      {
+        CHECK(face.materialName() == "material_c");
+      }
+    }
+
+    SECTION("double clicking a patch is the same as clicking it")
+    {
+      REQUIRE(controller.mouseClick(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(controller.mouseDoubleClick(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(patchC->patch().materialName() == "material_a");
+
+      map.undoCommand();
+      CHECK(patchC->patch().materialName() == "material_c");
+    }
+
+    SECTION("clicking requires that only one patch is selected")
+    {
+      mdl::deselectAll(map);
+
+      SECTION("two patches")
+      {
+        mdl::selectNodes(map, {patchC, patchD});
+      }
+
+      SECTION("a patch and a brush")
+      {
+        mdl::selectNodes(map, {patchC, brushA});
+      }
+
+      const auto inputState = makeInputState(faceBCenter, ModifierKeys::Alt);
+      CHECK(!controller.mouseClick(inputState));
+      CHECK(controller.acceptMouseDrag(inputState) == nullptr);
+    }
+
+    SECTION("clicking a patch in front of a brush")
+    {
+      auto* patchE = mdl::addNode(
+        map,
+        *map.editorContext().currentLayer(),
+        createFlatPatchNode(faceBCenter + vm::vec3d{0, 0, 8}, "material_e"));
+
+      CHECK(controller.mouseClick(makeInputState(faceBCenter, ModifierKeys::Alt)));
+      CHECK(patchE->patch().materialName() == "material_a");
+      CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
+    }
+
+    SECTION("clicking a locked patch")
+    {
+      mdl::lockNodes(map, {patchC});
+
+      CHECK(controller.mouseClick(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(patchC->patch().materialName() == "material_c");
+      CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
+    }
+
+    SECTION("dragging from a face over a patch to another face")
+    {
+      auto tracker =
+        controller.acceptMouseDrag(makeInputState(patchCCenter, ModifierKeys::Alt));
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(patchC->patch().materialName() == "material_a");
+      CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
+
+      CHECK(tracker->update(makeInputState(faceBCenter, ModifierKeys::Alt)));
+      CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_a");
+
+      SECTION("ending the drag")
+      {
+        tracker->end(makeInputState(faceBCenter, ModifierKeys::Alt));
+        CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
+
+        map.undoCommand();
+      }
+
+      SECTION("cancelling the drag")
+      {
+        tracker->cancel();
+      }
+
+      CHECK(patchC->patch().materialName() == "material_c");
+      CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
+    }
+
+    SECTION("dragging across a locked patch")
+    {
+      mdl::lockNodes(map, {patchC});
+
+      auto tracker =
+        controller.acceptMouseDrag(makeInputState(patchCCenter, ModifierKeys::Alt));
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(patchC->patch().materialName() == "material_c");
+
+      CHECK(tracker->update(makeInputState(patchDCenter, ModifierKeys::Alt)));
+      CHECK(patchD->patch().materialName() == "material_a");
+
+      tracker->end(makeInputState(patchDCenter, ModifierKeys::Alt));
+    }
+
+    SECTION("dragging from a patch over another patch")
+    {
+      selectPatch(*patchD);
+
+      auto tracker =
+        controller.acceptMouseDrag(makeInputState(patchCCenter, ModifierKeys::Alt));
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      CHECK(patchC->patch().materialName() == "material_d");
+
+      tracker->end(makeInputState(patchCCenter, ModifierKeys::Alt));
+      CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchD});
+    }
+
+    SECTION("linked groups")
+    {
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {brushA, patchD, patchC});
+      auto* groupNode = mdl::groupSelectedNodes(map, "group");
+      REQUIRE(groupNode != nullptr);
+
+      auto* linkedGroupNode = mdl::createLinkedDuplicate(map);
+      REQUIRE(linkedGroupNode != nullptr);
+
+      mdl::deselectAll(map);
+      mdl::selectNodes(map, {linkedGroupNode});
+      REQUIRE(mdl::translateSelection(map, vm::vec3d{0, 256, 0}));
+      mdl::deselectAll(map);
+
+      const auto materialOfPatchC = [](const mdl::GroupNode& group) {
+        return dynamic_cast<mdl::PatchNode&>(*group.children().back())
+          .patch()
+          .materialName();
+      };
+
+      const auto linkedPatchCCenter = patchCCenter + vm::vec3d{0, 256, 0};
+      const auto inputState = makeInputState(linkedPatchCCenter, ModifierKeys::Alt);
+
+      SECTION("clicking a patch in the other linked group with a selected face")
+      {
+        mdl::selectBrushFaces(map, {faceA});
+
+        CHECK(controller.mouseClick(inputState));
+        CHECK(materialOfPatchC(*groupNode) == "material_a");
+        CHECK(materialOfPatchC(*linkedGroupNode) == "material_a");
+        CHECK(brushA->parent() == groupNode);
+        CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
+      }
+
+      SECTION("clicking a patch in the other linked group with a selected patch")
+      {
+        mdl::openGroup(map, *groupNode);
+        mdl::selectNodes(map, {patchD});
+
+        CHECK(controller.mouseClick(inputState));
+        CHECK(materialOfPatchC(*groupNode) == "material_d");
+        CHECK(materialOfPatchC(*linkedGroupNode) == "material_d");
+        CHECK(patchD->parent() == groupNode);
+        CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchD});
+      }
+
+      SECTION("clicking the linked copy of the selected patch")
+      {
+        mdl::openGroup(map, *groupNode);
+        mdl::selectNodes(map, {patchC});
+
+        CHECK(controller.mouseClick(inputState));
+        CHECK(materialOfPatchC(*groupNode) == "material_c");
+        CHECK(patchC->parent() == groupNode);
+        CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchC});
+      }
+    }
   }
 }
 
