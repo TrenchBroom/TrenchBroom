@@ -24,8 +24,11 @@
 #include "mdl/BrushNode.h"
 #include "mdl/CatchConfig.h"
 #include "mdl/EditorContext.h"
+#include "mdl/GroupNode.h"
 #include "mdl/LayerNode.h"
 #include "mdl/Map.h"
+#include "mdl/Map_Geometry.h"
+#include "mdl/Map_Groups.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Picking.h"
 #include "mdl/Map_Selection.h"
@@ -42,8 +45,10 @@
 #include "kd/vector_utils.h"
 
 #include <memory>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace tb::ui
 {
@@ -239,6 +244,148 @@ TEST_CASE("SetBrushFaceAttributesTool")
       tracker->cancel();
       CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
     }
+  }
+
+  SECTION("linked groups")
+  {
+    auto* brushC = mdl::addNode(
+      map,
+      *map.editorContext().currentLayer(),
+      std::make_unique<mdl::BrushNode>(
+        builder.createCuboid(vm::bbox3d{{200, -16, -16}, {232, 16, 16}}, "material_c")
+        | kdl::value()));
+    const auto brushCTopFaceIndex = *brushC->brush().findFace(vm::vec3d{0, 0, 1});
+
+    mdl::deselectAll(map);
+    mdl::selectNodes(map, {brushA, brushB});
+    auto* groupNode = mdl::groupSelectedNodes(map, "group");
+    REQUIRE(groupNode != nullptr);
+
+    auto* linkedGroupNode = mdl::createLinkedDuplicate(map);
+    REQUIRE(linkedGroupNode != nullptr);
+
+    mdl::deselectAll(map);
+    mdl::selectNodes(map, {linkedGroupNode});
+    REQUIRE(mdl::translateSelection(map, vm::vec3d{0, 256, 0}));
+
+    const auto selectedFace =
+      mdl::BrushFaceHandle{*brushA, *brushA->brush().findFace(vm::vec3d{0, 0, 1})};
+    mdl::deselectAll(map);
+    mdl::selectBrushFaces(map, {selectedFace});
+
+    // Updating linked groups replaces their children, so always look up the brush again.
+    const auto topMaterialOfBrushB = [&](const mdl::GroupNode& group) {
+      const auto& brushNode = dynamic_cast<mdl::BrushNode&>(*group.children().back());
+      return brushNode.brush().face(brushBTopFaceIndex).materialName();
+    };
+
+    const auto makeInputState = [&](const vm::vec3d& faceCenter) {
+      auto inputState = InputState{0.0f, 0.0f};
+      inputState.setModifierKeys(ModifierKeys::Alt);
+      inputState.mouseDown(MouseButtons::Left);
+      inputState.setPickResult(pickFaceCenter(map, faceCenter));
+      return inputState;
+    };
+
+    const auto linkedFaceACenter = vm::vec3d{0, 256, 16};
+    const auto linkedFaceBCenter = vm::vec3d{116, 256, 16};
+    const auto faceCCenter = vm::vec3d{216, 0, 16};
+
+    SECTION("clicking a face in the other linked group")
+    {
+      CHECK(controller.mouseClick(makeInputState(linkedFaceBCenter)));
+      CHECK(topMaterialOfBrushB(*groupNode) == "material_a");
+      CHECK(topMaterialOfBrushB(*linkedGroupNode) == "material_a");
+    }
+
+    SECTION("clicking the linked copy of the selected face")
+    {
+      CHECK(controller.mouseClick(makeInputState(linkedFaceACenter)));
+      CHECK(topMaterialOfBrushB(*groupNode) == "material_b");
+      CHECK(topMaterialOfBrushB(*linkedGroupNode) == "material_b");
+    }
+
+    SECTION("dragging over a face in the other linked group")
+    {
+      auto tracker = controller.acceptMouseDrag(makeInputState(linkedFaceBCenter));
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(makeInputState(linkedFaceBCenter)));
+      CHECK(topMaterialOfBrushB(*groupNode) == "material_a");
+      CHECK(topMaterialOfBrushB(*linkedGroupNode) == "material_a");
+
+      SECTION("dragging over the same face again changes nothing")
+      {
+        CHECK(tracker->update(makeInputState(linkedFaceBCenter)));
+        CHECK(topMaterialOfBrushB(*groupNode) == "material_a");
+        CHECK(topMaterialOfBrushB(*linkedGroupNode) == "material_a");
+      }
+
+      SECTION("the changed material is transferred to the next face")
+      {
+        CHECK(tracker->update(makeInputState(faceCCenter)));
+        CHECK(brushC->brush().face(brushCTopFaceIndex).materialName() == "material_a");
+      }
+
+      tracker->end(makeInputState(linkedFaceBCenter));
+    }
+
+    // the selected face must not have been replaced
+    CHECK(brushA->parent() == groupNode);
+    CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{selectedFace});
+  }
+
+  SECTION("nested linked groups")
+  {
+    /*
+     outerGroupNode         linkedOuterGroupNode
+       innerGroupNode         (copy of innerGroupNode)
+         brushA                 (copy of brushA)
+       brushB                 (copy of brushB)
+    */
+    mdl::deselectAll(map);
+    mdl::selectNodes(map, {brushA});
+    auto* innerGroupNode = mdl::groupSelectedNodes(map, "inner");
+    REQUIRE(innerGroupNode != nullptr);
+
+    mdl::deselectAll(map);
+    mdl::selectNodes(map, {innerGroupNode, brushB});
+    auto* outerGroupNode = mdl::groupSelectedNodes(map, "outer");
+    REQUIRE(outerGroupNode != nullptr);
+
+    auto* linkedOuterGroupNode = mdl::createLinkedDuplicate(map);
+    REQUIRE(linkedOuterGroupNode != nullptr);
+
+    mdl::deselectAll(map);
+    mdl::selectNodes(map, {linkedOuterGroupNode});
+    REQUIRE(mdl::translateSelection(map, vm::vec3d{0, 256, 0}));
+
+    const auto selectedFace =
+      mdl::BrushFaceHandle{*brushA, *brushA->brush().findFace(vm::vec3d{0, 0, 1})};
+    mdl::deselectAll(map);
+    mdl::selectBrushFaces(map, {selectedFace});
+
+    const auto topMaterialOfBrushB = [&](const mdl::GroupNode& group) {
+      const auto& brushNode = dynamic_cast<mdl::BrushNode&>(*group.children().back());
+      return brushNode.brush().face(brushBTopFaceIndex).materialName();
+    };
+
+    // brushB is only contained in the outer group, or in its linked copy
+    const auto faceCenter = GENERATE(vm::vec3d{116, 0, 16}, vm::vec3d{116, 256, 16});
+
+    auto inputState = InputState{0.0f, 0.0f};
+    inputState.setModifierKeys(ModifierKeys::Alt);
+    inputState.mouseDown(MouseButtons::Left);
+    inputState.setPickResult(pickFaceCenter(map, faceCenter));
+
+    CHECK(controller.mouseClick(inputState));
+    CHECK(topMaterialOfBrushB(*outerGroupNode) == "material_a");
+    CHECK(topMaterialOfBrushB(*linkedOuterGroupNode) == "material_a");
+
+    // the selected face must not have been replaced
+    CHECK(innerGroupNode->parent() == outerGroupNode);
+    CHECK(brushA->parent() == innerGroupNode);
+    CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{selectedFace});
   }
 }
 
