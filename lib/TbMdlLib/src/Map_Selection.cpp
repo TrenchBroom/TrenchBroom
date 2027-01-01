@@ -60,6 +60,13 @@ void selectAllNodes(Map& map)
 void selectNodes(Map& map, const std::vector<Node*>& nodes)
 {
   map.executeAndStore(SelectionCommand::select(nodes));
+  if (!nodes.empty())
+  {
+    if (const auto* patchNode = dynamic_cast<const PatchNode*>(nodes.back()))
+    {
+      map.setCurrentMaterialName(patchNode->patch().materialName());
+    }
+  }
 }
 
 void selectSiblingNodes(Map& map)
