@@ -385,12 +385,11 @@ void transferMaterial(
 
   setPatchMaterial(map, surfaceMaterialName(source));
 
-  const auto* sourceFaceHandle = std::get_if<mdl::BrushFaceHandle>(&source);
-  if (!sourceFaceHandle || copyMaterialOnlyModifiersDown(inputState))
+  if (copyMaterialOnlyModifiersDown(inputState))
   {
     setBrushFaceAttributes(map, {.materialName = surfaceMaterialName(source)});
   }
-  else
+  else if (const auto* sourceFaceHandle = std::get_if<mdl::BrushFaceHandle>(&source))
   {
     copyUvToPatches(map, sourceFaceHandle->face());
     setBrushFaceAttributes(map, mdl::copyAllExceptContentFlags(sourceFaceHandle->face()));
@@ -404,6 +403,13 @@ void transferMaterial(
         sourceFaceHandle->face().boundary(),
         style);
     }
+  }
+  else
+  {
+    const auto& sourcePatch = std::get<mdl::PatchNode*>(source)->patch();
+    setBrushFaceAttributes(map, {.materialName = sourcePatch.materialName()});
+    copyUvToPatches(map, sourcePatch);
+    copyUv(map, sourcePatch, style);
   }
 
   selectSurfaces(map, {surfaceToSelectAfter});
@@ -444,14 +450,14 @@ public:
       return true;
     }
 
-    if (target == m_target)
+    // Start drag at the selected surface or continue it from the previous target
+    const auto source = m_target.value_or(m_initialSelectedSurface);
+    if (target == source)
     {
-      // Dragging on the same surface as last frame
+      // Still dragging on the source
       return true;
     }
 
-    // Start drag at the selected surface or continue it from the previous target
-    const auto source = m_target.value_or(m_initialSelectedSurface);
     m_target = target;
 
     transferMaterial(m_map, inputState, source, {target}, m_initialSelectedSurface);

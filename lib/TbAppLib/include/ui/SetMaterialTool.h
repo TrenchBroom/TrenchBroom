@@ -42,9 +42,9 @@ class MapDocument;
  * - LMB Drag: applies to all faces and patches dragged over
  * - LMB Double click: applies to all faces of target brush, or to the target patch
  *
- * Patches have no alignment. When transferring from a face to a patch, both Alt and
- * Alt+Shift wrap the material of the face around the patch. When transferring from a
- * patch, only the material is transferred.
+ * When transferring to a patch, both Alt and Alt+Shift wrap the material around the
+ * patch. When transferring from a patch, the alignment is taken from the border of the
+ * patch that is closest to the target.
  */
 class SetMaterialTool : public ToolController, public Tool
 {
