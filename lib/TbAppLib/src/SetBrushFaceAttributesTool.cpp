@@ -23,6 +23,7 @@
 #include "mdl/BrushFace.h"
 #include "mdl/BrushFaceHandle.h"
 #include "mdl/BrushNode.h"
+#include "mdl/EditorContext.h"
 #include "mdl/Hit.h"
 #include "mdl/HitAdapter.h"
 #include "mdl/HitFilter.h"
@@ -298,6 +299,12 @@ public:
     // in all groups but the changed one. Only remember faces that won't be replaced.
     const auto faceHandle =
       selectTargetFaceHandleForLinkedGroups(m_initialSelectedFaceHandle, *hitFaceHandle);
+
+    if (!m_map.editorContext().selectable(faceHandle.node(), faceHandle.face()))
+    {
+      // Dragging over a locked face, which must not become the next source
+      return true;
+    }
 
     if (faceHandle == m_targetFaceHandle)
     {
