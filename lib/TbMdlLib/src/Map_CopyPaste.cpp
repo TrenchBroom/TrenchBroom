@@ -33,6 +33,7 @@
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
 #include "mdl/Map_Nodes.h"
+#include "mdl/Map_Patches.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/ModelUtils.h"
 #include "mdl/NodeReader.h"
@@ -231,8 +232,19 @@ bool pasteBrushFaces(Map& map, const std::vector<BrushFace>& faces)
 {
   contract_pre(!faces.empty());
 
-  const auto update = copyAllExceptContentFlags(faces.back());
-  return setBrushFaceAttributes(map, update);
+  const auto& face = faces.back();
+
+  auto transaction = Transaction{map, "Paste Brush Faces"};
+
+  if (
+    !setBrushFaceAttributes(map, copyAllExceptContentFlags(face))
+    || !setPatchMaterial(map, face.materialName()))
+  {
+    transaction.cancel();
+    return false;
+  }
+
+  return transaction.commit();
 }
 
 } // namespace
