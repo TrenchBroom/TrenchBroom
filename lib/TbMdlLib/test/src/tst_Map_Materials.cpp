@@ -22,6 +22,7 @@
 #include "gl/Texture.h"
 #include "gl/TextureResource.h"
 #include "mdl/AssetManager.h"
+#include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
 #include "mdl/BrushFace.h"
@@ -38,6 +39,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/MaterialManager.h"
+#include "mdl/PatchNode.h"
 #include "mdl/TestFactory.h"
 #include "mdl/WorldNode.h"
 
@@ -61,7 +63,7 @@ TEST_CASE("Map_Materials")
   auto fixture = MapFixture{};
   auto& map = fixture.create();
 
-  SECTION("collectFacesWithMaterial")
+  SECTION("collectFacesWithMaterial and collectPatchesWithMaterial")
   {
     auto& materialManager = map.assetManager().materialManager();
     materialManager.setMaterialCollections(kdl::vec_from(gl::MaterialCollection{
@@ -77,12 +79,18 @@ TEST_CASE("Map_Materials")
       addNode(map, parentForNodes(map), createBrushNode(map, "material_1"));
     auto* brushNode2 =
       addNode(map, parentForNodes(map), createBrushNode(map, "material_2"));
+    auto* patchNode1 = addNode(map, parentForNodes(map), createPatchNode("material_1"));
+    auto* patchNode2 = addNode(map, parentForNodes(map), createPatchNode("material_1"));
+    auto* patchNode3 = addNode(map, parentForNodes(map), createPatchNode("material_2"));
 
     SECTION("Nothing is selected")
     {
       CHECK_THAT(
         collectFacesWithMaterial(map, *material1),
         UnorderedRangeEquals(toHandles(*brushNode1)));
+      CHECK_THAT(
+        collectPatchesWithMaterial(map, *material1),
+        UnorderedRangeEquals(std::vector<PatchNode*>{patchNode1, patchNode2}));
     }
 
     SECTION("Brush faces are selected")
@@ -93,32 +101,47 @@ TEST_CASE("Map_Materials")
 
       CHECK(
         collectFacesWithMaterial(map, *material1) == std::vector<BrushFaceHandle>{face1});
+      CHECK(collectPatchesWithMaterial(map, *material1).empty());
     }
 
-    SECTION("A group is selected")
+    SECTION("Patches are selected")
     {
-      selectNodes(map, {brushNode1});
+      selectNodes(map, {patchNode1, patchNode3});
+
+      CHECK(collectFacesWithMaterial(map, *material1).empty());
+      CHECK(
+        collectPatchesWithMaterial(map, *material1)
+        == std::vector<PatchNode*>{patchNode1});
+    }
+
+    SECTION("A group with a brush and a patch is selected")
+    {
+      selectNodes(map, {brushNode1, patchNode2});
       REQUIRE(groupSelectedNodes(map, "test") != nullptr);
 
       CHECK_THAT(
         collectFacesWithMaterial(map, *material1),
         UnorderedRangeEquals(toHandles(*brushNode1)));
+      CHECK(
+        collectPatchesWithMaterial(map, *material1)
+        == std::vector<PatchNode*>{patchNode2});
     }
 
-    SECTION("Skips hidden and locked faces")
+    SECTION("Skips hidden and locked faces and patches")
     {
       auto* brushNode3 =
         addNode(map, parentForNodes(map), createBrushNode(map, "material_1"));
 
-      hideNodes(map, {brushNode1});
-      lockNodes(map, {brushNode3});
+      hideNodes(map, {brushNode1, patchNode1});
+      lockNodes(map, {brushNode3, patchNode2});
 
       CHECK(collectFacesWithMaterial(map, *material1).empty());
+      CHECK(collectPatchesWithMaterial(map, *material1).empty());
     }
 
     SECTION("One of two linked groups is open")
     {
-      selectNodes(map, {brushNode1});
+      selectNodes(map, {brushNode1, patchNode1});
       auto* groupNode = groupSelectedNodes(map, "test");
       REQUIRE(groupNode != nullptr);
 
@@ -131,18 +154,24 @@ TEST_CASE("Map_Materials")
 
       auto* openedBrushNode =
         dynamic_cast<BrushNode*>(openedGroupNode.children().front());
+      auto* openedPatchNode = dynamic_cast<PatchNode*>(openedGroupNode.children().back());
       REQUIRE(openedBrushNode != nullptr);
+      REQUIRE(openedPatchNode != nullptr);
 
       // Everything outside of the opened group is locked
       const auto faces = collectFacesWithMaterial(map, *material1);
+      const auto patchNodes = collectPatchesWithMaterial(map, *material1);
       CHECK_THAT(faces, UnorderedRangeEquals(toHandles(*openedBrushNode)));
+      CHECK(patchNodes == std::vector<PatchNode*>{openedPatchNode});
 
-      CHECK(replaceMaterials(map, faces, "material_2"));
+      CHECK(replaceMaterials(map, faces, patchNodes, "material_2"));
 
       for (const auto* g : std::vector<GroupNode*>{groupNode, linkedGroupNode})
       {
         const auto& b = dynamic_cast<const BrushNode&>(*g->children().front());
+        const auto& p = dynamic_cast<const PatchNode&>(*g->children().back());
         CHECK(b.brush().face(0).materialName() == "material_2");
+        CHECK(p.patch().materialName() == "material_2");
       }
     }
   }
@@ -162,7 +191,7 @@ TEST_CASE("Map_Materials")
 
     SECTION("Nothing is selected")
     {
-      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+      CHECK(replaceMaterials(map, {face0, face1}, {}, "new_material"));
 
       CHECK(face0.face().materialName() == "new_material");
       CHECK(face1.face().materialName() == "new_material");
@@ -174,7 +203,7 @@ TEST_CASE("Map_Materials")
     {
       selectBrushFaces(map, {face0});
 
-      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+      CHECK(replaceMaterials(map, {face0, face1}, {}, "new_material"));
 
       CHECK(face0.face().materialName() == "new_material");
       CHECK(face1.face().materialName() == "new_material");
@@ -191,7 +220,7 @@ TEST_CASE("Map_Materials")
     {
       selectBrushFaces(map, {face0, face2});
 
-      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+      CHECK(replaceMaterials(map, {face0, face1}, {}, "new_material"));
 
       CHECK(face0.face().materialName() == "new_material");
       CHECK(face1.face().materialName() == "new_material");
@@ -203,12 +232,84 @@ TEST_CASE("Map_Materials")
     {
       selectNodes(map, {brushNode});
 
-      CHECK(replaceMaterials(map, {face0, face1}, "new_material"));
+      CHECK(replaceMaterials(map, {face0, face1}, {}, "new_material"));
 
       CHECK(face0.face().materialName() == "new_material");
       CHECK(face1.face().materialName() == "new_material");
       CHECK(face2.face().materialName() == "some_material");
       CHECK(map.selection().nodes == std::vector<Node*>{brushNode});
+    }
+
+    SECTION("Brush faces and patches")
+    {
+      auto* patchNode1 =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+      auto* patchNode2 =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+
+      CHECK(replaceMaterials(map, {face0}, {patchNode1}, "new_material"));
+
+      CHECK(face0.face().materialName() == "new_material");
+      CHECK(face1.face().materialName() == "some_material");
+      CHECK(patchNode1->patch().materialName() == "new_material");
+      CHECK(patchNode2->patch().materialName() == "some_material");
+      CHECK(!map.selection().hasAny());
+
+      map.undoCommand();
+      CHECK(face0.face().materialName() == "some_material");
+      CHECK(patchNode1->patch().materialName() == "some_material");
+    }
+
+    SECTION("Doesn't change other selected patches")
+    {
+      auto* patchNode1 =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+      auto* patchNode2 =
+        addNode(map, parentForNodes(map), createPatchNode("other_material"));
+      selectNodes(map, {patchNode1, patchNode2});
+
+      CHECK(replaceMaterials(map, {}, {patchNode1}, "new_material"));
+
+      CHECK(patchNode1->patch().materialName() == "new_material");
+      CHECK(patchNode2->patch().materialName() == "other_material");
+      CHECK(map.selection().patches == std::vector<PatchNode*>{patchNode1, patchNode2});
+    }
+
+    SECTION("Brush faces and patches in linked groups")
+    {
+      auto* patchNode =
+        addNode(map, parentForNodes(map), createPatchNode("some_material"));
+
+      selectNodes(map, {brushNode, patchNode});
+      auto* groupNode = groupSelectedNodes(map, "test");
+      REQUIRE(groupNode != nullptr);
+
+      auto* linkedGroupNode = createLinkedDuplicate(map);
+      REQUIRE(linkedGroupNode != nullptr);
+      deselectAll(map);
+
+      auto* linkedBrushNode =
+        dynamic_cast<BrushNode*>(linkedGroupNode->children().front());
+      auto* linkedPatchNode =
+        dynamic_cast<PatchNode*>(linkedGroupNode->children().back());
+      REQUIRE(linkedBrushNode != nullptr);
+      REQUIRE(linkedPatchNode != nullptr);
+
+      // The faces and the patches list the groups in a different order
+      CHECK(replaceMaterials(
+        map,
+        {face0, BrushFaceHandle{*linkedBrushNode, 0}},
+        {linkedPatchNode, patchNode},
+        "new_material"));
+
+      for (const auto* g : std::vector<GroupNode*>{groupNode, linkedGroupNode})
+      {
+        const auto& b = dynamic_cast<const BrushNode&>(*g->children().front());
+        const auto& p = dynamic_cast<const PatchNode&>(*g->children().back());
+        CHECK(b.brush().face(0).materialName() == "new_material");
+        CHECK(b.brush().face(1).materialName() == "some_material");
+        CHECK(p.patch().materialName() == "new_material");
+      }
     }
   }
 }

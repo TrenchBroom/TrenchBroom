@@ -1076,7 +1076,7 @@ If you want to replace a particular material with another one, you can choose #m
 
 ![Material Replace Window (Mac OS X)](images/ReplaceTexture.png)
 
-Select the material you wish to replace in the left material browser. This browser by default only shows you the materials which are currently in use in the map. In the screenshot, the material "b_pv_v1a1" has been selected for replacement and therefore has a red border. Then select the replacement material in the right material browser ("b_sr_20c" in the screenshot). Finally, hit the "Replace" button. The replacement is applied to all brush faces in the map if nothing is currently selected. Otherwise, it is applied to the selected brush faces only. Hidden and locked objects are not changed. The selection remains the same after the replacement.
+Select the material you wish to replace in the left material browser. This browser by default only shows you the materials which are currently in use in the map. In the screenshot, the material "b_pv_v1a1" has been selected for replacement and therefore has a red border. Then select the replacement material in the right material browser ("b_sr_20c" in the screenshot). Finally, hit the "Replace" button. The replacement is applied to all brush faces and patches in the map if nothing is currently selected. Otherwise, it is applied to the selected brush faces and patches only. Hidden and locked objects are not changed. The selection remains the same after the replacement.
 
 ### Setting Face Attributes
 
