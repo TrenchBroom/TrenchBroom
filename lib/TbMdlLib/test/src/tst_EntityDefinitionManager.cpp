@@ -18,7 +18,7 @@
  */
 
 #include "mdl/CatchConfig.h"
-#include "mdl/EntityDefinitionGroup.h"
+#include "mdl/EntityDefinitionCategory.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/EntityDefinitionUtils.h"
 
@@ -64,43 +64,45 @@ TEST_CASE("EntityDefinitionManager")
         RangeEquals({1, 2, 3, 4, 5}));
     }
 
-    SECTION("groups contain expected names and definitions")
+    SECTION("categories contain expected names and definitions")
     {
       CHECK_THAT(
-        manager.groups()
-          | std::views::transform([](const auto& group) { return group.name; }),
+        manager.categories()
+          | std::views::transform([](const auto& category) { return category.name; }),
         RangeEquals({"alpha", "beta", "brushdef"}));
 
-      const auto findGroup = [&](const auto& name) {
-        const auto iGroup = std::ranges::find_if(
-          manager.groups(), [&](const auto& group) { return group.name == name; });
+      const auto findCategory = [&](const auto& name) {
+        const auto iCategory = std::ranges::find_if(
+          manager.categories(),
+          [&](const auto& category) { return category.name == name; });
 
-        REQUIRE(iGroup != manager.groups().end());
-        return *iGroup;
+        REQUIRE(iCategory != manager.categories().end());
+        return *iCategory;
       };
 
-      const auto& alphaGroup = findGroup("alpha");
-      const auto& betaGroup = findGroup("beta");
-      const auto& brushGroup = findGroup("brushdef");
+      const auto& alphaCategory = findCategory("alpha");
+      const auto& betaCategory = findCategory("beta");
+      const auto& brushCategory = findCategory("brushdef");
 
       CHECK_THAT(
-        alphaGroup.definitions | std::views::transform(definitionName),
+        alphaCategory.definitions | std::views::transform(definitionName),
         RangeEquals({"alpha_one", "alpha_three"}));
 
       CHECK_THAT(
-        betaGroup.definitions | std::views::transform(definitionName),
+        betaCategory.definitions | std::views::transform(definitionName),
         RangeEquals({"beta_one", "beta_two"}));
 
       CHECK_THAT(
-        brushGroup.definitions | std::views::transform(definitionName),
+        brushCategory.definitions | std::views::transform(definitionName),
         RangeEquals({"brushdef"}));
     }
 
-    SECTION("sorts groups alphabetically by display name")
+    SECTION("sorts categories alphabetically by display name")
     {
       CHECK_THAT(
-        manager.groups()
-          | std::views::transform([](const auto& group) { return displayName(group); }),
+        manager.categories() | std::views::transform([](const auto& category) {
+          return displayName(category);
+        }),
         RangeEquals({"Alpha", "Beta", "Brushdef"}));
     }
   }
@@ -110,7 +112,7 @@ TEST_CASE("EntityDefinitionManager")
     manager.clear();
 
     CHECK(manager.definitions().empty());
-    CHECK(manager.groups().empty());
+    CHECK(manager.categories().empty());
     CHECK(manager.definition("alpha_one") == nullptr);
   }
 

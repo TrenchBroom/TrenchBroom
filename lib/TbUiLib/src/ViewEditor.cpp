@@ -31,7 +31,7 @@
 #include "mdl/AssetManager.h"
 #include "mdl/EditorContext.h"
 #include "mdl/EntityDefinition.h"
-#include "mdl/EntityDefinitionGroup.h"
+#include "mdl/EntityDefinitionCategory.h"
 #include "mdl/EntityDefinitionManager.h"
 #include "mdl/Map.h"
 #include "mdl/MapFormat.h"
@@ -88,16 +88,16 @@ EntityDefinitionCheckBoxList::EntityDefinitionCheckBoxList(
 void EntityDefinitionCheckBoxList::refresh()
 {
   size_t defIndex = 0;
-  const auto& groups = m_entityDefinitionManager.groups();
-  for (size_t i = 0; i < groups.size(); ++i)
+  const auto& categories = m_entityDefinitionManager.categories();
+  for (size_t i = 0; i < categories.size(); ++i)
   {
-    const auto& group = groups[i];
-    if (!group.definitions.empty())
+    const auto& category = categories[i];
+    if (!category.definitions.empty())
     {
       const auto firstHidden =
-        m_editorContext.entityDefinitionHidden(*group.definitions[0]);
+        m_editorContext.entityDefinitionHidden(*category.definitions[0]);
       auto mixed = false;
-      for (const auto* definition : group.definitions)
+      for (const auto* definition : category.definitions)
       {
         const auto hidden = m_editorContext.entityDefinitionHidden(*definition);
         mixed = mixed || (hidden != firstHidden);
@@ -106,28 +106,29 @@ void EntityDefinitionCheckBoxList::refresh()
 
       if (mixed)
       {
-        m_groupCheckBoxes[i]->setCheckState(Qt::PartiallyChecked);
+        m_categoryCheckBoxes[i]->setCheckState(Qt::PartiallyChecked);
       }
       else
       {
-        m_groupCheckBoxes[i]->setChecked(!firstHidden);
+        m_categoryCheckBoxes[i]->setChecked(!firstHidden);
       }
-      m_groupCheckBoxes[i]->setEnabled(true);
+      m_categoryCheckBoxes[i]->setEnabled(true);
     }
     else
     {
-      m_groupCheckBoxes[i]->setChecked(true);
-      m_groupCheckBoxes[i]->setEnabled(false);
+      m_categoryCheckBoxes[i]->setChecked(true);
+      m_categoryCheckBoxes[i]->setEnabled(false);
     }
   }
 }
 
-void EntityDefinitionCheckBoxList::groupCheckBoxChanged(size_t groupIndex, bool checked)
+void EntityDefinitionCheckBoxList::categoryCheckBoxChanged(
+  size_t categoryIndex, bool checked)
 {
-  const auto& groups = m_entityDefinitionManager.groups();
-  const auto& group = groups.at(groupIndex);
+  const auto& categories = m_entityDefinitionManager.categories();
+  const auto& category = categories.at(categoryIndex);
 
-  for (const auto* definition : group.definitions)
+  for (const auto* definition : category.definitions)
   {
     m_editorContext.setEntityDefinitionHidden(*definition, !checked);
   }
@@ -154,9 +155,9 @@ void EntityDefinitionCheckBoxList::hideAllClicked()
 
 void EntityDefinitionCheckBoxList::hideAll(const bool hidden)
 {
-  for (const auto& group : m_entityDefinitionManager.groups())
+  for (const auto& category : m_entityDefinitionManager.categories())
   {
-    for (const auto* definition : group.definitions)
+    for (const auto* definition : category.definitions)
     {
       m_editorContext.setEntityDefinitionHidden(*definition, hidden);
     }
@@ -170,23 +171,23 @@ void EntityDefinitionCheckBoxList::createGui()
   scrollWidgetLayout->setSpacing(0);
   scrollWidgetLayout->addSpacing(1);
 
-  const auto& groups = m_entityDefinitionManager.groups();
-  for (size_t i = 0; i < groups.size(); ++i)
+  const auto& categories = m_entityDefinitionManager.categories();
+  for (size_t i = 0; i < categories.size(); ++i)
   {
-    const auto& group = groups[i];
-    const auto& groupName = displayName(group);
+    const auto& category = categories[i];
+    const auto& categoryName = displayName(category);
 
-    // Checkbox for the prefix, e.g. "func"
-    auto* groupCB = new QCheckBox{QString::fromStdString(groupName)};
-    setEmphasizedStyle(groupCB);
-    connect(groupCB, &QAbstractButton::clicked, this, [&, i](auto checked) {
-      this->groupCheckBoxChanged(i, checked);
+    // Checkbox for the category, e.g. "func"
+    auto* categoryCB = new QCheckBox{QString::fromStdString(categoryName)};
+    setEmphasizedStyle(categoryCB);
+    connect(categoryCB, &QAbstractButton::clicked, this, [&, i](auto checked) {
+      this->categoryCheckBoxChanged(i, checked);
     });
-    m_groupCheckBoxes.push_back(groupCB);
+    m_categoryCheckBoxes.push_back(categoryCB);
 
-    scrollWidgetLayout->addWidget(groupCB);
+    scrollWidgetLayout->addWidget(categoryCB);
 
-    for (const auto* definition : group.definitions)
+    for (const auto* definition : category.definitions)
     {
       const auto shortName = std::string{mdl::getShortName(*definition)};
       auto* defCB = new QCheckBox{QString::fromStdString(shortName)};

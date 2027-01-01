@@ -17,26 +17,28 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
-#pragma once
+#include "ui/TestUtils.h"
 
-#include <cstddef>
-
-class QMenu;
-class QScreen;
+#include <QGuiApplication>
+#include <QTest>
+#include <QWidget>
 
 namespace tb::ui
 {
 
-/**
- * Returns the number of actions that a menu can contain so that it comfortably fits on
- * the given screen.
- */
-size_t maxMenuSize(const QScreen& screen);
+void waitUntilApplicationIsActive()
+{
+  const auto isActive = []() {
+    return QGuiApplication::applicationState() == Qt::ApplicationActive;
+  };
 
-/**
- * If the given menu contains more than maxSize actions, moves them into submenus of about
- * equal size. Each submenu is named after its first and last action.
- */
-void splitMenu(QMenu& menu, size_t maxSize);
+  if (QGuiApplication::platformName() == "cocoa" && !isActive())
+  {
+    // The application only becomes active if it has a visible window
+    auto window = QWidget{};
+    window.show();
+    [[maybe_unused]] const auto success = QTest::qWaitFor(isActive, 5000);
+  }
+}
 
 } // namespace tb::ui

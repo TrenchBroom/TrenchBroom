@@ -14,6 +14,9 @@ REM Treat warnings as errors
 REM Don't pass -DCMAKE_CXX_FLAGS="/WX" on the cmake command line; doing so wipes out necessary cmake-provided defaults such as "/EHsc"
 set CXXFLAGS="/WX"
 
+REM Run the UI tests with real windows. They run offscreen by default.
+set QT_QPA_PLATFORM=windows
+
 call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" x64
 if not defined TB_ENABLE_LTO set TB_ENABLE_LTO=0
 if not defined TB_ENABLE_STDLIB_HARDENING set TB_ENABLE_STDLIB_HARDENING=0

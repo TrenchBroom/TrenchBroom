@@ -13,6 +13,9 @@ brew --prefix qt@6
 
 export MACOSX_DEPLOYMENT_TARGET=13.0
 
+# Run the UI tests with real windows. They run offscreen by default.
+export QT_QPA_PLATFORM=cocoa
+
 # Build TB
 
 echo "TB_SIGN_MAC_BUNDLE: $TB_SIGN_MAC_BUNDLE"

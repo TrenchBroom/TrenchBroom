@@ -1,5 +1,5 @@
 /*
- Copyright (C) 2010 Kristian Duske
+ Copyright (C) 2026 Kristian Duske
 
  This file is part of TrenchBroom.
 
@@ -22,12 +22,16 @@
 #include "kd/reflection_decl.h"
 
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace tb::mdl
 {
 struct EntityDefinition;
 
+/**
+ * Entity definitions of the same category whose short names share a prefix.
+ */
 struct EntityDefinitionGroup
 {
   std::string name;
@@ -36,9 +40,23 @@ struct EntityDefinitionGroup
   kdl_reflect_decl(EntityDefinitionGroup, name, definitions);
 };
 
-std::string displayName(const EntityDefinitionGroup& group);
+using EntityDefinitionOrGroup =
+  std::variant<const EntityDefinition*, EntityDefinitionGroup>;
 
-bool compareEntityDefinitionGroups(
-  const EntityDefinitionGroup& lhs, const EntityDefinitionGroup& rhs);
+/**
+ * Groups definitions whose short names share a prefix, ignoring case. For example,
+ * "monster_wraith", "monster_wraith2" and "monster_wraithlord" are grouped as "wraith".
+ *
+ * To avoid meaningless groups, at least three definitions must share the prefix, and the
+ * prefix must either be a whole word in one of their names, or have at least five
+ * characters. A word ends before an underscore, a number or a capital letter. A prefix
+ * shared by all definitions is ignored.
+ *
+ * Each group is named after the longest such prefix.
+ *
+ * Expects that the given definitions are sorted by name, and retains their order.
+ */
+std::vector<EntityDefinitionOrGroup> groupByPrefix(
+  const std::vector<const EntityDefinition*>& definitions);
 
 } // namespace tb::mdl

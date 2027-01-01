@@ -68,6 +68,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FileLogger.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FixedWidthFont.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlagsEditor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/FilterMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlagsPopupEditor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlashSelectionAnimation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/FlyModeHelper.cpp
@@ -127,7 +128,6 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PreferencePane.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QColorUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QKeySequenceUtils.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/QMenuUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QPathUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QPreferenceStore.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QPreferenceStoreDelegate.cpp
@@ -255,6 +255,7 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FileLogger.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FixedWidthFont.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlagsEditor.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FilterMenu.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlagsPopupEditor.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlashSelectionAnimation.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/FlyModeHelper.h
@@ -315,7 +316,6 @@ target_sources(TbUiLib
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/PreferencePane.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QColorUtils.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QKeySequenceUtils.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QMenuUtils.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QPathUtils.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QPreferenceStore.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/ui/QPreferenceStoreDelegate.h
