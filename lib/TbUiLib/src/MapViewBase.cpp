@@ -1346,23 +1346,30 @@ void MapViewBase::showPopupMenuLater()
     }
   }
 
-  const auto& hit = pickResult().first(type(mdl::BrushNode::BrushHitType));
-  const auto faceHandle = mdl::hitToFaceHandle(hit);
-  if (faceHandle)
+  const auto addMaterialActions =
+    [&](const std::string& materialName, const gl::Material* material) {
+      const auto name = QString::fromStdString(materialName);
+      menu.addAction(tr("Reveal %1 in Material Browser").arg(name), mapWindow, [=] {
+        mapWindow->revealMaterial(material);
+      });
+
+      menu.addAction(tr("Copy Material Name"), mapWindow, [=] {
+        QApplication::clipboard()->setText(name);
+      });
+
+      menu.addSeparator();
+    };
+
+  const auto& hit =
+    pickResult().first(type(mdl::BrushNode::BrushHitType | mdl::PatchNode::PatchHitType));
+  if (const auto faceHandle = mdl::hitToFaceHandle(hit))
   {
-    const auto* material = faceHandle->face().material();
-    menu.addAction(
-      tr("Reveal %1 in Material Browser")
-        .arg(QString::fromStdString(faceHandle->face().materialName())),
-      mapWindow,
-      [=] { mapWindow->revealMaterial(material); });
-
-    menu.addAction(tr("Copy Material Name"), mapWindow, [=] {
-      auto* clipboard = QApplication::clipboard();
-      clipboard->setText(QString::fromStdString(faceHandle->face().materialName()));
-    });
-
-    menu.addSeparator();
+    addMaterialActions(faceHandle->face().materialName(), faceHandle->face().material());
+  }
+  else if (hit.type() == mdl::PatchNode::PatchHitType)
+  {
+    const auto& patch = hit.target<mdl::PatchNode*>()->patch();
+    addMaterialActions(patch.materialName(), patch.material());
   }
 
   menu.addMenu(makeEntityGroupsMenu(mdl::EntityDefinitionType::Point, &menu));

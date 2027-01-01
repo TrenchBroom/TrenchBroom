@@ -117,6 +117,7 @@
 #include "kd/contracts.h"
 #include "kd/k.h"
 #include "kd/overload.h"
+#include "kd/ranges/concat_view.h"
 #include "kd/ranges/to.h"
 #include "kd/string_format.h"
 #include "kd/string_utils.h"
@@ -2214,18 +2215,20 @@ const gl::Material* materialToReveal(const mdl::Map& map)
 {
   const auto& selection = map.selection();
 
-  const auto& allBrushFaces = selection.allBrushFaces();
-  if (allBrushFaces.empty())
-  {
-    return nullptr;
-  }
+  const auto materials =
+    kdl::views::concat(
+      selection.allBrushFaces() | std::views::transform([](const auto& faceHandle) {
+        return faceHandle.face().material();
+      }),
+      selection.allPatches() | std::views::transform([](const auto* patchNode) {
+        return patchNode->patch().material();
+      }))
+    | kdl::ranges::to<std::vector>();
 
-  const auto* firstMaterial = allBrushFaces.front().face().material();
-  const auto allFacesHaveIdenticalMaterial = std::ranges::all_of(
-    allBrushFaces,
-    [&](const auto& face) { return face.face().material() == firstMaterial; });
+  const auto allMaterialsAreIdentical = std::ranges::all_of(
+    materials, [&](const auto* material) { return material == materials.front(); });
 
-  return allFacesHaveIdenticalMaterial ? firstMaterial : nullptr;
+  return !materials.empty() && allMaterialsAreIdentical ? materials.front() : nullptr;
 }
 
 } // namespace

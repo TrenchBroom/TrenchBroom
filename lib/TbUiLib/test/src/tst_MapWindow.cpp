@@ -45,6 +45,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/MaterialManager.h"
+#include "mdl/PatchNode.h"
 #include "mdl/TestFactory.h"
 #include "ui/AppControllerFixture.h"
 #include "ui/CatchConfig.h"
@@ -207,6 +208,8 @@ TEST_CASE("MapWindow")
       map, mdl::parentForNodes(map), mdl::createBrushNode(map, "material_1"));
     auto* brushNode2 = mdl::addNode(
       map, mdl::parentForNodes(map), mdl::createBrushNode(map, "material_2"));
+    auto* patchNode =
+      mdl::addNode(map, mdl::parentForNodes(map), mdl::createPatchNode("material_1"));
 
     SECTION("nothing is selected")
     {
@@ -231,6 +234,24 @@ TEST_CASE("MapWindow")
     SECTION("brushes with different materials are selected")
     {
       mdl::selectNodes(map, {brushNode1, brushNode2});
+      CHECK(!window.canRevealMaterial());
+    }
+
+    SECTION("a patch is selected")
+    {
+      mdl::selectNodes(map, {patchNode});
+      CHECK(window.canRevealMaterial());
+    }
+
+    SECTION("a brush and a patch with the same material are selected")
+    {
+      mdl::selectNodes(map, {brushNode1, patchNode});
+      CHECK(window.canRevealMaterial());
+    }
+
+    SECTION("a brush and a patch with different materials are selected")
+    {
+      mdl::selectNodes(map, {brushNode2, patchNode});
       CHECK(!window.canRevealMaterial());
     }
   }
