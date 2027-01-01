@@ -188,4 +188,23 @@ bool setPatchMaterial(Map& map, const std::string& materialName)
       }));
 }
 
+bool copyUvToPatches(Map& map, const BrushFace& sourceFace)
+{
+  const auto patchNodes = map.selection().allPatches();
+  return applyAndSwap(
+    map,
+    "Copy UV Alignment",
+    patchNodes,
+    collectContainingGroups(kdl::vec_static_cast<Node*>(patchNodes)),
+    kdl::overload(
+      [](Layer&) { return true; },
+      [](Group&) { return true; },
+      [](Entity&) { return true; },
+      [](Brush&) { return true; },
+      [&](BezierPatch& patch) {
+        patch = projectUv(sourceFace, patch);
+        return true;
+      }));
+}
+
 } // namespace tb::mdl

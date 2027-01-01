@@ -28,6 +28,7 @@
 
 namespace tb::mdl
 {
+class BrushFace;
 class Map;
 
 void convertSelectionToPatches(Map& map, size_t pointRowCount, size_t pointColumnCount);
@@ -40,5 +41,10 @@ bool transformControlPoints(
   const vm::mat4x4d& transform);
 
 bool setPatchMaterial(Map& map, const std::string& materialName);
+
+/**
+ * Projects the UV coordinates of the given face onto all selected patches.
+ */
+bool copyUvToPatches(Map& map, const BrushFace& sourceFace);
 
 } // namespace tb::mdl
