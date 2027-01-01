@@ -454,9 +454,9 @@ TEST_CASE("SetMaterialTool")
     const auto faceBCenter = vm::vec3d{116, 0, 16};
 
     const auto originalControlPoints = patchC->patch().controlPoints();
-    const auto projectedControlPoints =
-      mdl::projectUv(faceA.face(), patchC->patch()).controlPoints();
-    REQUIRE(projectedControlPoints != originalControlPoints);
+    const auto wrappedControlPoints =
+      mdl::wrapUv(faceA.face(), patchC->patch()).controlPoints();
+    REQUIRE(wrappedControlPoints != originalControlPoints);
 
     const auto originalUvAttributes =
       brushB->brush().face(brushBTopFaceIndex).uvAttributes();
@@ -492,7 +492,7 @@ TEST_CASE("SetMaterialTool")
         CHECK(patchC->patch().materialName() == "material_a");
         CHECK(
           patchC->patch().controlPoints()
-          == (materialOnly ? originalControlPoints : projectedControlPoints));
+          == (materialOnly ? originalControlPoints : wrappedControlPoints));
         CHECK(patchD->patch().materialName() == "material_d");
         CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
         CHECK(map.currentMaterialName() == "material_a");
@@ -598,7 +598,7 @@ TEST_CASE("SetMaterialTool")
 
       CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
       CHECK(patchC->patch().materialName() == "material_a");
-      CHECK(patchC->patch().controlPoints() == projectedControlPoints);
+      CHECK(patchC->patch().controlPoints() == wrappedControlPoints);
       CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
 
       CHECK(tracker->update(makeInputState(faceBCenter, ModifierKeys::Alt)));
@@ -685,7 +685,7 @@ TEST_CASE("SetMaterialTool")
         CHECK(controller.mouseClick(inputState));
         CHECK(materialOfPatchC(*groupNode) == "material_a");
         CHECK(materialOfPatchC(*linkedGroupNode) == "material_a");
-        CHECK(patchC->patch().controlPoints() == projectedControlPoints);
+        CHECK(patchC->patch().controlPoints() == wrappedControlPoints);
         CHECK(brushA->parent() == groupNode);
         CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
       }

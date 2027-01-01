@@ -202,7 +202,7 @@ bool copyUvToPatches(Map& map, const BrushFace& sourceFace)
       [](Entity&) { return true; },
       [](Brush&) { return true; },
       [&](BezierPatch& patch) {
-        patch = projectUv(sourceFace, patch);
+        patch = wrapUv(sourceFace, patch);
         return true;
       }));
 }

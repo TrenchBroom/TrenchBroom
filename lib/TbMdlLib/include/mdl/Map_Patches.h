@@ -43,7 +43,7 @@ bool transformControlPoints(
 bool setPatchMaterial(Map& map, const std::string& materialName);
 
 /**
- * Projects the UV coordinates of the given face onto all selected patches.
+ * Wraps the material of the given face around all selected patches, see wrapUv.
  */
 bool copyUvToPatches(Map& map, const BrushFace& sourceFace);
 

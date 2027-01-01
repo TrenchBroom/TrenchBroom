@@ -414,15 +414,15 @@ TEST_CASE("Map_Patches")
     auto* patchNode = addNode(map, parentForNodes(map), createPatchNode("some_material"));
 
     const auto originalPatch = patchNode->patch();
-    const auto projectedPatch = projectUv(face, originalPatch);
-    REQUIRE(projectedPatch != originalPatch);
+    const auto wrappedPatch = wrapUv(face, originalPatch);
+    REQUIRE(wrappedPatch != originalPatch);
 
-    SECTION("Projects the UV coordinates onto a selected patch")
+    SECTION("Wraps the material around a selected patch")
     {
       selectNodes(map, {patchNode});
 
       CHECK(copyUvToPatches(map, face));
-      CHECK(patchNode->patch() == projectedPatch);
+      CHECK(patchNode->patch() == wrappedPatch);
 
       SECTION("Undo and redo")
       {
@@ -430,11 +430,11 @@ TEST_CASE("Map_Patches")
         CHECK(patchNode->patch() == originalPatch);
 
         map.redoCommand();
-        CHECK(patchNode->patch() == projectedPatch);
+        CHECK(patchNode->patch() == wrappedPatch);
       }
     }
 
-    SECTION("Projects the UV coordinates onto patches in linked groups")
+    SECTION("Wraps the material around patches in linked groups")
     {
       selectNodes(map, {patchNode});
 
@@ -454,7 +454,7 @@ TEST_CASE("Map_Patches")
         REQUIRE(g->childCount() == 1);
         const auto* child = dynamic_cast<const PatchNode*>(g->children().front());
         REQUIRE(child != nullptr);
-        CHECK(child->patch() == projectedPatch);
+        CHECK(child->patch() == wrappedPatch);
       }
     }
 

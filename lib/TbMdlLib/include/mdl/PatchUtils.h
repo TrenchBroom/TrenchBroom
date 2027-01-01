@@ -79,16 +79,21 @@ BezierPatch resamplePatch(
   const BezierPatch& patch, size_t pointRowCount, size_t pointColumnCount);
 
 /**
- * Projects the UV coordinates of the given brush face onto the given patch.
+ * Wraps the material of the given brush face around the given patch.
  *
- * Every control point receives the UV coordinates that the face's UV alignment yields at
- * its position, so the material continues seamlessly where the patch touches the face.
- * The further the patch turns away from the face, the more the material is stretched.
+ * The patch is unfolded into the plane of the face, starting at the border that is
+ * closest to the face. Every control point receives the UV coordinates that the face's UV
+ * alignment yields at its unfolded position. The material continues seamlessly where a
+ * straight border of the patch touches the face, and it isn't stretched where the patch
+ * turns away from the face.
+ *
+ * A patch that bends in both directions can't be unfolded without distortion. Its control
+ * points are laid out as a rectangular grid instead.
  *
  * @param face the brush face to take the UV alignment from
- * @param patch the patch to project onto
- * @return the patch with the projected UV coordinates
+ * @param patch the patch to wrap the material around
+ * @return the patch with the new UV coordinates
  */
-BezierPatch projectUv(const BrushFace& face, const BezierPatch& patch);
+BezierPatch wrapUv(const BrushFace& face, const BezierPatch& patch);
 
 } // namespace tb::mdl
