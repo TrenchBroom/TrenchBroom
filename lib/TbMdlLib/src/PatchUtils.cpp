@@ -19,13 +19,19 @@
 
 #include "mdl/PatchUtils.h"
 
+#include "gl/Material.h"
+#include "gl/Texture.h"
 #include "mdl/BezierPatch.h"
 #include "mdl/BrushFace.h"
+#include "mdl/UvAttributes.h"
+#include "mdl/UvCoordSystem.h"
+#include "mdl/UvUtils.h"
 
 #include "kd/contracts.h"
 #include "kd/ranges/cartesian_product_view.h"
 #include "kd/ranges/cyclic_adjacent_transform_view.h"
 #include "kd/ranges/to.h"
+#include "kd/result.h"
 
 #include "vm/constants.h"
 #include "vm/distance.h"
@@ -414,6 +420,11 @@ struct ControlNet
     return patch.controlPoints()[index(line, i)].xyz();
   }
 
+  vm::vec2d uvCoords(const size_t line, const size_t i) const
+  {
+    return vm::slice<2>(patch.controlPoints()[index(line, i)], 3);
+  }
+
   // 1 if the front of the patch faces cross(line direction, point direction), -1
   // otherwise
   double orientation() const
@@ -436,7 +447,8 @@ double distanceToPolygon(const std::vector<vm::vec3d>& vertices, const vm::vec3d
   return std::ranges::min(
     vertices
     | kdl::views::cyclic_adjacent_transform<2>([&](const auto& v0, const auto& v1) {
-        return vm::distance(vm::segment3d{v0, v1}, point).distance;
+        return v0 != v1 ? vm::distance(vm::segment3d{v0, v1}, point).distance
+                        : vm::distance(v0, point);
       }));
 }
 
@@ -448,6 +460,31 @@ double distanceToFace(const BrushFace& face, const vm::vec3d& point)
            projectedPoint, face.normal(), vertices.begin(), vertices.end())
            ? vm::distance(projectedPoint, point)
            : distanceToPolygon(vertices, point);
+}
+
+std::vector<vm::vec3d> borderPositions(const BezierPatch& patch)
+{
+  const auto lastRow = patch.pointRowCount() - 1;
+  const auto lastColumn = patch.pointColumnCount() - 1;
+
+  auto result = std::vector<vm::vec3d>{};
+  for (size_t column = 0; column < lastColumn; ++column)
+  {
+    result.push_back(patch.controlPoint(0, column).xyz());
+  }
+  for (size_t row = 0; row < lastRow; ++row)
+  {
+    result.push_back(patch.controlPoint(row, lastColumn).xyz());
+  }
+  for (size_t column = lastColumn; column > 0; --column)
+  {
+    result.push_back(patch.controlPoint(lastRow, column).xyz());
+  }
+  for (size_t row = lastRow; row > 0; --row)
+  {
+    result.push_back(patch.controlPoint(row, 0).xyz());
+  }
+  return result;
 }
 
 double lineLength(const ControlNet& net, const size_t line)
@@ -760,6 +797,163 @@ BezierPatch unfoldAndSetUvCoords(
   return result;
 }
 
+/*
+ * The plane and the UV alignment of a patch at one of its borders. The lengths of the
+ * axes are the change of the UV coordinates per unit.
+ */
+struct BorderUvAlignment
+{
+  vm::plane3d plane;
+  vm::vec3d uAxis;
+  vm::vec3d vAxis;
+  vm::vec3d anchor;
+  vm::vec2d anchorUvCoords;
+
+  vm::vec2d uvCoords(const vm::vec3d& point) const
+  {
+    const auto delta = point - anchor;
+    return anchorUvCoords + vm::vec2d{vm::dot(delta, uAxis), vm::dot(delta, vAxis)};
+  }
+};
+
+/*
+ * Returns the UV alignment of a patch at the first line of the given control net, or
+ * nullopt if the patch has no area or if its UV coordinates don't span an area there.
+ *
+ * distanceToTarget returns the distance between a given point and the target. If the
+ * border is curved, then the alignment is taken from its edge that is closest to the
+ * target.
+ */
+std::optional<BorderUvAlignment> computeBorderUvAlignment(
+  const ControlNet& net, const auto& distanceToTarget)
+{
+  constexpr auto MinStraightness = 0.9999;
+  constexpr auto MinUvSin = 1e-3;
+
+  const auto lines = std::views::iota(size_t{0}, net.lineCount() - 1);
+  const auto iLine = std::ranges::find_if(
+    lines, [&](const auto line) { return !computeQuadNormals(net, line).empty(); });
+  if (iLine == lines.end())
+  {
+    return std::nullopt;
+  }
+
+  const auto line = *iLine;
+  const auto position = [&](const size_t i) { return net.position(line, i); };
+  const auto step = [&](const size_t i) {
+    return net.position(line + 1, i) - net.position(line, i);
+  };
+  const auto uvStep = [&](const size_t i) {
+    return net.uvCoords(line + 1, i) - net.uvCoords(line, i);
+  };
+
+  auto first = size_t{0};
+  auto last = net.lineLength() - 1;
+
+  const auto isStraight = vm::distance(position(first), position(last))
+                          >= MinStraightness * lineLength(net, line);
+  if (!isStraight)
+  {
+    first = std::ranges::min(
+      std::views::iota(size_t{0}, net.lineLength() - 1), {}, [&](const auto i) {
+        const auto hasArea = !vm::is_zero(net.quadNormal(line, i), vm::Cd::almost_zero());
+        return std::tuple{
+          !hasArea, distanceToTarget((position(i) + position(i + 1)) / 2.0)};
+      });
+    last = first + 1;
+  }
+
+  const auto edge = position(last) - position(first);
+  const auto uvEdge = net.uvCoords(line, last) - net.uvCoords(line, first);
+
+  auto averageStep = vm::vec3d{0, 0, 0};
+  auto averageUvStep = vm::vec2d{0, 0};
+  for (size_t i = first; i <= last; ++i)
+  {
+    averageStep = averageStep + step(i) / double(last - first + 1);
+    averageUvStep = averageUvStep + uvStep(i) / double(last - first + 1);
+  }
+
+  if (!computeStripNormal(computeQuadNormals(net, line), 0.9999))
+  {
+    // The patch also bends along the border, so the distance to the next line can vary,
+    // e.g. between the inner and the outer side of an elbow
+    auto lengthSum = 0.0;
+    auto uvLengthSum = 0.0;
+    for (size_t i = 0; i < net.lineLength(); ++i)
+    {
+      lengthSum += vm::length(step(i));
+      uvLengthSum += vm::length(uvStep(i));
+    }
+    averageStep = averageStep * lengthSum / vm::length(averageStep);
+    averageUvStep = averageUvStep * uvLengthSum / vm::length(averageUvStep);
+  }
+
+  const auto cross = vm::cross(edge, averageStep);
+  if (vm::is_zero(cross, vm::Cd::almost_zero()))
+  {
+    return std::nullopt;
+  }
+
+  // These yield 1 for the edge and 0 for the step, and vice versa
+  const auto edgeAxis = vm::cross(averageStep, cross) / vm::squared_length(cross);
+  const auto stepAxis = vm::cross(cross, edge) / vm::squared_length(cross);
+
+  const auto uAxis = uvEdge.x() * edgeAxis + averageUvStep.x() * stepAxis;
+  const auto vAxis = uvEdge.y() * edgeAxis + averageUvStep.y() * stepAxis;
+
+  // Written such that this also catches NaN
+  const auto uvSin =
+    vm::length(vm::cross(uAxis, vAxis)) / (vm::length(uAxis) * vm::length(vAxis));
+  if (!(uvSin >= MinUvSin))
+  {
+    return std::nullopt;
+  }
+
+  return BorderUvAlignment{
+    vm::plane3d{position(first), -net.orientation() * vm::normalize(cross)},
+    uAxis,
+    vAxis,
+    position(first),
+    net.uvCoords(line, first)};
+}
+
+/*
+ * Returns the UV attributes of the given face if it had the given UV alignment, with the
+ * normalized axes of the alignment as its UV axes.
+ */
+UvAttributes makeUvAttributes(
+  const BorderUvAlignment& alignment,
+  const gl::Texture* texture,
+  UvCoordSystem defaultUvCoordSystem)
+{
+  const auto textureSize =
+    texture ? vm::max(texture->sizef(), vm::vec2f{1, 1}) : vm::vec2f{1, 1};
+
+  const auto uAxis = vm::normalize(alignment.uAxis);
+  const auto vAxis = vm::normalize(alignment.vAxis);
+  const auto uvNormal = vm::normalize(vm::cross(uAxis, vAxis));
+
+  const auto scale =
+    vm::vec2f{
+      vm::vec2d{1.0 / vm::length(alignment.uAxis), 1.0 / vm::length(alignment.vAxis)}}
+    / textureSize;
+  const auto offset = vm::vec2f{alignment.anchorUvCoords} * textureSize
+                      - computeUvCoords(alignment.anchor, uAxis, vAxis, scale);
+
+  // The rotation is relative to the default axes. Their U axis is flipped if the UV axes
+  // are mirrored, as is the case for half of the axis aligned UV coordinate systems.
+  defaultUvCoordSystem.reset(alignment.plane.normal);
+  const auto isMirrored = vm::dot(uvNormal, alignment.plane.normal) > 0.0;
+  const auto defaultUAxis = (isMirrored ? -1.0 : 1.0) * defaultUvCoordSystem.uAxis();
+  const auto rotation = vm::to_degrees(vm::measure_angle(uAxis, defaultUAxis, uvNormal));
+
+  return UvAttributes{
+    modOffset(offset, textureSize),
+    scale,
+    float(vm::normalize_degrees(vm::correct(rotation)))};
+}
+
 } // namespace
 
 std::vector<BezierPatch> createPatch(
@@ -970,6 +1164,70 @@ BezierPatch wrapUv(const BrushFace& face, const BezierPatch& patch)
     makeControlNet(patch, [&](const auto& point) { return distanceToFace(face, point); });
   return unfoldAndSetUvCoords(
     net, face.boundary(), [&](const auto& point) { return face.uvCoords(point); });
+}
+
+Result<BezierPatch> wrapUv(const BezierPatch& sourcePatch, const BezierPatch& patch)
+{
+  const auto net =
+    makeControlNet(patch, [border = borderPositions(sourcePatch)](const auto& point) {
+      return distanceToPolygon(border, point);
+    });
+  const auto sourceNet =
+    makeControlNet(sourcePatch, [border = borderPositions(patch)](const auto& point) {
+      return distanceToPolygon(border, point);
+    });
+
+  // Unfolding starts at the first point, so the alignment must match there
+  const auto alignment = computeBorderUvAlignment(sourceNet, [&](const auto& point) {
+    return vm::distance(net.position(0, 0), point);
+  });
+  if (!alignment)
+  {
+    return Error{"Patch has no valid UV alignment"};
+  }
+
+  return unfoldAndSetUvCoords(
+    net, alignment->plane, [&](const auto& point) { return alignment->uvCoords(point); });
+}
+
+Result<void> copyUvToFace(
+  const BezierPatch& sourcePatch, BrushFace& face, const WrapStyle wrapStyle)
+{
+  const auto distanceToTarget = [&](const auto& point) {
+    return distanceToFace(face, point);
+  };
+  const auto alignment = computeBorderUvAlignment(
+    makeControlNet(sourcePatch, distanceToTarget), distanceToTarget);
+  if (!alignment)
+  {
+    return Error{"Patch has no valid UV alignment"};
+  }
+
+  const auto uvAttributes = makeUvAttributes(
+    *alignment, gl::getTexture(sourcePatch.material()), face.uvCoordSystem());
+
+  // Planes that are almost parallel intersect too far away to match the alignment there
+  const auto sourcePlane =
+    vm::is_parallel(alignment->plane.normal, face.normal())
+      ? vm::plane3d{
+          alignment->anchor,
+          vm::dot(alignment->plane.normal, face.normal()) > 0.0 ? face.normal()
+                                                                : -face.normal()}
+      : alignment->plane;
+
+  const auto isParaxial = face.uvCoordSystem().is<ParaxialUvCoordSystem>();
+  return face.convertToParallel()
+         | kdl::and_then([&]() { return face.setUvAttributes(uvAttributes); })
+         | kdl::transform([&]() {
+             face.copyUvCoordSystemFromFace(
+               UvCoordSystemSnapshot{
+                 vm::normalize(alignment->uAxis), vm::normalize(alignment->vAxis)},
+               uvAttributes,
+               sourcePlane,
+               wrapStyle);
+           })
+         | kdl::and_then(
+           [&]() { return isParaxial ? face.convertToParaxial() : Result<void>{}; });
 }
 
 } // namespace tb::mdl

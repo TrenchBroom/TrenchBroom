@@ -30,6 +30,7 @@
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
 #include "mdl/Matchers.h"
+#include "mdl/PatchUtils.h"
 #include "mdl/TestFactory.h"
 #include "mdl/TestUtils.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
@@ -518,6 +519,58 @@ TEST_CASE("Map_Brushes")
           expectedSurfaceAttributes));
       CHECK(redoneTargetFace.uAxis() == vm::approx{vm::vec3d{0, -1, 0}});
       CHECK(redoneTargetFace.vAxis() == vm::approx{vm::vec3d{-0.374607, 0, -0.927184}});
+    }
+  }
+
+  SECTION("copyUv from a patch")
+  {
+    auto& map = fixture.create(QuakeFixtureConfig);
+
+    auto* brushNode = addNode(map, parentForNodes(map), createBrushNode(map));
+
+    const auto sourceFaceIndex = brushNode->brush().findFace(vm::vec3d{0, 0, 1});
+    REQUIRE(sourceFaceIndex);
+
+    const auto targetFaceIndex = brushNode->brush().findFace(vm::vec3d{1, 0, 0});
+    REQUIRE(targetFaceIndex);
+
+    selectBrushFaces(map, {{*brushNode, *sourceFaceIndex}});
+    REQUIRE(setBrushFaceAttributes(map, {.xScale = SetValue{2.0f}}));
+
+    deselectAll(map);
+    selectBrushFaces(map, {{*brushNode, *targetFaceIndex}});
+
+    const auto originalFace = getFace(*brushNode, *targetFaceIndex);
+    auto patch = createPatch(getFace(*brushNode, *sourceFaceIndex), 3, 3).front();
+
+    SECTION("Transfers the UV alignment")
+    {
+      CHECK(copyUv(map, patch, WrapStyle::Rotation));
+      CHECK(getFace(*brushNode, *targetFaceIndex).uvAttributes().scale.x() == 2.0f);
+      CHECK(getFace(*brushNode, *targetFaceIndex).uAxis() != originalFace.uAxis());
+
+      map.undoCommand();
+      CHECK_THAT(
+        getFace(*brushNode, *targetFaceIndex), MatchesBrushFaceAttributes(originalFace));
+      CHECK(getFace(*brushNode, *targetFaceIndex).uAxis() == originalFace.uAxis());
+    }
+
+    SECTION("Does nothing if the patch has no valid UV alignment")
+    {
+      // NOLINTNEXTLINE(misc-const-correctness)
+      for (size_t row = 0; row < patch.pointRowCount(); ++row)
+      {
+        // NOLINTNEXTLINE(misc-const-correctness)
+        for (size_t col = 0; col < patch.pointColumnCount(); ++col)
+        {
+          patch.controlPoint(row, col)[3] = 0.0;
+        }
+      }
+
+      CHECK(!copyUv(map, patch, WrapStyle::Rotation));
+      CHECK_THAT(
+        getFace(*brushNode, *targetFaceIndex), MatchesBrushFaceAttributes(originalFace));
+      CHECK(getFace(*brushNode, *targetFaceIndex).uAxis() == originalFace.uAxis());
     }
   }
 

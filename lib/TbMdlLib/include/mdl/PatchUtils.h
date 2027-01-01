@@ -19,6 +19,7 @@
 
 #pragma once
 
+#include "base/Result.h"
 #include "mdl/BezierPatch.h"
 
 #include <cstddef>
@@ -27,6 +28,7 @@
 namespace tb::mdl
 {
 class BrushFace;
+enum class WrapStyle;
 
 /**
  * Creates one or more Bezier patches from the given brush face, each with the given
@@ -95,5 +97,34 @@ BezierPatch resamplePatch(
  * @return the patch with the new UV coordinates
  */
 BezierPatch wrapUv(const BrushFace& face, const BezierPatch& patch);
+
+/**
+ * Wraps the material of the given source patch around the given patch.
+ *
+ * This works like wrapping the material of a brush face around the patch. The UV
+ * alignment is taken from the border of the source patch that is closest to the patch.
+ *
+ * @param sourcePatch the patch to take the UV alignment from
+ * @param patch the patch to wrap the material around
+ * @return the patch with the new UV coordinates, or an error if the UV coordinates of the
+ * source patch don't define an alignment, e.g. because they are all the same
+ */
+Result<BezierPatch> wrapUv(const BezierPatch& sourcePatch, const BezierPatch& patch);
+
+/**
+ * Transfers the UV alignment of the given patch to the given brush face.
+ *
+ * The UV alignment is taken from the border of the patch that is closest to the face, and
+ * transferred as if that part of the patch were a brush face. If the map format cannot
+ * represent the resulting UV alignment, then it is approximated.
+ *
+ * @param sourcePatch the patch to take the UV alignment from
+ * @param face the brush face to change
+ * @param wrapStyle determines how the UV axes are transferred to the plane of the face
+ * @return an error if the UV coordinates of the patch don't define an alignment, e.g.
+ * because they are all the same; the face must be discarded in this case
+ */
+Result<void> copyUvToFace(
+  const BezierPatch& sourcePatch, BrushFace& face, WrapStyle wrapStyle);
 
 } // namespace tb::mdl

@@ -463,6 +463,38 @@ TEST_CASE("Map_Patches")
       CHECK(copyUvToPatches(map, face));
       CHECK(patchNode->patch() == originalPatch);
     }
+
+    SECTION("Wraps the material of another patch")
+    {
+      const auto sourcePatch = createPatch(face, 3, 3).front();
+      const auto expectedPatch = wrapUv(sourcePatch, originalPatch) | kdl::value();
+      REQUIRE(expectedPatch != originalPatch);
+
+      selectNodes(map, {patchNode});
+
+      CHECK(copyUvToPatches(map, sourcePatch));
+      CHECK(patchNode->patch() == expectedPatch);
+
+      map.undoCommand();
+      CHECK(patchNode->patch() == originalPatch);
+    }
+
+    SECTION("Does nothing if the other patch has no valid UV alignment")
+    {
+      auto sourcePatch = createPatch(face, 3, 3).front();
+      for (size_t row = 0; row < sourcePatch.pointRowCount(); ++row)
+      {
+        for (size_t col = 0; col < sourcePatch.pointColumnCount(); ++col)
+        {
+          sourcePatch.controlPoint(row, col)[3] = 0.0;
+        }
+      }
+
+      selectNodes(map, {patchNode});
+
+      CHECK(!copyUvToPatches(map, sourcePatch));
+      CHECK(patchNode->patch() == originalPatch);
+    }
   }
 }
 

@@ -29,6 +29,7 @@
 #include "mdl/Map.h"
 #include "mdl/Map_Nodes.h"
 #include "mdl/Map_Selection.h"
+#include "mdl/PatchUtils.h"
 #include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/UvAlignment.h"
@@ -229,6 +230,18 @@ bool copyUv(
       face.copyUvCoordSystemFromFace(
         coordSystemSnapshot, uvAttributes, sourceFacePlane, wrapStyle);
       return true;
+    });
+}
+
+bool copyUv(Map& map, const BezierPatch& sourcePatch, const WrapStyle wrapStyle)
+{
+  return applyAndSwap(
+    map, "Copy UV Alignment", map.selection().allBrushFaces(), [&](auto& face) {
+      return copyUvToFace(sourcePatch, face, wrapStyle)
+             | kdl::if_error([&](const auto& e) {
+                 map.logger().error() << "Could not copy UV alignment: " << e.msg;
+               })
+             | kdl::is_success();
     });
 }
 

@@ -28,6 +28,7 @@
 namespace tb::mdl
 {
 struct UvAttributes;
+class BezierPatch;
 class Map;
 struct UvCoordSystemSnapshot;
 
@@ -64,6 +65,12 @@ bool copyUv(
   const UvAttributes& uvAttributes,
   const vm::plane3d& sourceFacePlane,
   WrapStyle wrapStyle);
+
+/**
+ * Transfers the UV alignment of the given patch to all selected brush faces, see
+ * copyUvToFace.
+ */
+bool copyUv(Map& map, const BezierPatch& sourcePatch, WrapStyle wrapStyle);
 
 bool translateUv(
   Map& map,

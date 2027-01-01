@@ -28,6 +28,7 @@
 
 namespace tb::mdl
 {
+class BezierPatch;
 class BrushFace;
 class Map;
 
@@ -46,5 +47,10 @@ bool setPatchMaterial(Map& map, const std::string& materialName);
  * Wraps the material of the given face around all selected patches, see wrapUv.
  */
 bool copyUvToPatches(Map& map, const BrushFace& sourceFace);
+
+/**
+ * Wraps the material of the given patch around all selected patches, see wrapUv.
+ */
+bool copyUvToPatches(Map& map, const BezierPatch& sourcePatch);
 
 } // namespace tb::mdl
