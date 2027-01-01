@@ -15,6 +15,7 @@ target_sources(TbUiLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_EntityPropertyGrid.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_EntityPropertyModel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_FaceInspector.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_FilterMenu.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_InputEvent.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_IssueBrowserView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_KeyboardShortcutUtils.cpp
@@ -22,9 +23,9 @@ target_sources(TbUiLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_LaunchGameEngineDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_LayerListBox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapViewBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapViewBase.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MultiCompletionLineEdit.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_QMenuUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_QPathUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_QPreferenceStore.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_QPreferenceStoreUtils.cpp
@@ -92,9 +93,9 @@ add_custom_command(TARGET TbUiLibTest POST_BUILD
 
 include(Catch)
 if(TB_SERIALIZE_UI_TESTS)
-  # The tests show real windows, which can take the focus from each other when ctest
-  # runs them in parallel. This keeps them from running at the same time as each other,
-  # while other tests still run alongside them.
+  # On a native platform, the tests show real windows, which can take the focus from each
+  # other when ctest runs them in parallel. This keeps them from running at the same time
+  # as each other, while other tests still run alongside them.
   catch_discover_tests(TbUiLibTest PROPERTIES RESOURCE_LOCK gui)
 else()
   catch_discover_tests(TbUiLibTest)

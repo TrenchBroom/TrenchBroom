@@ -50,7 +50,7 @@ auto getDefinitionCheckBoxes(EntityDefinitionCheckBoxList& list)
   return list.findChildren<QCheckBox*>("entityDefinition_checkboxWidget");
 }
 
-auto getGroupCheckBoxes(EntityDefinitionCheckBoxList& list)
+auto getCategoryCheckBoxes(EntityDefinitionCheckBoxList& list)
 {
   return list.findChildren<QCheckBox*>() | std::views::filter([](const auto* checkBox) {
            return checkBox->objectName() != "entityDefinition_checkboxWidget";
@@ -59,11 +59,11 @@ auto getGroupCheckBoxes(EntityDefinitionCheckBoxList& list)
 
 QCheckBox* findCheckBox(auto checkBoxes, const QString& text)
 {
-  if (const auto iGroupCheckBox = std::ranges::find_if(
+  if (const auto iCategoryCheckBox = std::ranges::find_if(
         checkBoxes, [&](const auto* checkBox) { return checkBox->text() == text; });
-      iGroupCheckBox != checkBoxes.end())
+      iCategoryCheckBox != checkBoxes.end())
   {
-    return *iGroupCheckBox;
+    return *iCategoryCheckBox;
   }
 
   return nullptr;
@@ -115,7 +115,7 @@ TEST_CASE("EntityDefinitionCheckBoxList")
 
   SECTION("EntityDefinitionCheckBoxList")
   {
-    SECTION("keeps definition order from group definitions")
+    SECTION("keeps definition order from category definitions")
     {
       const auto definitionCheckBoxes = getDefinitionCheckBoxes(list);
 
@@ -136,21 +136,21 @@ TEST_CASE("EntityDefinitionCheckBoxList")
     map.editorContext().setEntityDefinitionHidden(*triggerOnceDefinition, false);
     list.refresh();
 
-    const auto* funcGroupCheckBox = findCheckBox(getGroupCheckBoxes(list), "Func");
-    REQUIRE(funcGroupCheckBox != nullptr);
-    CHECK(funcGroupCheckBox->checkState() == Qt::PartiallyChecked);
+    const auto* funcCategoryCheckBox = findCheckBox(getCategoryCheckBoxes(list), "Func");
+    REQUIRE(funcCategoryCheckBox != nullptr);
+    CHECK(funcCategoryCheckBox->checkState() == Qt::PartiallyChecked);
   }
 
-  SECTION("groupCheckBoxChanged")
+  SECTION("categoryCheckBoxChanged")
   {
     map.editorContext().setEntityDefinitionHidden(*funcZetaDefinition, true);
     map.editorContext().setEntityDefinitionHidden(*funcAlphaDefinition, true);
     list.refresh();
 
-    auto* funcGroupCheckBox = findCheckBox(getGroupCheckBoxes(list), "Func");
-    REQUIRE(funcGroupCheckBox != nullptr);
+    auto* funcCategoryCheckBox = findCheckBox(getCategoryCheckBoxes(list), "Func");
+    REQUIRE(funcCategoryCheckBox != nullptr);
 
-    QTest::mouseClick(funcGroupCheckBox, Qt::LeftButton);
+    QTest::mouseClick(funcCategoryCheckBox, Qt::LeftButton);
     QApplication::processEvents();
 
     CHECK(!map.editorContext().entityDefinitionHidden(*funcZetaDefinition));

@@ -20,7 +20,7 @@
 #pragma once
 
 #include "mdl/EntityDefinition.h"
-#include "mdl/EntityDefinitionGroup.h"
+#include "mdl/EntityDefinitionCategory.h"
 
 #include <string_view>
 #include <vector>
@@ -35,7 +35,7 @@ class EntityDefinitionManager
 {
 private:
   std::vector<EntityDefinition> m_definitions;
-  std::vector<EntityDefinitionGroup> m_groups;
+  std::vector<EntityDefinitionCategory> m_categories;
 
 public:
   ~EntityDefinitionManager();
@@ -49,11 +49,11 @@ public:
     EntityDefinitionType type, EntityDefinitionSortOrder order) const;
   const std::vector<EntityDefinition>& definitions() const;
 
-  const std::vector<EntityDefinitionGroup>& groups() const;
+  const std::vector<EntityDefinitionCategory>& categories() const;
 
 private:
   void updateIndices();
-  void updateGroups();
-  void clearGroups();
+  void updateCategories();
+  void clearCategories();
 };
 } // namespace tb::mdl

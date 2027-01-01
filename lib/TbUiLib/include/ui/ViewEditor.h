@@ -53,7 +53,7 @@ private:
   mdl::EntityDefinitionManager& m_entityDefinitionManager;
   mdl::EditorContext& m_editorContext;
 
-  std::vector<QCheckBox*> m_groupCheckBoxes;
+  std::vector<QCheckBox*> m_categoryCheckBoxes;
   std::vector<QCheckBox*> m_defCheckBoxes;
 
 public:
@@ -64,7 +64,7 @@ public:
 
   void refresh();
 private slots:
-  void groupCheckBoxChanged(size_t groupIndex, bool checked);
+  void categoryCheckBoxChanged(size_t categoryIndex, bool checked);
   void defCheckBoxChanged(const mdl::EntityDefinition& definition, bool checked);
   void showAllClicked();
   void hideAllClicked();

@@ -5,6 +5,7 @@ target_sources(TbUiTestUtilsLib
     ${CMAKE_CURRENT_SOURCE_DIR}/src/AppControllerFixture.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/DisableNativeDialogs.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/StringMakers.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/TestUtils.cpp
 
   PUBLIC FILE_SET headers TYPE HEADERS
     BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -19,6 +20,7 @@ target_link_libraries(TbUiTestUtilsLib PRIVATE
   Qt6::OpenGL
   Qt6::OpenGLWidgets
   Qt6::Svg
+  Qt6::Test
   Qt6::Widgets
   TbBaseLib
   TbFsTestUtilsLib
