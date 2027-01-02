@@ -37,6 +37,7 @@
 #include "kd/overload.h"
 #include "kd/ranges/to.h"
 #include "kd/result.h"
+#include "kd/sorted_unique.h"
 #include "kd/string_format.h"
 #include "kd/vector_utils.h"
 
@@ -47,6 +48,19 @@ namespace tb::mdl
 {
 namespace
 {
+
+kdl::flat_set<size_t> findControlPointIndices(
+  const BezierPatch& patch, const kdl::flat_set<vm::vec3d>& positions)
+{
+  const auto& controlPoints = patch.controlPoints();
+  return kdl::flat_set<size_t>{
+    kdl::sorted_unique,
+    std::views::iota(size_t{0}, controlPoints.size())
+      | std::views::filter([&](const auto index) {
+          return positions.contains(controlPoints[index].position);
+        })
+      | kdl::ranges::to<std::vector>()};
+}
 
 bool updatePatchUv(Map& map, const auto& updatePatch)
 {
@@ -140,7 +154,7 @@ bool resamplePatches(Map& map, const size_t pointRowCount, const size_t pointCol
   return transaction.commit();
 }
 
-bool transformControlPoints(
+bool transformControlPointPositions(
   Map& map,
   const std::vector<vm::vec3d>& controlPointPositions,
   const vm::mat4x4d& transform)
@@ -156,7 +170,8 @@ bool transformControlPoints(
       [](Entity&) { return true; },
       [](Brush&) { return true; },
       [&](BezierPatch& patch) {
-        patch.transformControlPoints(controlPointPositionSet, transform);
+        patch.transformPositions(
+          findControlPointIndices(patch, controlPointPositionSet), transform);
         return true;
       }));
 
@@ -180,6 +195,56 @@ bool transformControlPoints(
     std::move(*newNodes),
     controlPointPositions,
     newControlPointPositions);
+
+  if (!map.executeAndStore(std::move(command)))
+  {
+    transaction.cancel();
+    return false;
+  }
+
+  setHasPendingChanges(changedLinkedGroups, true);
+
+  return transaction.commit();
+}
+
+bool transformControlPointUvs(
+  Map& map,
+  const kdl::flat_set<size_t>& controlPointIndices,
+  const vm::mat4x4d& transform)
+{
+  contract_pre(map.selection().patches.size() == 1u);
+
+  const auto selectedHandlePositions = ControlPointHandle::getPositions(
+    map.nodeHandles().selectedHandles<ControlPointHandle>());
+
+  auto newNodes = applyToNodeContents(
+    map.selection().patches,
+    kdl::overload(
+      [](Layer&) { return true; },
+      [](Group&) { return true; },
+      [](Entity&) { return true; },
+      [](Brush&) { return true; },
+      [&](BezierPatch& patch) {
+        patch.transformUvs(controlPointIndices, transform);
+        return true;
+      }));
+
+  if (!newNodes)
+  {
+    return false;
+  }
+
+  auto transaction = Transaction{map, "Transform UVs"};
+
+  const auto changedLinkedGroups = collectContainingGroups(
+    *newNodes | std::views::keys | kdl::ranges::to<std::vector>());
+
+  // The control point positions don't change, so the selected handles stay selected.
+  auto command = std::make_unique<ControlPointCommand>(
+    "Transform UVs",
+    std::move(*newNodes),
+    selectedHandlePositions,
+    selectedHandlePositions);
 
   if (!map.executeAndStore(std::move(command)))
   {

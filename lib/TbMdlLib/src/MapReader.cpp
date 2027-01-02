@@ -38,6 +38,7 @@
 
 #include "kd/contracts.h"
 #include "kd/memory_utils.h"
+#include "kd/ranges/to.h"
 #include "kd/result.h"
 #include "kd/string_format.h"
 #include "kd/string_utils.h"
@@ -50,6 +51,7 @@
 
 #include <optional>
 #include <ostream>
+#include <ranges>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -211,7 +213,12 @@ void MapReader::onPatch(
   m_objectInfos.emplace_back(PatchInfo{
     rowCount,
     columnCount,
-    std::move(controlPoints),
+    controlPoints | std::views::transform([](const auto& controlPoint) {
+      return BezierPatch::Point{
+        .position = vm::slice<3>(controlPoint, 0),
+        .uvCoords = vm::slice<2>(controlPoint, 3),
+      };
+    }) | kdl::ranges::to<std::vector>(),
     std::move(materialName),
     startLocation,
     endLocation,

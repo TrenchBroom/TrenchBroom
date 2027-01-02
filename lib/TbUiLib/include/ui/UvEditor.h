@@ -23,22 +23,37 @@
 
 #include "base/NotifierConnection.h"
 
+#include "vm/mat.h"
+
 class QSpinBox;
 class QAbstractButton;
+class QStackedWidget;
+
+namespace tb::mdl
+{
+struct UpdateBrushFaceAttributes;
+} // namespace tb::mdl
 
 namespace tb::ui
 {
 class AppController;
 class MapDocument;
+class PatchUvAdapter;
 class UvView;
 
+/**
+ * Edits the UV coordinates of a selected brush face or patch.
+ */
 class UvEditor : public QWidget
 {
   Q_OBJECT
 private:
   MapDocument& m_document;
 
-  UvView* m_uvView = nullptr;
+  QStackedWidget* m_uvViews = nullptr;
+  UvView* m_faceUvView = nullptr;
+  UvView* m_patchUvView = nullptr;
+  const PatchUvAdapter* m_patchUvAdapter = nullptr;
   QSpinBox* m_xSubDivisionEditor = nullptr;
   QSpinBox* m_ySubDivisionEditor = nullptr;
 
@@ -58,6 +73,8 @@ public:
   bool cancelMouseDrag();
 
 private:
+  void reload();
+  void updateView();
   void updateButtons();
 
 private:
@@ -71,6 +88,14 @@ private:
   void flipUvVClicked();
   void rotateUvCCWClicked();
   void rotateUvCWClicked();
+
+  /**
+   * Applies the given update to all selected brush faces and transforms the control
+   * points of the patch that the patch view shows.
+   */
+  void transformUvs(
+    const mdl::UpdateBrushFaceAttributes& faceUpdate, const vm::mat4x4d& patchTransform);
+
   void subDivisionChanged();
 };
 

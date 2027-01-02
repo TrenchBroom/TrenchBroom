@@ -29,6 +29,34 @@
 
 namespace vm
 {
+namespace
+{
+
+// A point type that isn't a vm::vec, to check that the evaluation works for any type
+// with addition and scalar multiplication.
+struct split_point
+{
+  vec2d xy;
+  double z;
+
+  friend split_point operator+(const split_point& lhs, const split_point& rhs)
+  {
+    return {.xy = lhs.xy + rhs.xy, .z = lhs.z + rhs.z};
+  }
+
+  friend split_point operator*(const double lhs, const split_point& rhs)
+  {
+    return {.xy = lhs * rhs.xy, .z = lhs * rhs.z};
+  }
+};
+
+split_point split(const vec3d& point)
+{
+  return {.xy = point.xy(), .z = point.z()};
+}
+
+} // namespace
+
 TEST_CASE("evaluate_quadratic_bezier_surface")
 {
   using T = std::tuple<std::array<vec3d, 9>, double, double, vec3d>;
@@ -80,5 +108,16 @@ TEST_CASE("evaluate_quadratic_bezier_surface")
   // clang-format on
 
   CHECK(evaluate_quadratic_bezier_surface(controlPoints, u, v) == expected);
+
+  // clang-format off
+  const auto splitControlPoints = std::array<std::array<split_point, 3>, 3>{
+    std::array<split_point, 3>{ split(points[0]), split(points[1]), split(points[2]) },
+    std::array<split_point, 3>{ split(points[3]), split(points[4]), split(points[5]) },
+    std::array<split_point, 3>{ split(points[6]), split(points[7]), split(points[8]) },
+  };
+  // clang-format on
+
+  const auto splitResult = evaluate_quadratic_bezier_surface(splitControlPoints, u, v);
+  CHECK(vec3d{splitResult.xy, splitResult.z} == expected);
 }
 } // namespace vm

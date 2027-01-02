@@ -39,7 +39,8 @@ class RenderContext;
 namespace ui
 {
 class GestureTracker;
-class UvViewHelper;
+class UvAdapter;
+struct UvViewState;
 
 class UvOriginTool : public ToolController, public Tool
 {
@@ -51,10 +52,11 @@ public:
   static const float OriginHandleRadius;
 
 private:
-  UvViewHelper& m_helper;
+  UvViewState& m_state;
+  const UvAdapter& m_adapter;
 
 public:
-  explicit UvOriginTool(UvViewHelper& helper);
+  UvOriginTool(UvViewState& state, const UvAdapter& adapter);
 
 private:
   Tool& tool() override;

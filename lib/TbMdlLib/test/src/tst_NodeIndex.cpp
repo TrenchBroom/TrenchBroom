@@ -159,9 +159,9 @@ TEST_CASE("NodeIndex")
     {
       // clang-format off
     auto patchNode = PatchNode{BezierPatch{3, 3, {
-      {0, 0, 0}, {1, 0, 1}, {2, 0, 0},
-      {0, 1, 1}, {1, 1, 2}, {2, 1, 1},
-      {0, 2, 0}, {1, 2, 1}, {2, 2, 0} }, "some_material"}};
+      {{0, 0, 0}}, {{1, 0, 1}}, {{2, 0, 0}},
+      {{0, 1, 1}}, {{1, 1, 2}}, {{2, 1, 1}},
+      {{0, 2, 0}}, {{1, 2, 1}}, {{2, 2, 0}} }, "some_material"}};
       // clang-format on
 
       i.addNode(patchNode);

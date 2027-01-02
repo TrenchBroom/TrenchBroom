@@ -42,7 +42,8 @@ namespace ui
 {
 class GestureTracker;
 class MapDocument;
-class UvViewHelper;
+class UvAdapter;
+struct UvViewState;
 
 class UvRotateTool : public ToolController, public Tool
 {
@@ -51,10 +52,11 @@ public:
 
 private:
   MapDocument& m_document;
-  UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const UvAdapter& m_adapter;
 
 public:
-  UvRotateTool(MapDocument& document, UvViewHelper& helper);
+  UvRotateTool(MapDocument& document, const UvViewState& state, const UvAdapter& adapter);
 
 private:
   Tool& tool() override;

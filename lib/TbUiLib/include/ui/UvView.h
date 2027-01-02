@@ -21,12 +21,13 @@
 
 #include "base/NotifierConnection.h"
 #include "gl/OrthographicCamera.h"
-#include "mdl/HitType.h"
 #include "mdl/PickResult.h"
 #include "ui/RenderView.h"
 #include "ui/ToolBox.h"
 #include "ui/ToolBoxConnector.h"
-#include "ui/UvViewHelper.h"
+#include "ui/UvViewState.h"
+
+#include <memory>
 
 class QWidget;
 
@@ -43,6 +44,7 @@ namespace ui
 {
 class AppController;
 class MapDocument;
+class UvAdapter;
 class UvRotateTool;
 class UvOriginTool;
 class UvScaleTool;
@@ -51,30 +53,44 @@ class UvOffsetTool;
 class UvCameraTool;
 
 /**
- A view which allows the user to manipulate the UV projection interactively with the
- mouse. The user can change UV offsets, scaling factors and rotation. If supported by the
- map format, the user can manipulate the UV axes as well.
+ * A view which allows the user to manipulate the UV coordinates of a selected object
+ * interactively with the mouse.
+ *
+ * The adapter determines which kind of object the view shows and how the user's changes
+ * affect its UV coordinates.
  */
 class UvView : public RenderView, public ToolBoxConnector
 {
   Q_OBJECT
-public:
-  static const mdl::HitType::Type FaceHitType;
-
 private:
   MapDocument& m_document;
 
   gl::OrthographicCamera m_camera;
-  UvViewHelper m_helper;
+  std::unique_ptr<UvAdapter> m_adapter;
+  UvViewState m_state;
 
   ToolBox m_toolBox;
 
   NotifierConnection m_notifierConnection;
 
 public:
-  UvView(AppController& appController, MapDocument& document);
+  UvView(
+    AppController& appController,
+    MapDocument& document,
+    std::unique_ptr<UvAdapter> adapter);
+  ~UvView() override;
+
+  /**
+   * Indicates whether the selection contains an object that this view can show.
+   */
+  bool hasTarget() const;
+
+  const UvViewState& state() const;
 
   void setSubDivisions(const vm::vec2i& subDivisions);
+
+protected:
+  void showEvent(QShowEvent* event) override;
 
 private:
   void createTools();
@@ -93,9 +109,6 @@ private:
   void renderMaterial(
     render::RenderContext& renderContext, render::RenderBatch& renderBatch);
 
-  void renderFace(render::RenderContext& renderContext, render::RenderBatch& renderBatch);
-  void renderUvAxes(
-    render::RenderContext& renderContext, render::RenderBatch& renderBatch);
   void renderToolBox(
     render::RenderContext& renderContext, render::RenderBatch& renderBatch);
 

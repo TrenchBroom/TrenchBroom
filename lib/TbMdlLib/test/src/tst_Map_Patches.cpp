@@ -31,6 +31,7 @@
 #include "mdl/PatchNode.h"
 #include "mdl/PatchUtils.h"
 #include "mdl/TestFactory.h"
+#include "mdl/Transaction.h"
 #include "mdl/WorldNode.h"
 
 #include "kd/ranges/concat_view.h"
@@ -197,7 +198,7 @@ TEST_CASE("Map_Patches")
     }
   }
 
-  SECTION("transformControlPoints")
+  SECTION("transformControlPointPositions")
   {
     auto& map = fixture.create();
 
@@ -221,7 +222,7 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{100, 100, 100}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Neither patch changes and bounds stay the same")
@@ -241,9 +242,9 @@ TEST_CASE("Map_Patches")
 
       // clang-format off
       auto patchNode2Ptr = std::make_unique<PatchNode>(BezierPatch{3, 3, {
-        {10, 0, 0}, {11, 0, 1}, {12, 0, 0},
-        {10, 1, 1}, {11, 1, 2}, {12, 1, 1},
-        {10, 2, 0}, {11, 2, 1}, {12, 2, 0},
+        {{10, 0, 0}}, {{11, 0, 1}}, {{12, 0, 0}},
+        {{10, 1, 1}}, {{11, 1, 2}}, {{12, 1, 1}},
+        {{10, 2, 0}}, {{11, 2, 1}}, {{12, 2, 0}},
       }, "material"});
       auto* patchNode2 = patchNode2Ptr.get();
       // clang-format on
@@ -260,12 +261,12 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{1, 1, 2}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Only the matching patch is updated and its bounds are updated")
         {
-          CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+          CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
           CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
 
           CHECK(patchNode2->patch().controlPoints() == patch2OriginalControlPoints);
@@ -289,13 +290,13 @@ TEST_CASE("Map_Patches")
 
       WHEN("Control points are transformed")
       {
-        CHECK(transformControlPoints(
+        CHECK(transformControlPointPositions(
           map, {{1, 1, 2}}, vm::translation_matrix(vm::vec3d{2, 0, 0})));
 
         THEN("Both patches are updated and bounds are updated")
         {
-          CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
-          CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+          CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
+          CHECK(patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
           CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
           CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
         }
@@ -306,8 +307,8 @@ TEST_CASE("Map_Patches")
 
           THEN("Both patches are restored")
           {
-            CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{1, 1, 2});
-            CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{1, 1, 2});
+            CHECK(patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{1, 1, 2});
+            CHECK(patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{1, 1, 2});
             CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {2, 2, 2}});
             CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {2, 2, 2}});
           }
@@ -318,12 +319,139 @@ TEST_CASE("Map_Patches")
 
             THEN("Both patches are transformed again")
             {
-              CHECK(patchNode1->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
-              CHECK(patchNode2->patch().controlPoint(1, 1).xyz() == vm::vec3d{3, 1, 2});
+              CHECK(
+                patchNode1->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
+              CHECK(
+                patchNode2->patch().controlPoint(1, 1).position == vm::vec3d{3, 1, 2});
               CHECK(patchNode1->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
               CHECK(patchNode2->patch().bounds() == vm::bbox3d{{0, 0, 0}, {3, 2, 2}});
             }
           }
+        }
+      }
+    }
+  }
+
+  SECTION("transformControlPointUvs")
+  {
+    auto& map = fixture.create();
+
+    // clang-format off
+    auto* patchNode = addNode(map, parentForNodes(map), std::make_unique<PatchNode>(BezierPatch{3, 3, {
+      {{0, 0, 0}, {0, 0  }}, {{1, 0, 1}, {0.5, 0  }}, {{2, 0, 0}, {1, 0  }},
+      {{0, 1, 1}, {0, 0.5}}, {{1, 1, 2}, {0.5, 0.5}}, {{2, 1, 1}, {1, 0.5}},
+      {{0, 2, 0}, {0, 1  }}, {{1, 2, 1}, {0.5, 1  }}, {{2, 2, 0}, {1, 1  }},
+    }, "material"}));
+    // clang-format on
+
+    const auto originalControlPoints = patchNode->patch().controlPoints();
+
+    GIVEN("A selected patch")
+    {
+      selectNodes(map, {patchNode});
+
+      WHEN("The UVs of some control points are transformed")
+      {
+        CHECK(transformControlPointUvs(
+          map, {0, 4}, vm::translation_matrix(vm::vec3d{0.25, 0.5, 0})));
+
+        // clang-format off
+        const auto expectedControlPoints = std::vector<BezierPatch::Point>{
+          {{0, 0, 0}, {0.25, 0.5}}, {{1, 0, 1}, {0.5,  0  }}, {{2, 0, 0}, {1, 0  }},
+          {{0, 1, 1}, {0,    0.5}}, {{1, 1, 2}, {0.75, 1  }}, {{2, 1, 1}, {1, 0.5}},
+          {{0, 2, 0}, {0,    1  }}, {{1, 2, 1}, {0.5,  1  }}, {{2, 2, 0}, {1, 1  }},
+        };
+        // clang-format on
+
+        THEN("Only the UVs of those control points change")
+        {
+          CHECK(patchNode->patch().controlPoints() == expectedControlPoints);
+        }
+
+        AND_WHEN("The transformation is undone")
+        {
+          map.undoCommand();
+
+          THEN("The UVs are restored")
+          {
+            CHECK(patchNode->patch().controlPoints() == originalControlPoints);
+          }
+
+          AND_WHEN("The transformation is redone")
+          {
+            map.redoCommand();
+
+            THEN("The UVs are transformed again")
+            {
+              CHECK(patchNode->patch().controlPoints() == expectedControlPoints);
+            }
+          }
+        }
+      }
+
+      WHEN("The UVs are transformed repeatedly in one transaction")
+      {
+        auto transaction = Transaction{map, "Move UVs"};
+        CHECK(transformControlPointUvs(
+          map, {0}, vm::translation_matrix(vm::vec3d{0.25, 0, 0})));
+        CHECK(transformControlPointUvs(
+          map, {0}, vm::translation_matrix(vm::vec3d{0.25, 0, 0})));
+        transaction.commit();
+
+        THEN("The UVs reflect both transformations")
+        {
+          CHECK(patchNode->patch().controlPoint(0, 0).uvCoords == vm::vec2d{0.5, 0});
+        }
+
+        AND_WHEN("The transformations are undone")
+        {
+          map.undoCommand();
+
+          THEN("The UVs are restored")
+          {
+            CHECK(patchNode->patch().controlPoints() == originalControlPoints);
+          }
+
+          AND_WHEN("The transformations are redone")
+          {
+            map.redoCommand();
+
+            THEN("The UVs reflect both transformations again")
+            {
+              CHECK(patchNode->patch().controlPoint(0, 0).uvCoords == vm::vec2d{0.5, 0});
+            }
+          }
+        }
+      }
+    }
+
+    GIVEN("A selected patch in a linked group")
+    {
+      selectNodes(map, {patchNode});
+      auto* groupNode = groupSelectedNodes(map, "group");
+      REQUIRE(groupNode != nullptr);
+
+      auto* linkedGroupNode = createLinkedDuplicate(map);
+      REQUIRE(linkedGroupNode != nullptr);
+
+      deselectAll(map);
+      openGroup(map, *groupNode);
+      selectNodes(map, {patchNode});
+
+      WHEN("The UVs of a control point are transformed")
+      {
+        CHECK(transformControlPointUvs(
+          map, {0}, vm::translation_matrix(vm::vec3d{0.25, 0.5, 0})));
+
+        THEN("The linked patch is updated too")
+        {
+          // updating the linked group replaces its children
+          auto* linkedPatchNode =
+            dynamic_cast<PatchNode*>(linkedGroupNode->children().front());
+          REQUIRE(linkedPatchNode != nullptr);
+
+          CHECK(
+            linkedPatchNode->patch().controlPoint(0, 0).uvCoords == vm::vec2d{0.25, 0.5});
         }
       }
     }
@@ -486,7 +614,7 @@ TEST_CASE("Map_Patches")
       {
         for (size_t col = 0; col < sourcePatch.pointColumnCount(); ++col)
         {
-          sourcePatch.controlPoint(row, col)[3] = 0.0;
+          sourcePatch.controlPoint(row, col).uvCoords[0] = 0.0;
         }
       }
 

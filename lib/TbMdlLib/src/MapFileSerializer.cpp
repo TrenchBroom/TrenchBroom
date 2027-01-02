@@ -488,11 +488,11 @@ MapFileSerializer::PrecomputedString MapFileSerializer::writePatch(
       fmt::format_to(
         std::ostreambuf_iterator<char>{stream},
         "( {} {} {} {} {} ) ",
-        p[0],
-        p[1],
-        p[2],
-        p[3],
-        p[4]);
+        p.position.x(),
+        p.position.y(),
+        p.position.z(),
+        p.uvCoords.x(),
+        p.uvCoords.y());
     }
     fmt::format_to(std::ostreambuf_iterator<char>{stream}, ")\n");
     ++lineCount;

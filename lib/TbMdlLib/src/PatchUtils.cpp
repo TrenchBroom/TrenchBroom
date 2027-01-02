@@ -90,9 +90,10 @@ BezierPatch makePatch(
       const auto pos =
         (1.0 - s) * (1.0 - t) * c0 + (1.0 - s) * t * c1 + s * t * c2 + s * (1.0 - t) * c3;
 
-      const auto uv = vm::vec2d{face.uvCoords(pos)};
-      controlPoints.push_back(
-        BezierPatch::Point{pos.x(), pos.y(), pos.z(), uv.x(), uv.y()});
+      controlPoints.push_back(BezierPatch::Point{
+        .position = pos,
+        .uvCoords = vm::vec2d{face.uvCoords(pos)},
+      });
     }
   }
 
@@ -417,12 +418,12 @@ struct ControlNet
 
   vm::vec3d position(const size_t line, const size_t i) const
   {
-    return patch.controlPoints()[index(line, i)].xyz();
+    return patch.controlPoints()[index(line, i)].position;
   }
 
   vm::vec2d uvCoords(const size_t line, const size_t i) const
   {
-    return vm::slice<2>(patch.controlPoints()[index(line, i)], 3);
+    return patch.controlPoints()[index(line, i)].uvCoords;
   }
 
   // 1 if the front of the patch faces cross(line direction, point direction), -1
@@ -470,19 +471,19 @@ std::vector<vm::vec3d> borderPositions(const BezierPatch& patch)
   auto result = std::vector<vm::vec3d>{};
   for (size_t column = 0; column < lastColumn; ++column)
   {
-    result.push_back(patch.controlPoint(0, column).xyz());
+    result.push_back(patch.controlPoint(0, column).position);
   }
   for (size_t row = 0; row < lastRow; ++row)
   {
-    result.push_back(patch.controlPoint(row, lastColumn).xyz());
+    result.push_back(patch.controlPoint(row, lastColumn).position);
   }
   for (size_t column = lastColumn; column > 0; --column)
   {
-    result.push_back(patch.controlPoint(lastRow, column).xyz());
+    result.push_back(patch.controlPoint(lastRow, column).position);
   }
   for (size_t row = lastRow; row > 0; --row)
   {
-    result.push_back(patch.controlPoint(row, 0).xyz());
+    result.push_back(patch.controlPoint(row, 0).position);
   }
   return result;
 }
@@ -689,7 +690,7 @@ std::vector<vm::vec3d> layOutAsGrid(const ControlNet& net, const vm::plane3d& fa
   if (iFirstQuad == quads.end())
   {
     return net.patch.controlPoints()
-           | std::views::transform([](const auto& point) { return point.xyz(); })
+           | std::views::transform([](const auto& point) { return point.position; })
            | kdl::ranges::to<std::vector>();
   }
 
@@ -787,11 +788,8 @@ BezierPatch unfoldAndSetUvCoords(
     for (size_t col = 0; col < result.pointColumnCount(); ++col)
     {
       const auto position = positions[row * result.pointColumnCount() + col];
-      const auto uv = vm::vec2d{getUvCoords(targetPlane.project_point(position))};
-
-      auto& point = result.controlPoint(row, col);
-      point[3] = uv.x();
-      point[4] = uv.y();
+      result.controlPoint(row, col).uvCoords =
+        vm::vec2d{getUvCoords(targetPlane.project_point(position))};
     }
   }
   return result;

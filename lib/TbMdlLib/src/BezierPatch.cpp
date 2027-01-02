@@ -30,12 +30,38 @@
 #include "vm/mat_ext.h"
 #include "vm/vec_io.h" // IWYU pragma: keep
 
+#include <algorithm>
 #include <ranges>
 
 namespace tb::mdl
 {
 
+kdl_reflect_impl(BezierPatch::Point);
 kdl_reflect_impl(BezierPatch);
+
+BezierPatch::Point operator+(const BezierPatch::Point& lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs.position + rhs.position,
+    .uvCoords = lhs.uvCoords + rhs.uvCoords,
+  };
+}
+
+BezierPatch::Point operator-(const BezierPatch::Point& lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs.position - rhs.position,
+    .uvCoords = lhs.uvCoords - rhs.uvCoords,
+  };
+}
+
+BezierPatch::Point operator*(const double lhs, const BezierPatch::Point& rhs)
+{
+  return {
+    .position = lhs * rhs.position,
+    .uvCoords = lhs * rhs.uvCoords,
+  };
+}
 
 namespace
 {
@@ -44,7 +70,8 @@ vm::bbox3d computeBounds(const std::vector<BezierPatch::Point>& points)
 {
   contract_pre(!points.empty());
 
-  return *vm::bbox3d::build(points | std::views::transform(&BezierPatch::Point::xyz));
+  return *vm::bbox3d::build(
+    points | std::views::transform(&BezierPatch::Point::position));
 }
 
 } // namespace
@@ -166,8 +193,7 @@ void BezierPatch::transform(const vm::mat4x4d& transformation)
 {
   for (auto& controlPoint : m_controlPoints)
   {
-    controlPoint =
-      Point{transformation * controlPoint.xyz(), controlPoint[3], controlPoint[4]};
+    controlPoint.position = transformation * controlPoint.position;
   }
 
   using std::swap;
@@ -189,25 +215,35 @@ void BezierPatch::transform(const vm::mat4x4d& transformation)
   m_bounds = computeBounds(m_controlPoints);
 }
 
-void BezierPatch::transformControlPoints(
-  const kdl::flat_set<vm::vec3d>& positions, const vm::mat4x4d& transformation)
+void BezierPatch::transformPositions(
+  const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation)
 {
   contract_pre(vm::is_orientation_preserving_transform(transformation));
+  contract_pre(std::ranges::all_of(
+    indices, [&](const auto index) { return index < m_controlPoints.size(); }));
 
-  auto matchingControlPoints =
-    m_controlPoints | std::views::filter([&](const auto& controlPoint) {
-      return positions.contains(controlPoint.xyz());
-    });
-
-  if (!std::ranges::empty(matchingControlPoints))
+  if (!indices.empty())
   {
-    for (auto& controlPoint : matchingControlPoints)
+    for (const auto index : indices)
     {
-      controlPoint =
-        Point{transformation * controlPoint.xyz(), controlPoint[3], controlPoint[4]};
+      auto& position = m_controlPoints[index].position;
+      position = transformation * position;
     }
 
     m_bounds = computeBounds(m_controlPoints);
+  }
+}
+
+void BezierPatch::transformUvs(
+  const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation)
+{
+  contract_pre(std::ranges::all_of(
+    indices, [&](const auto index) { return index < m_controlPoints.size(); }));
+
+  for (const auto index : indices)
+  {
+    auto& uvCoords = m_controlPoints[index].uvCoords;
+    uvCoords = (transformation * vm::vec3d{uvCoords, 0.0}).xy();
   }
 }
 

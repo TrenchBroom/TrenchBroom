@@ -63,7 +63,7 @@ ControlPointTool::MoveResult ControlPointTool::move(const vm::vec3d& delta)
   const auto controlPointPositions = mdl::ControlPointHandle::getPositions(
     map.nodeHandles().selectedHandles<mdl::ControlPointHandle>());
   const auto transform = vm::translation_matrix(delta);
-  if (transformControlPoints(map, controlPointPositions, transform))
+  if (transformControlPointPositions(map, controlPointPositions, transform))
   {
     m_dragHandlePosition = transform * m_dragHandlePosition;
     return MoveResult::Continue;

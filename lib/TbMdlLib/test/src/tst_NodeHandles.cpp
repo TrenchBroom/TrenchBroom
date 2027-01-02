@@ -274,9 +274,9 @@ TEST_CASE("ControlPointHandle")
 {
   // clang-format off
   auto patchNode = PatchNode{BezierPatch{3, 3, {
-    {-16, -16, -16, 0, 0}, {  0, -16, -16, 0, 0}, { 16, -16, -16, 0, 0},
-    {-16,   0, -16, 0, 0}, {  0,   0, -16, 0, 0}, { 16,   0, -16, 0, 0},
-    {-16,  16, -16, 0, 0}, {  0,  16, -16, 0, 0}, { 16,  16, -16, 0, 0},
+    {{-16, -16, -16}, {0, 0}}, {{  0, -16, -16}, {0, 0}}, {{ 16, -16, -16}, {0, 0}},
+    {{-16,   0, -16}, {0, 0}}, {{  0,   0, -16}, {0, 0}}, {{ 16,   0, -16}, {0, 0}},
+    {{-16,  16, -16}, {0, 0}}, {{  0,  16, -16}, {0, 0}}, {{ 16,  16, -16}, {0, 0}},
   }, "material"}};
   // clang-format on
 
@@ -288,7 +288,7 @@ TEST_CASE("ControlPointHandle")
       ControlPointHandle::getHandles(patchNode),
       UnorderedRangeEquals(
         patchNode.patch().controlPoints() | std::views::transform([](const auto& point) {
-          return ControlPointHandle{point.xyz()};
+          return ControlPointHandle{point.position};
         })));
   }
 

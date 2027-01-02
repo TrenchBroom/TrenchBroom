@@ -4,6 +4,7 @@ EMBED_UTF8_MANIFEST(TbAppLibTest)
 target_sources(TbAppLibTest
   PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/RunAllTests.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_BrushFaceUvAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_CameraTool3D.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ClipTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ClipToolController.cpp
@@ -16,6 +17,9 @@ target_sources(TbAppLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_HandleDragTracker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MapDocument.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_MoveHandleDragTracker.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvAdapter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvControlPointTool.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_PatchUvLassoTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_RotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_ScaleToolController.cpp
@@ -32,7 +36,7 @@ target_sources(TbAppLibTest
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvRotateTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvScaleTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvShearTool.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvViewHelper.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_UvViewUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_VertexTool.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/tst_VertexToolController.cpp
 )

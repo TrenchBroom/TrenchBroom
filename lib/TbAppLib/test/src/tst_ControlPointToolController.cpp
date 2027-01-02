@@ -71,15 +71,15 @@ TEST_CASE("ControlPointToolController")
       3,
       3,
       {
-        {-16, -16, -16},
-        {0, -16, 0},
-        {16, -16, -16},
-        {-16, 0, 0},
-        {0, 0, 16},
-        {16, 0, 0},
-        {-16, 16, -16},
-        {0, 16, 0},
-        {16, 16, -16},
+        {{-16, -16, -16}},
+        {{0, -16, 0}},
+        {{16, -16, -16}},
+        {{-16, 0, 0}},
+        {{0, 0, 16}},
+        {{16, 0, 0}},
+        {{-16, 16, -16}},
+        {{0, 16, 0}},
+        {{16, 16, -16}},
       },
       "material"}));
   mdl::selectNodes(map, {patchNode});
@@ -132,8 +132,10 @@ TEST_CASE("ControlPointToolController")
   };
 
   // the control points at the front left and front right corners of the patch
-  const auto frontLeft = [&]() { return patchNode->patch().controlPoint(0, 0).xyz(); };
-  const auto frontRight = [&]() { return patchNode->patch().controlPoint(0, 2).xyz(); };
+  const auto frontLeft = [&]() { return patchNode->patch().controlPoint(0, 0).position; };
+  const auto frontRight = [&]() {
+    return patchNode->patch().controlPoint(0, 2).position;
+  };
 
   // above the patch, away from any handle
   const auto emptySpace = vm::vec3d{0, 0, 64};

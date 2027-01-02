@@ -22,6 +22,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QToolButton>
 #include <QtGlobal>
 
@@ -29,12 +30,18 @@
 #include "mdl/GameInfo.h" // IWYU pragma: keep
 #include "mdl/Map.h"
 #include "mdl/Map_Brushes.h"
+#include "mdl/Transaction.h"
 #include "mdl/UpdateBrushFaceAttributes.h"
 #include "ui/BitmapButton.h"
+#include "ui/BrushFaceUvAdapter.h"
 #include "ui/MapDocument.h"
+#include "ui/PatchUvAdapter.h"
 #include "ui/QStyleUtils.h"
 #include "ui/UvView.h"
 #include "ui/ViewConstants.h"
+
+#include <memory>
+#include <utility>
 
 namespace tb::ui
 {
@@ -49,24 +56,47 @@ UvEditor::UvEditor(AppController& appController, MapDocument& document, QWidget*
 
 bool UvEditor::cancelMouseDrag()
 {
-  return m_uvView->cancelDrag();
+  return m_faceUvView->cancelDrag() || m_patchUvView->cancelDrag();
+}
+
+void UvEditor::reload()
+{
+  updateView();
+  updateButtons();
+}
+
+void UvEditor::updateView()
+{
+  m_uvViews->setCurrentWidget(m_patchUvView->hasTarget() ? m_patchUvView : m_faceUvView);
 }
 
 void UvEditor::updateButtons()
 {
-  const bool enabled = !m_document.map().selection().allBrushFaces().empty();
+  const auto canReset = !m_document.map().selection().allBrushFaces().empty();
+  const auto canTransform = canReset || m_patchUvView->hasTarget();
 
-  m_resetUvButton->setEnabled(enabled);
-  m_resetUvToWorldButton->setEnabled(enabled);
-  m_flipUAxisButton->setEnabled(enabled);
-  m_flipVAxisButton->setEnabled(enabled);
-  m_rotateUvCCWButton->setEnabled(enabled);
-  m_rotateUvCWButton->setEnabled(enabled);
+  m_resetUvButton->setEnabled(canReset);
+  m_resetUvToWorldButton->setEnabled(canReset);
+  m_flipUAxisButton->setEnabled(canTransform);
+  m_flipVAxisButton->setEnabled(canTransform);
+  m_rotateUvCCWButton->setEnabled(canTransform);
+  m_rotateUvCWButton->setEnabled(canTransform);
 }
 
 void UvEditor::createGui(AppController& appController)
 {
-  m_uvView = new UvView{appController, m_document};
+  m_faceUvView =
+    new UvView{appController, m_document, std::make_unique<BrushFaceUvAdapter>()};
+  m_faceUvView->setObjectName("UvEditor_FaceUvView");
+
+  auto patchUvAdapter = std::make_unique<PatchUvAdapter>();
+  m_patchUvAdapter = patchUvAdapter.get();
+  m_patchUvView = new UvView{appController, m_document, std::move(patchUvAdapter)};
+  m_patchUvView->setObjectName("UvEditor_PatchUvView");
+
+  m_uvViews = new QStackedWidget{};
+  m_uvViews->addWidget(m_faceUvView);
+  m_uvViews->addWidget(m_patchUvView);
 
   m_resetUvButton = createBitmapButton("ResetUV.svg", tr("Reset UV alignment"), this);
   m_resetUvToWorldButton = createBitmapButton(
@@ -77,6 +107,13 @@ void UvEditor::createGui(AppController& appController)
     createBitmapButton("RotateUVCCW.svg", tr("Rotate UV 90° counter-clockwise"), this);
   m_rotateUvCWButton =
     createBitmapButton("RotateUVCW.svg", tr("Rotate UV 90° clockwise"), this);
+
+  m_resetUvButton->setObjectName("UvEditor_ResetUvButton");
+  m_resetUvToWorldButton->setObjectName("UvEditor_ResetUvToWorldButton");
+  m_flipUAxisButton->setObjectName("UvEditor_FlipUAxisButton");
+  m_flipVAxisButton->setObjectName("UvEditor_FlipVAxisButton");
+  m_rotateUvCCWButton->setObjectName("UvEditor_RotateUvCCWButton");
+  m_rotateUvCWButton->setObjectName("UvEditor_RotateUvCWButton");
 
   connect(m_resetUvButton, &QAbstractButton::clicked, this, &UvEditor::resetUvClicked);
   connect(
@@ -94,10 +131,12 @@ void UvEditor::createGui(AppController& appController)
   auto* gridLabel = new QLabel{"Grid "};
   setEmphasizedStyle(gridLabel);
   m_xSubDivisionEditor = new QSpinBox{};
+  m_xSubDivisionEditor->setObjectName("UvEditor_XSubDivisionEditor");
   m_xSubDivisionEditor->setRange(1, 16);
   m_xSubDivisionEditor->setValue(1);
 
   m_ySubDivisionEditor = new QSpinBox{};
+  m_ySubDivisionEditor->setObjectName("UvEditor_YSubDivisionEditor");
   m_ySubDivisionEditor->setRange(1, 16);
   m_ySubDivisionEditor->setValue(1);
 
@@ -134,7 +173,7 @@ void UvEditor::createGui(AppController& appController)
   auto* outerLayout = new QVBoxLayout{};
   outerLayout->setContentsMargins(0, 0, 0, 0);
   outerLayout->setSpacing(LayoutConstants::NarrowVMargin);
-  outerLayout->addWidget(m_uvView, 1);
+  outerLayout->addWidget(m_uvViews, 1);
   outerLayout->addLayout(bottomLayout);
   setLayout(outerLayout);
 
@@ -143,12 +182,11 @@ void UvEditor::createGui(AppController& appController)
 
 void UvEditor::connectObservers()
 {
+  // the views observe the same notifiers and were connected first, so they are up to date
+  m_notifierConnection += m_document.documentWasLoadedNotifier.connect([&] { reload(); });
+  m_notifierConnection += m_document.documentDidChangeNotifier.connect([&] { reload(); });
   m_notifierConnection +=
-    m_document.documentWasLoadedNotifier.connect([&]() { updateButtons(); });
-  m_notifierConnection +=
-    m_document.documentDidChangeNotifier.connect([&]() { updateButtons(); });
-  m_notifierConnection +=
-    m_document.selectionDidChangeNotifier.connect([&](const auto&) { updateButtons(); });
+    m_document.selectionDidChangeNotifier.connect([&](const auto&) { reload(); });
 }
 
 void UvEditor::resetUvClicked()
@@ -169,29 +207,45 @@ void UvEditor::resetUvToWorldClicked()
 
 void UvEditor::flipUvHClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.xScale = mdl::MultiplyValue{-1.0f}});
+  transformUvs({.xScale = mdl::MultiplyValue{-1.0f}}, vm::mat4x4d::mirror_x());
 }
 
 void UvEditor::flipUvVClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.yScale = mdl::MultiplyValue{-1.0f}});
+  transformUvs({.yScale = mdl::MultiplyValue{-1.0f}}, vm::mat4x4d::mirror_y());
 }
 
 void UvEditor::rotateUvCCWClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.rotation = mdl::AddValue{90.0f}});
+  // the V axis points down in the patch view, which reverses the direction
+  transformUvs({.rotation = mdl::AddValue{90.0f}}, vm::mat4x4d::rot_90_z_cw());
 }
 
 void UvEditor::rotateUvCWClicked()
 {
-  setBrushFaceAttributes(m_document.map(), {.rotation = mdl::AddValue{-90.0f}});
+  transformUvs({.rotation = mdl::AddValue{-90.0f}}, vm::mat4x4d::rot_90_z_ccw());
+}
+
+void UvEditor::transformUvs(
+  const mdl::UpdateBrushFaceAttributes& faceUpdate, const vm::mat4x4d& patchTransform)
+{
+  auto& map = m_document.map();
+
+  auto transaction = mdl::Transaction{map};
+  setBrushFaceAttributes(map, faceUpdate);
+  if (m_patchUvView->hasTarget())
+  {
+    m_patchUvAdapter->transformAboutOrigin(map, m_patchUvView->state(), patchTransform);
+  }
+  transaction.commit();
 }
 
 void UvEditor::subDivisionChanged()
 {
   const auto x = m_xSubDivisionEditor->value();
   const auto y = m_ySubDivisionEditor->value();
-  m_uvView->setSubDivisions(vm::vec2i(x, y));
+  m_faceUvView->setSubDivisions(vm::vec2i{x, y});
+  m_patchUvView->setSubDivisions(vm::vec2i{x, y});
 }
 
 } // namespace tb::ui

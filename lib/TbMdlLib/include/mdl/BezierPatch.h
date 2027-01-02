@@ -43,7 +43,17 @@ namespace mdl
 class BezierPatch
 {
 public:
-  using Point = vm::vec<double, 5>;
+  struct Point
+  {
+    vm::vec3d position;
+    vm::vec2d uvCoords = vm::vec2d{0, 0};
+
+    friend Point operator+(const Point& lhs, const Point& rhs);
+    friend Point operator-(const Point& lhs, const Point& rhs);
+    friend Point operator*(double lhs, const Point& rhs);
+
+    kdl_reflect_decl(Point, position, uvCoords);
+  };
 
 private:
   size_t m_pointRowCount;
@@ -100,8 +110,28 @@ public: // control points:
   bool setMaterial(gl::Material* material);
 
   void transform(const vm::mat4x4d& transformation);
-  void transformControlPoints(
-    const kdl::flat_set<vm::vec3d>& positions, const vm::mat4x4d& transformation);
+  /**
+   * Transforms the positions of the control points with the given indices into
+   * controlPoints().
+   *
+   * @param indices the indices of the control points to transform, must be less than
+   * controlPoints().size()
+   * @param transformation the transformation to apply, must preserve orientation
+   */
+  void transformPositions(
+    const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation);
+
+  /**
+   * Transforms the UV coordinates of the control points with the given indices into
+   * controlPoints(). The UV coordinates are transformed as the point (u, v, 0), and the
+   * resulting z component is dropped.
+   *
+   * @param indices the indices of the control points to transform, must be less than
+   * controlPoints().size()
+   * @param transformation the transformation to apply
+   */
+  void transformUvs(
+    const kdl::flat_set<size_t>& indices, const vm::mat4x4d& transformation);
 
   std::vector<Point> evaluate(size_t subdivisionsPerSurface) const;
 

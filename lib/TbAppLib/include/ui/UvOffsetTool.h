@@ -28,16 +28,18 @@ namespace tb::ui
 {
 class GestureTracker;
 class MapDocument;
-class UvViewHelper;
+class UvAdapter;
+struct UvViewState;
 
 class UvOffsetTool : public ToolController, public Tool
 {
 private:
   MapDocument& m_document;
-  const UvViewHelper& m_helper;
+  const UvViewState& m_state;
+  const UvAdapter& m_adapter;
 
 public:
-  UvOffsetTool(MapDocument& document, const UvViewHelper& helper);
+  UvOffsetTool(MapDocument& document, const UvViewState& state, const UvAdapter& adapter);
 
 private:
   Tool& tool() override;
