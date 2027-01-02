@@ -520,6 +520,10 @@ int main(int argc, char* argv[])
   // which would cause preferences to move from where they were with wx
   QApplication::setOrganizationName("");
   QApplication::setOrganizationDomain("io.github.trenchbroom");
+  // Must match the name of the installed desktop file (trenchbroom.desktop), which Linux
+  // desktops use to find the application's icon. Under Wayland, GNOME ignores window
+  // icons and shows a generic icon if it cannot find the desktop file.
+  QApplication::setDesktopFileName("trenchbroom");
 
   // QApplication must be created before QPreferenceStore because QPreferenceStore uses
   // QFileSystemWatcher, which requires a QApplication instance

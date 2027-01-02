@@ -22,6 +22,7 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QLabel>
+#include <QSize>
 #include <QString>
 #include <QStringBuilder>
 #include <QVBoxLayout>
@@ -41,7 +42,7 @@ namespace tb::ui
 AppInfoPanel::AppInfoPanel(AppController& appController, QWidget* parent)
   : QWidget{parent}
 {
-  auto appIconImage = loadPixmap("AppIcon.png");
+  auto appIconImage = loadSVGPixmap("AppIcon.svg", QSize{256, 256});
   auto* appIcon = new QLabel{};
   appIcon->setPixmap(appIconImage);
 

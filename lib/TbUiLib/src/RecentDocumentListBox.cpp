@@ -19,6 +19,8 @@
 
 #include "ui/RecentDocumentListBox.h"
 
+#include <QSize>
+
 #include "ui/ImageUtils.h"
 #include "ui/QPathUtils.h"
 #include "ui/RecentDocuments.h"
@@ -33,7 +35,7 @@ RecentDocumentListBox::RecentDocumentListBox(
   RecentDocuments& recentDocuments, QWidget* parent)
   : ImageListBox{"No Recent Documents", true, parent}
   , m_recentDocuments{recentDocuments}
-  , m_documentIcon{loadPixmap("DocIcon.png")}
+  , m_documentIcon{loadSVGPixmap("DocIcon.svg", QSize{32, 32})}
 {
   connect(
     &m_recentDocuments,

@@ -133,7 +133,7 @@ execute_process(
     @TB_LINUXDEPLOY_PATH@
     --appdir=${CPACK_TEMPORARY_DIRECTORY}
     --desktop-file=@TB_RESOURCE_DIR@/linux/trenchbroom.desktop
-    --icon-file=@TB_RESOURCE_DIR@/graphics/images/AppIcon.png
+    --icon-file=@TB_RESOURCE_DIR@/graphics/images/AppIcon.svg
     --icon-filename=trenchbroom
     --plugin qt
     --output=appimage
