@@ -648,6 +648,11 @@ void GlDebug::multiDrawArrays(
   glAssert(m_gl.multiDrawArrays(mode, first, count, primcount));
 }
 
+void GlDebug::flush()
+{
+  glAssert(m_gl.flush());
+}
+
 const GLubyte* GlDebug::getString(const GLenum name)
 {
   const GLubyte* result = nullptr;

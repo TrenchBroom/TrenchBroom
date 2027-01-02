@@ -29,7 +29,7 @@
 #include "gl/MaterialIndexRangeRenderer.h"
 #include "gl/MaterialRenderFunc.h"
 #include "gl/PrimType.h"
-#include "gl/ResourceId.h"
+#include "gl/ProcessedResources.h"
 #include "gl/Shaders.h"
 #include "gl/TextureFont.h"
 #include "gl/VertexArray.h"
@@ -182,9 +182,13 @@ QString EntityBrowserView::dndData(const Cell& cell)
   return prefix + name;
 }
 
-void EntityBrowserView::resourcesWereProcessed(const std::vector<gl::ResourceId>&)
+void EntityBrowserView::resourcesWereProcessed(
+  const gl::ProcessedResources& processedResources)
 {
-  invalidate();
+  if (!processedResources.loaded.empty())
+  {
+    invalidate();
+  }
 }
 
 void EntityBrowserView::addEntitiesToLayout(

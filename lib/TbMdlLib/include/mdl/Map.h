@@ -52,6 +52,7 @@ namespace gl
 class ResourceManager;
 
 struct ProcessContext;
+struct ProcessedResources;
 } // namespace gl
 
 namespace mdl
@@ -377,7 +378,7 @@ private: // observers
   void nodesWillChange(const std::vector<Node*>& nodes);
   void nodesDidChange(const std::vector<Node*>& nodes);
   void brushFacesDidChange(const std::vector<BrushFaceHandle>& brushFaces);
-  void resourcesWereProcessed(const std::vector<gl::ResourceId>&);
+  void resourcesWereProcessed(const gl::ProcessedResources&);
   void selectionWillChange();
   void selectionDidChange(const SelectionChange& selectionChange);
   void assetsWillChange();

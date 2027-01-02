@@ -32,7 +32,7 @@ namespace tb
 {
 namespace gl
 {
-class ResourceId;
+struct ProcessedResources;
 } // namespace gl
 
 namespace mdl
@@ -137,7 +137,7 @@ private: // notification
 
   void selectionDidChange(const mdl::SelectionChange& selectionChange);
 
-  void resourcesWereProcessed(const std::vector<gl::ResourceId>& resourceIds);
+  void resourcesWereProcessed(const gl::ProcessedResources& processedResources);
 
   void assetsWillChange();
   void assetsDidChange();

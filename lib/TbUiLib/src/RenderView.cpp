@@ -30,6 +30,7 @@
 #include "gl/ActiveShader.h"
 #include "gl/GlManager.h"
 #include "gl/PrimType.h"
+#include "gl/ProcessedResources.h"
 #include "gl/ResourceManager.h"
 #include "gl/ShaderManager.h"
 #include "gl/Shaders.h"
@@ -89,10 +90,15 @@ RenderView::RenderView(AppController& appController, QWidget* parent)
   setMouseTracking(true); // request mouse move events even when no button is held down
   setFocusPolicy(Qt::StrongFocus); // accept focus by clicking or tab
 
-  // Update any render view when resources were processed to reflect any changes
+  // Update any render view when resources were loaded or became ready to reflect them
   m_notifierConnection +=
     m_appController.glManager().resourceManager().resourcesWereProcessedNotifier.connect(
-      [this](const auto&) { update(); });
+      [this](const auto& processedResources) {
+        if (!processedResources.loaded.empty() || !processedResources.ready.empty())
+        {
+          update();
+        }
+      });
 }
 
 RenderView::~RenderView() = default;

@@ -22,6 +22,7 @@
 #include "TestLogger.h"
 #include "base/Logger.h"
 #include "fs/TestEnvironment.h"
+#include "gl/Material.h"
 #include "gl/MaterialCollection.h"
 #include "gl/Resource.h"
 #include "gl/ResourceManager.h"
@@ -57,6 +58,8 @@
 #include "mdl/Matchers.h"
 #include "mdl/MaterialManager.h"
 #include "mdl/PasteType.h"
+#include "mdl/Tag.h"
+#include "mdl/TagManager.h"
 #include "mdl/TagMatcher.h"
 #include "mdl/TestFactory.h"
 #include "mdl/TestUtils.h"
@@ -69,6 +72,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <filesystem>
 
 #include <catch2/catch_test_macros.hpp>
@@ -608,6 +612,36 @@ TEST_CASE("Map")
           CHECK(logger.countMessages(LogLevel::Warn) == warnCountBefore + 1);
         })
       | kdl::transform_error([](const auto& e) { FAIL(e.msg); });
+  }
+
+  SECTION("updates face tags when textures with embedded defaults are loaded")
+  {
+    const auto LavaFlag = 8;
+
+    auto fixtureConfig = Quake2FixtureConfig;
+    fixtureConfig.gameInfo.gameConfig.smartTags = {
+      SmartTag{"lava", {}, std::make_unique<ContentFlagsTagMatcher>(LavaFlag)},
+    };
+
+    auto fixture = MapFixture{};
+    auto& map = fixture.create(fixtureConfig);
+
+    auto* brushNode = addNode(map, parentForNodes(map), createBrushNode(map, "lavatest"));
+    REQUIRE(brushNode != nullptr);
+
+    const auto& lavaTag = map.tagManager().smartTag("lava");
+    const auto hasLavaTag = [&](const auto& face) { return face.hasTag(lavaTag); };
+
+    // the lava contents flag is embedded in the texture, which isn't loaded yet
+    REQUIRE(brushNode->brush().face(0).material() != nullptr);
+    REQUIRE(brushNode->brush().face(0).material()->texture() == nullptr);
+    REQUIRE(std::ranges::none_of(brushNode->brush().faces(), hasLavaTag));
+
+    auto gl = gl::TestGl{};
+    gl::processResourcesSync(
+      map.resourceManager(), gl::ProcessContext{gl, [](auto, auto) {}});
+
+    CHECK(std::ranges::all_of(brushNode->brush().faces(), hasLavaTag));
   }
 
   SECTION("Duplicate and Copy / Paste behave identically")

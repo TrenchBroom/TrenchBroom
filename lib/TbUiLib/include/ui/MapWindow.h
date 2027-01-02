@@ -50,7 +50,8 @@ namespace gl
 {
 class ContextManager;
 class Material;
-class ResourceId;
+
+struct ProcessedResources;
 } // namespace gl
 
 namespace mdl
@@ -188,7 +189,7 @@ private: // notification handlers
   void transactionUndone(const std::string& name, bool observable, bool isModification);
 
   void preferenceDidChange(const std::filesystem::path& path);
-  void resourcesWereProcessed(const std::vector<gl::ResourceId>& resourceIds);
+  void resourcesWereProcessed(const gl::ProcessedResources& processedResources);
 
   void gridDidChange();
   void toolActivated(Tool& tool);

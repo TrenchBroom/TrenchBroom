@@ -207,6 +207,8 @@ public:
   virtual void multiDrawArrays(
     GLenum mode, const GLint* first, const GLsizei* count, GLsizei primcount) = 0;
 
+  virtual void flush() = 0;
+
   virtual const GLubyte* getString(GLenum name) = 0;
   virtual GLenum getError() = 0;
 };

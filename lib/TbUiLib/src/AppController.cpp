@@ -81,6 +81,16 @@ namespace tb::ui
 namespace
 {
 
+constexpr auto ProcessResourcesInterval = std::chrono::milliseconds{20};
+constexpr auto ProcessResourcesBacklogInterval = std::chrono::milliseconds{1};
+
+bool needsProcessing(gl::GlManager& glManager)
+{
+  return glManager.resourceManager().needsProcessing()
+         || glManager.vboManager().hasPendingVbos()
+         || glManager.fontManager().hasPendingFonts();
+}
+
 auto createEnvironmentConfig()
 {
   return std::make_unique<mdl::EnvironmentConfig>(mdl::EnvironmentConfig{
@@ -240,7 +250,7 @@ AppController::AppController(
   connectObservers();
 
   m_reloadRecentDocumentsTimer->start(1s);
-  m_processResourcesTimer->start(20ms);
+  m_processResourcesTimer->start(ProcessResourcesInterval);
 }
 
 Result<std::unique_ptr<AppController>> AppController::create()
@@ -486,7 +496,7 @@ void AppController::processGlResources()
 {
   using namespace std::chrono_literals;
 
-  if (m_glManager->initialized())
+  if (m_glManager->initialized() && needsProcessing(*m_glManager))
   {
     auto taskRunner = [&](auto task) { return taskManager().run_task(std::move(task)); };
 
@@ -524,11 +534,20 @@ void AppController::processGlResources()
     auto gl = GlQt{glFunctions};
     auto processContext = tb::gl::ProcessContext{gl, errorHandler};
 
-    m_glManager->resourceManager().process(taskRunner, processContext, 20ms);
+    const auto processedAll =
+      m_glManager->resourceManager().process(taskRunner, processContext, 4ms);
     m_glManager->vboManager().destroyPendingVbos(gl);
     m_glManager->fontManager().destroyPendingFonts(gl);
 
+    gl.flush();
     m_glContext->doneCurrent();
+
+    m_processResourcesTimer->start(
+      processedAll ? ProcessResourcesInterval : ProcessResourcesBacklogInterval);
+  }
+  else
+  {
+    m_processResourcesTimer->start(ProcessResourcesInterval);
   }
 }
 

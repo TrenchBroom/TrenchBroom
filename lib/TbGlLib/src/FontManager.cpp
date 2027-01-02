@@ -73,6 +73,11 @@ void FontManager::clearCache()
   std::ranges::move(values, std::back_inserter(m_fontsToDestroy));
 }
 
+bool FontManager::hasPendingFonts() const
+{
+  return !m_fontsToDestroy.empty();
+}
+
 void FontManager::destroyPendingFonts(Gl& gl)
 {
   for (auto& font : m_fontsToDestroy)
