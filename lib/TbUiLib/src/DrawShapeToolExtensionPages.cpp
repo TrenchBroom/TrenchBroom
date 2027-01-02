@@ -44,6 +44,7 @@
 #include <array>
 #include <cmath>
 #include <ranges>
+#include <tuple>
 
 namespace tb::ui
 {
@@ -114,6 +115,26 @@ constexpr StairDirection indexToStairDirection(const size_t index)
     StairDirection::PosY,
     StairDirection::NegY};
   return directions[std::min(index, directions.size() - 1u)];
+}
+
+std::tuple<QLabel*, QDoubleSpinBox*> createThicknessWidgets(
+  DrawShapeToolParameters& parameters, NotifierConnection& notifierConnection)
+{
+  auto* thicknessLabel = new QLabel{QObject::tr("Thickness: ")};
+  auto* thicknessBox = new QDoubleSpinBox{};
+  thicknessBox->setObjectName("DrawShapeToolExtensionPage_ThicknessBox");
+  thicknessBox->setRange(1, 1024);
+
+  QObject::connect(
+    thicknessBox,
+    QOverload<double>::of(&QDoubleSpinBox::valueChanged),
+    thicknessBox,
+    [&](const auto thickness) { parameters.setThickness(thickness); });
+
+  notifierConnection += parameters.parametersDidChangeNotifier.connect(
+    [&parameters, thicknessBox]() { thicknessBox->setValue(parameters.thickness()); });
+
+  return {thicknessLabel, thicknessBox};
 }
 
 DrawShapeToolExtensionPage* createExtensionPage(
@@ -288,19 +309,13 @@ DrawShapeToolCylinderShapeExtensionPage::DrawShapeToolCylinderShapeExtensionPage
 {
   auto* hollowCheckBox = new QCheckBox{tr("Hollow")};
 
-  auto* thicknessLabel = new QLabel{tr("Thickness: ")};
-  auto* thicknessBox = new QDoubleSpinBox{};
-  thicknessBox->setEnabled(parameters.hollow());
-  thicknessBox->setRange(1, 128);
+  auto [thicknessLabel, thicknessBox] =
+    createThicknessWidgets(m_parameters, m_notifierConnection);
+  thicknessBox->setEnabled(m_parameters.hollow());
 
   connect(hollowCheckBox, &QCheckBox::toggled, this, [&](const auto hollow) {
     m_parameters.setHollow(hollow);
   });
-  connect(
-    thicknessBox,
-    QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-    this,
-    [&](const auto thickness) { m_parameters.setThickness(thickness); });
 
   addWidget(hollowCheckBox);
   addWidget(thicknessLabel);
@@ -310,7 +325,6 @@ DrawShapeToolCylinderShapeExtensionPage::DrawShapeToolCylinderShapeExtensionPage
   m_notifierConnection += m_parameters.parametersDidChangeNotifier.connect([=, this]() {
     hollowCheckBox->setChecked(m_parameters.hollow());
     thicknessBox->setEnabled(m_parameters.hollow());
-    thicknessBox->setValue(m_parameters.thickness());
   });
 }
 
@@ -427,28 +441,20 @@ DrawShapeToolArchShapeExtensionPage::DrawShapeToolArchShapeExtensionPage(
 {
   auto* spandrelCheckBox = new QCheckBox{tr("Spandrel")};
 
-  auto* thicknessLabel = new QLabel{tr("Thickness: ")};
-  auto* thicknessBox = new QDoubleSpinBox{};
-  thicknessBox->setRange(1, 1024);
+  auto [thicknessLabel, thicknessBox] =
+    createThicknessWidgets(m_parameters, m_notifierConnection);
 
   connect(spandrelCheckBox, &QCheckBox::toggled, this, [&](const auto createSpandrel) {
     m_parameters.setCreateSpandrel(createSpandrel);
   });
-  connect(
-    thicknessBox,
-    QOverload<double>::of(&QDoubleSpinBox::valueChanged),
-    this,
-    [&](const auto thickness) { m_parameters.setThickness(thickness); });
 
   addWidget(spandrelCheckBox);
   addWidget(thicknessLabel);
   addWidget(thicknessBox);
   addApplyButton(document);
 
-  m_notifierConnection += m_parameters.parametersDidChangeNotifier.connect([=, this]() {
-    spandrelCheckBox->setChecked(m_parameters.createSpandrel());
-    thicknessBox->setValue(m_parameters.thickness());
-  });
+  m_notifierConnection += m_parameters.parametersDidChangeNotifier.connect(
+    [=, this]() { spandrelCheckBox->setChecked(m_parameters.createSpandrel()); });
 }
 
 DrawShapeToolRockShapeExtensionPage::DrawShapeToolRockShapeExtensionPage(
