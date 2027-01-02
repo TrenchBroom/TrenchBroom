@@ -42,7 +42,7 @@
 #include "mdl/Node.h"
 #include "mdl/NodeHandles.h"
 #include "mdl/PatchNode.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "mdl/SetLinkIdsCommand.h"
 #include "mdl/SwapNodeContentsCommand.h"
 #include "mdl/Transaction.h"
@@ -311,7 +311,7 @@ TransformVerticesResult transformVertices(
                  map.editorContext().uvLock())
                | kdl::transform([&]() {
                    auto newPositions =
-                     brush.findClosestVertexPositions(transform * verticesToMove);
+                     brush.findClosestVertices(transform * verticesToMove);
                    kdl::vec_append(newVertexPositions, std::move(newPositions));
                  })
                | kdl::if_error([&](auto e) {
@@ -668,9 +668,9 @@ bool csgConvexMerge(Map& map)
   {
     for (const auto& handle : map.selection().brushFaces)
     {
-      for (const auto* vertex : handle.face().vertices())
+      for (const auto& position : handle.face().vertices())
       {
-        points.push_back(vertex->position());
+        points.push_back(position);
       }
       sourceBrushes.push_back(&handle.node().brush());
     }
@@ -679,15 +679,12 @@ bool csgConvexMerge(Map& map)
   {
     for (const auto* brushNode : map.selection().brushes)
     {
-      for (const auto* vertex : brushNode->brush().vertices())
-      {
-        points.push_back(vertex->position());
-      }
+      kdl::vec_append(points, brushNode->brush().vertices());
       sourceBrushes.push_back(&brushNode->brush());
     }
   }
 
-  auto polyhedron = Polyhedron3{std::move(points)};
+  auto polyhedron = Polyhedron{std::move(points)};
   if (!polyhedron.polyhedron() || !polyhedron.closed())
   {
     return false;

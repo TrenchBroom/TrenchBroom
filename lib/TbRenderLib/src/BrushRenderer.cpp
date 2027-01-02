@@ -186,15 +186,13 @@ bool BrushRenderer::DefaultFilter::visible(
 }
 
 bool BrushRenderer::DefaultFilter::visible(
-  const mdl::BrushNode& brushNode, const mdl::BrushEdge& edge) const
+  const mdl::BrushNode& brushNode, const mdl::BrushGeometry::Edge& edge) const
 {
-  const auto& brush = brushNode.brush();
-  const auto firstFaceIndex = edge.firstFace()->payload();
-  const auto secondFaceIndex = edge.secondFace()->payload();
-  contract_assert(firstFaceIndex && secondFaceIndex);
+  contract_assert(edge.firstFace && edge.secondFace);
 
-  const auto& firstFace = brush.face(*firstFaceIndex);
-  const auto& secondFace = brush.face(*secondFaceIndex);
+  const auto& brush = brushNode.brush();
+  const auto& firstFace = brush.face(*edge.firstFace);
+  const auto& secondFace = brush.face(*edge.secondFace);
 
   return m_context.visible(brushNode, firstFace)
          || m_context.visible(brushNode, secondFace);
@@ -223,15 +221,13 @@ bool BrushRenderer::DefaultFilter::selected(
 }
 
 bool BrushRenderer::DefaultFilter::selected(
-  const mdl::BrushNode& brushNode, const mdl::BrushEdge& edge) const
+  const mdl::BrushNode& brushNode, const mdl::BrushGeometry::Edge& edge) const
 {
-  const auto& brush = brushNode.brush();
-  const auto firstFaceIndex = edge.firstFace()->payload();
-  const auto secondFaceIndex = edge.secondFace()->payload();
-  contract_assert(firstFaceIndex && secondFaceIndex);
+  contract_assert(edge.firstFace && edge.secondFace);
 
-  const auto& firstFace = brush.face(*firstFaceIndex);
-  const auto& secondFace = brush.face(*secondFaceIndex);
+  const auto& brush = brushNode.brush();
+  const auto& firstFace = brush.face(*edge.firstFace);
+  const auto& secondFace = brush.face(*edge.secondFace);
 
   return selected(brushNode) || selected(brushNode, firstFace)
          || selected(brushNode, secondFace);

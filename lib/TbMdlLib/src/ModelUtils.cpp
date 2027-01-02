@@ -387,16 +387,12 @@ std::vector<BrushFaceHandle> collectConnectedCoplanarFaces(
   };
 
   const auto makeCandidate = [&](const BrushFaceHandle& handle) {
-    const auto vertices = handle.face().vertexPositions();
+    const auto vertices = handle.face().vertices();
     contract_pre(!vertices.empty());
-
-    const auto edges =
-      handle.face().edges()
-      | std::views::transform([](const auto* edge) { return edge->segment(); });
 
     return Candidate{
       handle,
-      edges | kdl::ranges::to<std::vector>(),
+      handle.face().edges() | kdl::ranges::to<std::vector>(),
       vm::bbox3d::build(vertices)->expand(epsilon),
     };
   };

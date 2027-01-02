@@ -23,6 +23,7 @@
 #include "mdl/BrushGeometry.h"
 
 #include "kd/contracts.h"
+#include "kd/ranges/contains.h"
 
 #include "vm/intersection.h"
 #include "vm/ray.h"
@@ -269,40 +270,47 @@ double Grid::snapToGridPlane(const vm::line3d& line, const double distance) cons
 double Grid::snapMoveDistanceForFace(
   const BrushFace& face, const double moveDistance) const
 {
-  const auto isBoundaryEdge = [&](const BrushEdge* edge) {
-    return edge->firstFace() == face.geometry() || edge->secondFace() == face.geometry();
-  };
+  const auto& geometry = *face.geometry();
+  const auto faceIndex = face.geometryFaceIndex();
+  const auto& faceVertices = geometry.face(faceIndex).vertices;
 
   const auto& moveDirection = face.normal();
   auto snappedMoveDistance = std::numeric_limits<double>::max();
 
-  for (const auto* vertex : face.vertices())
-  {
-    const auto* currentHalfEdge = vertex->leaving();
-    do
-    {
-      if (!isBoundaryEdge(currentHalfEdge->edge()))
-      {
-        // compute how far the vertex has to move along its edge vector to hit a grid
-        // plane
-        const auto edgeDirection = vm::normalize(currentHalfEdge->vector());
-        const auto distanceOnEdge = moveDistance / vm::dot(edgeDirection, moveDirection);
-        const auto line =
-          vm::line3d{currentHalfEdge->origin()->position(), edgeDirection};
-        const auto snappedDistanceOnEdge = snapToGridPlane(line, distanceOnEdge);
+  const auto snapAlongEdge = [&](const auto origin, const auto destination) {
+    // compute how far the vertex has to move along its edge vector to hit a grid plane
+    const auto& originPosition = geometry.vertex(origin);
+    const auto edgeDirection =
+      vm::normalize(geometry.vertex(destination) - originPosition);
+    const auto distanceOnEdge = moveDistance / vm::dot(edgeDirection, moveDirection);
+    const auto line = vm::line3d{originPosition, edgeDirection};
+    const auto snappedDistanceOnEdge = snapToGridPlane(line, distanceOnEdge);
 
-        // convert this to a movement along moveDirection and minimize the difference
-        const auto snappedMoveDistanceForEdge =
-          snappedDistanceOnEdge * vm::dot(edgeDirection, moveDirection);
-        if (
-          vm::abs(snappedMoveDistanceForEdge - moveDistance)
-          < vm::abs(snappedMoveDistance - moveDistance))
-        {
-          snappedMoveDistance = snappedMoveDistanceForEdge;
-        }
+    // convert this to a movement along moveDirection and minimize the difference
+    const auto snappedMoveDistanceForEdge =
+      snappedDistanceOnEdge * vm::dot(edgeDirection, moveDirection);
+    if (
+      vm::abs(snappedMoveDistanceForEdge - moveDistance)
+      < vm::abs(snappedMoveDistance - moveDistance))
+    {
+      snappedMoveDistance = snappedMoveDistanceForEdge;
+    }
+  };
+
+  // consider the edges that leave the face's vertices, but are not on the face
+  for (const auto& edge : geometry.edges())
+  {
+    if (edge.firstFace != faceIndex && edge.secondFace != faceIndex)
+    {
+      if (kdl::ranges::contains(faceVertices, edge.firstVertex))
+      {
+        snapAlongEdge(edge.firstVertex, edge.secondVertex);
       }
-      currentHalfEdge = currentHalfEdge->nextIncident();
-    } while (currentHalfEdge != vertex->leaving());
+      else if (kdl::ranges::contains(faceVertices, edge.secondVertex))
+      {
+        snapAlongEdge(edge.secondVertex, edge.firstVertex);
+      }
+    }
   }
 
   return snappedMoveDistance;

@@ -144,8 +144,8 @@ bool BrushVertexMatcher::match(const Brush& in) const
     return false;
   }
 
-  auto unmatchedPositions = in.vertexPositions();
-  for (const auto& expectedPosition : m_expected.vertexPositions())
+  auto unmatchedPositions = in.vertices();
+  for (const auto& expectedPosition : m_expected.vertices())
   {
     const auto it = std::ranges::find_if(unmatchedPositions, [&](const auto& position) {
       return vm::is_equal(position, expectedPosition, m_epsilon);

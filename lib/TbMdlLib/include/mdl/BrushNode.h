@@ -54,10 +54,6 @@ class BrushNode : public Node, public Object
 public:
   static const HitType::Type BrushHitType;
 
-public:
-  using VertexList = BrushVertexList;
-  using EdgeList = BrushEdgeList;
-
 private:
   mutable std::unique_ptr<BrushRendererBrushCache> m_brushRendererBrushCache;
   Brush m_brush; // must be destroyed before the brush renderer cache

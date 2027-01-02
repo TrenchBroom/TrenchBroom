@@ -21,7 +21,7 @@
 
 #include "base/Result.h"
 #include "mdl/CircleShape.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 #include "mdl/RockFormation.h"
 #include "mdl/SurfaceAttributes.h"
 #include "mdl/UvAttributes.h"
@@ -174,7 +174,7 @@ public:
    * findPointsOnPlane. The other faces take their points from their vertices.
    */
   Result<Brush> createBrush(
-    const Polyhedron3& polyhedron,
+    const Polyhedron& polyhedron,
     const std::string& materialName,
     const std::vector<const Brush*>& sourceBrushes = {}) const;
 };

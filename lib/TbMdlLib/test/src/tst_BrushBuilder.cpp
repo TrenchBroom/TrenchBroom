@@ -23,7 +23,7 @@
 #include "mdl/CatchConfig.h"
 #include "mdl/MapFormat.h"
 #include "mdl/Matchers.h"
-#include "mdl/Polyhedron3.h"
+#include "mdl/Polyhedron.h"
 
 #include "kd/ranges/contains.h"
 #include "kd/ranges/fold.h"
@@ -154,7 +154,7 @@ TEST_CASE("BrushBuilder")
       MapFormat::Standard, worldBounds, defaultUvAttributes, defaultSurfaceAttributes};
 
     builder.createBrush(
-      Polyhedron3{
+      Polyhedron{
         vm::vec3d{-64, -64, -64},
         vm::vec3d{-64, -64, +64},
         vm::vec3d{-64, +64, -64},
@@ -860,7 +860,7 @@ TEST_CASE("BrushBuilder")
 
     SECTION("fails for an empty polyhedron")
     {
-      CHECK(builder.createBrush(Polyhedron3{}, "someName").is_error());
+      CHECK(builder.createBrush(Polyhedron{}, "someName").is_error());
     }
 
     SECTION("takes the plane points of faces of source brushes on the same plane")
@@ -868,7 +868,7 @@ TEST_CASE("BrushBuilder")
       const auto source =
         builder.createCuboid(vm::bbox3d{{-64, -32, -16}, {64, 32, 16}}, "someName")
         | kdl::value();
-      const auto polyhedron = Polyhedron3{source.vertexPositions()};
+      const auto polyhedron = Polyhedron{source.vertices()};
 
       const auto brush =
         builder.createBrush(polyhedron, "someName", {&source}) | kdl::value();

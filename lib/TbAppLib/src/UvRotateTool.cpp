@@ -52,6 +52,8 @@
 #include "vm/mat_ext.h"
 #include "vm/vec.h"
 
+#include <cmath>
+#include <limits>
 #include <optional>
 
 namespace tb::ui
@@ -71,29 +73,23 @@ float measureAngle(const UvViewHelper& helper, const vm::vec2f& point)
 
 float snapAngle(const UvViewHelper& helper, const float angle, const float distToOrigin)
 {
-  const float angles[] = {
-    vm::mod(angle + 0.0f, 360.0f),
-    vm::mod(angle + 90.0f, 360.0f),
-    vm::mod(angle + 180.0f, 360.0f),
-    vm::mod(angle + 270.0f, 360.0f),
-  };
   auto minDelta = std::numeric_limits<float>::max();
 
   const auto toFace =
     helper.face()->toUvCoordSystemMatrix(vm::vec2f{0, 0}, vm::vec2f{1, 1});
-  for (const auto* edge : helper.face()->edges())
+  for (const auto& edge : helper.face()->edges())
   {
-    const auto startInFaceCoords = vm::vec2f{toFace * edge->firstVertex()->position()};
-    const auto endInFaceCoords = vm::vec2f{toFace * edge->secondVertex()->position()};
+    const auto startInFaceCoords = vm::vec2f{toFace * edge.start()};
+    const auto endInFaceCoords = vm::vec2f{toFace * edge.end()};
     const auto edgeAngle =
-      vm::mod(helper.face()->measureUvAngle(startInFaceCoords, endInFaceCoords), 360.0f);
+      helper.face()->measureUvAngle(startInFaceCoords, endInFaceCoords);
 
-    for (size_t i = 0; i < 4; ++i)
+    // The angle snaps to the edge and its perpendicular in either direction, that is,
+    // every 90 degrees.
+    const auto delta = std::remainder(angle - edgeAngle, 90.0f);
+    if (std::abs(delta) < std::abs(minDelta))
     {
-      if (std::abs(angles[i] - edgeAngle) < std::abs(minDelta))
-      {
-        minDelta = angles[i] - edgeAngle;
-      }
+      minDelta = delta;
     }
   }
 

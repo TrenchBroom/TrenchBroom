@@ -545,7 +545,7 @@ TEST_CASE("DrawShapeToolRockExtension")
     const auto result2 = extension.createBrushes(bounds, parameters);
     REQUIRE(result2.is_success());
 
-    CHECK(result1.value()[0].vertexPositions() != result2.value()[0].vertexPositions());
+    CHECK(result1.value()[0].vertices() != result2.value()[0].vertices());
   }
 
   SECTION("createBrushes wires the detail to the brush builder")

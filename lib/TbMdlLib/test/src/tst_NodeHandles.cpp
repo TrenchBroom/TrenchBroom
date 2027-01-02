@@ -76,8 +76,8 @@ TEST_CASE("VertexHandle")
     CHECK_THAT(
       VertexHandle::getHandles(brushNode),
       UnorderedRangeEquals(
-        brushNode.brush().vertices() | std::views::transform([](const auto* vertex) {
-          return VertexHandle{vertex->position()};
+        brushNode.brush().vertices() | std::views::transform([](const auto& position) {
+          return VertexHandle{position};
         })));
   }
 
@@ -118,8 +118,8 @@ TEST_CASE("EdgeHandle")
     CHECK_THAT(
       EdgeHandle::getHandles(brushNode),
       UnorderedRangeEquals(
-        brushNode.brush().edges() | std::views::transform([](const auto* edge) {
-          return EdgeHandle{edge->segment()};
+        brushNode.brush().edges() | std::views::transform([&](const auto& edge) {
+          return EdgeHandle{brushNode.brush().edgeSegment(edge)};
         })));
   }
 

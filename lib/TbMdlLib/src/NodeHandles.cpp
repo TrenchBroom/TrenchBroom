@@ -63,7 +63,7 @@ std::vector<VertexHandle> VertexHandle::getHandles(const Node& node)
     [](const GroupNode&) {},
     [](const EntityNode&) {},
     [&](const BrushNode& brushNode) {
-      for (const auto& vertexPosition : brushNode.brush().vertexPositions())
+      for (const auto& vertexPosition : brushNode.brush().vertices())
       {
         result.emplace_back(vertexPosition);
       }
@@ -101,9 +101,10 @@ std::vector<EdgeHandle> EdgeHandle::getHandles(const Node& node)
     [](const GroupNode&) {},
     [](const EntityNode&) {},
     [&](const BrushNode& brushNode) {
-      for (const auto* edge : brushNode.brush().edges())
+      const auto& brush = brushNode.brush();
+      for (const auto& edge : brush.edges())
       {
-        result.emplace_back(edge->segment());
+        result.emplace_back(brush.edgeSegment(edge));
       }
     },
     [](const PatchNode&) {}));

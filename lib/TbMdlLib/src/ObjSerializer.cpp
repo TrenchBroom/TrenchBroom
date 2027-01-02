@@ -258,9 +258,8 @@ void ObjSerializer::doBrushFace(const BrushFace& face)
   auto indexedVertices = std::vector<IndexedVertex>{};
   indexedVertices.reserve(face.vertexCount());
 
-  for (const auto* vertex : face.vertices())
+  for (const auto& position : face.vertices())
   {
-    const auto& position = vertex->position();
     const auto uvCoords = face.uvCoords(position);
 
     const auto vertexIndex = m_vertices.index(position);

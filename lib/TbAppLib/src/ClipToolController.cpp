@@ -185,48 +185,46 @@ std::vector<const mdl::BrushFace*> selectIncidentFaces(
   static const auto MaxDistance = vm::constants<double>::almost_zero();
 
   // First, try to see if the clip point is almost equal to a vertex:
+  const auto& brush = brushNode.brush();
+
   double closestVertexDistance = MaxDistance;
-  const mdl::BrushVertex* closestVertex = nullptr;
-  for (const auto* vertex : face.vertices())
+  auto closestVertex = std::optional<vm::vec3d>{};
+  for (const auto& position : face.vertices())
   {
-    const auto distance = vm::distance(vertex->position(), hitPoint);
+    const auto distance = vm::distance(position, hitPoint);
     if (distance < closestVertexDistance)
     {
-      closestVertex = vertex;
+      closestVertex = position;
       closestVertexDistance = distance;
     }
   }
 
-  if (closestVertex != nullptr)
+  if (closestVertex)
   {
-    const mdl::Brush& brush = brushNode.brush();
-    return brush.incidentFaces(closestVertex);
+    return brush.incidentFaces(*closestVertex);
   }
 
-  // Next, try the edges:
+  // Next, try the edges of the face:
+  const auto faceIndex = face.geometryFaceIndex();
+
   double closestEdgeDistance = MaxDistance;
-  const mdl::BrushEdge* closestEdge = nullptr;
-  for (const auto* edge : face.edges())
+  const mdl::BrushGeometry::Edge* closestEdge = nullptr;
+  for (const auto& edge : brush.edges())
   {
-    const auto distance = vm::distance(edge->segment(), hitPoint).distance;
-    if (distance < closestEdgeDistance)
+    if (edge.firstFace == faceIndex || edge.secondFace == faceIndex)
     {
-      closestEdge = edge;
-      closestEdgeDistance = distance;
+      const auto distance = vm::distance(brush.edgeSegment(edge), hitPoint).distance;
+      if (distance < closestEdgeDistance)
+      {
+        closestEdge = &edge;
+        closestEdgeDistance = distance;
+      }
     }
   }
 
-  if (closestEdge != nullptr)
+  if (closestEdge && closestEdge->firstFace && closestEdge->secondFace)
   {
-    const auto firstFaceIndex = closestEdge->firstFace()->payload();
-    const auto secondFaceIndex = closestEdge->secondFace()->payload();
-
-    if (firstFaceIndex && secondFaceIndex)
-    {
-      return {
-        &brushNode.brush().face(*firstFaceIndex),
-        &brushNode.brush().face(*secondFaceIndex)};
-    }
+    return {&brush.face(*closestEdge->firstFace), &brush.face(*closestEdge->secondFace)};
   }
 
   return {&face};
