@@ -1,0 +1,138 @@
+@BaseClass = Links [
+    target(target_destination) : "Activate"
+    targetname(target_source) : "Name"
+]
+@BaseClass base(Links) = Mover [
+    speed(integer) : "Speed"
+    dmg(integer) : "Crush damage"
+    wait(string) : "Wait (seconds)"
+]
+@BaseClass base(Mover) = Slide [
+    angle(integer) : "Direction (-1 up, -2 down)"
+    lip(integer) : "Distance left exposed"
+]
+@BaseClass base(Links) size(-16 -16 -24, 16 16 32) color(70 210 110) = Player [
+    angle(integer) : "Facing"
+]
+@BaseClass size(-12 -12 -12, 12 12 12) color(120 180 255) = Pickup [
+    angle(integer) : "Facing"
+    count(integer) : "Quantity"
+]
+@SolidClass = worldspawn : "Level settings" [
+    message(string) : "Level title"
+    ambient(integer) : "Ambient light"
+    _color(string) : "Ambient RGB"
+    skycolor(string) : "Sky RGB"
+    sunorg(string) : "Sun direction"
+    suncolor(string) : "Sun RGB"
+    sv_gravity(integer) : "Gravity"
+    pl_airaccelerate(string) : "Air acceleration"
+]
+@PointClass base(Player) = info_player_start : "Player start" []
+@PointClass base(Player) = info_player_deathmatch : "Deathmatch start" []
+@PointClass base(Player) = info_player_team1 : "Blue start" []
+@PointClass base(Player) = info_player_team2 : "Red start" []
+@PointClass base(Player) = info_player_intermission : "Intermission camera" []
+@PointClass base(Player) = misc_teleporter_dest : "Teleport exit" [ speed(integer) : "Exit speed" ]
+@PointClass base(Links) = info_null : "Aim point" []
+@PointClass base(Links) size(-6 -6 -6, 6 6 6) color(255 230 80) = light : "Light. Set target to aim a spotlight." [
+    light(integer) : "Intensity" : 300
+    _color(string) : "RGB" : "1 1 1"
+    radius(string) : "Spot radius"
+    spawnflags(flags) = [
+        1 : "Linear attenuation (v51)" : 0
+        8 : "Linear attenuation (v50)" : 0
+    ]
+    style(integer) : "Style"
+    _style(integer) : "Style override"
+]
+@PointClass = planet : "Sun" [
+    clefname(string) : "Effector"
+    suncolor(string) : "Sun RGB"
+]
+@PointClass model({{ model -> "ShineModels/" + model + ".obj" }}) = map_model : "Embedded rigid model" [
+    model(string) : "SMD path under models"
+    angle(integer) : "Yaw"
+    angles(string) : "Pitch yaw roll"
+]
+@PointClass = map_effect : "Embedded effect" [ clefname(string) : "Effector" ]
+@PointClass = client_effect : "Client effect" [
+    clefname(string) : "Effector"
+    texname(string) : "Texture"
+    angles(string) : "Pitch yaw roll"
+]
+@PointClass base(Links) = target_speaker : "Sound source" [
+    noise(string) : "Sound"
+    noise0(string) : "First sound"
+    noise1(string) : "Second sound"
+    volume(integer) : "Volume"
+    wait(string) : "Interval"
+    randomwait(string) : "Random interval"
+]
+@PointClass base(Mover) = path_corner : "Train waypoint" []
+@SolidClass base(Slide) = func_door : "Sliding door or lift" [
+    spawnflags(flags) = [
+        1 : "Start open" : 0
+        4 : "Crusher" : 0
+    ]
+]
+@SolidClass base(Slide) = func_button : "Button" []
+@SolidClass base(Mover) = func_door_rotating : "Swinging door. Set origin or add an origin brush for the pivot." [
+    distance(integer) : "Rotation (degrees)"
+]
+@SolidClass base(Mover) = func_rotating : "Rotating brush. Set origin or add an origin brush for the pivot." [
+    spawnflags(flags) = [
+        1 : "Start rotating" : 0
+    ]
+]
+@SolidClass base(Mover) = func_train : "Moving platform" []
+@SolidClass base(Links) = func_wall : "Wall" []
+@SolidClass base(Links) = func_areaportal : "Area portal" []
+@SolidClass base(Links) = func_breakable : "Breakable wall" [
+    inithealth(integer) : "Health"
+    respawntime(string) : "Respawn delay"
+    ndebris(integer) : "Debris pieces"
+]
+@SolidClass base(Links) = teleport : "Teleport entrance" []
+@SolidClass base(Links) = trigger_multiple : "Repeatable trigger" [ message(string) : "Message" ]
+@SolidClass base(Links) = trigger_once : "Single-use trigger" []
+@SolidClass base(Links) = trigger_hurt : "Damage volume" [
+    dmg(integer) : "Damage (negative heals)"
+    spawnflags(flags) = [
+        1 : "Start off" : 0
+        2 : "Toggle" : 0
+    ]
+]
+@SolidClass = trigger_jumppad : "Jump pad" [
+    mangle(string) : "Launch angles"
+    speed(integer) : "Launch speed"
+]
+@PointClass base(Pickup) = team_ctf_blueflag : "Blue flag" []
+@PointClass base(Pickup) = team_ctf_redflag : "Red flag" []
+@PointClass base(Pickup) = team_cpoint : "Control point" []
+@PointClass base(Pickup) = item_health_small : "Small health" []
+@PointClass base(Pickup) = item_health : "Health" []
+@PointClass base(Pickup) = item_health_large : "Large health" []
+@PointClass base(Pickup) = item_health_mega : "Mega health" []
+@PointClass base(Pickup) = item_armor_combat : "Combat armor" []
+@PointClass base(Pickup) = item_armor_body : "Body armor" []
+@PointClass base(Pickup) = item_protector : "Protector" []
+@PointClass base(Pickup) = item_boomerang : "Boomerang" []
+@PointClass base(Pickup) = item_fatality : "Fatality" []
+@PointClass base(Pickup) = item_assault : "Assault" []
+@PointClass base(Pickup) = weapon_shotgun : "Shotgun" []
+@PointClass base(Pickup) = weapon_machinegun : "Machine gun" []
+@PointClass base(Pickup) = weapon_rocketlauncher : "Rocket launcher" []
+@PointClass base(Pickup) = weapon_grenadelauncher : "Grenade launcher" []
+@PointClass base(Pickup) = weapon_railgun : "Railgun" []
+@PointClass base(Pickup) = weapon_hyperblaster : "Hyperblaster" []
+@PointClass base(Pickup) = weapon_elektra : "Elektra" []
+@PointClass base(Pickup) = weapon_supersonic : "Supersonic" []
+@PointClass base(Pickup) = weapon_pulser : "Pulser" []
+@PointClass base(Pickup) = ammo_rockets : "Rockets" []
+@PointClass base(Pickup) = ammo_shells : "Shells" []
+@PointClass base(Pickup) = ammo_grenades : "Grenades" []
+@PointClass base(Pickup) = ammo_bullets : "Bullets" []
+@PointClass base(Pickup) = ammo_cells : "Cells" []
+@PointClass base(Pickup) = ammo_slugs : "Slugs" []
+@PointClass base(Pickup) = ammo_elektra : "Elektra ammo" []
