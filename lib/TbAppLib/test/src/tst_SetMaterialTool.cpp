@@ -28,6 +28,7 @@
 #include "mdl/GroupNode.h"
 #include "mdl/LayerNode.h"
 #include "mdl/Map.h"
+#include "mdl/Map_Brushes.h"
 #include "mdl/Map_Geometry.h"
 #include "mdl/Map_Groups.h"
 #include "mdl/Map_NodeLocking.h"
@@ -37,6 +38,7 @@
 #include "mdl/PatchNode.h"
 #include "mdl/PatchUtils.h"
 #include "mdl/PickResult.h"
+#include "mdl/UpdateBrushFaceAttributes.h"
 #include "mdl/WorldNode.h"
 #include "ui/GestureTracker.h"
 #include "ui/InputState.h"
@@ -454,9 +456,9 @@ TEST_CASE("SetMaterialTool")
     const auto faceBCenter = vm::vec3d{116, 0, 16};
 
     const auto originalControlPoints = patchC->patch().controlPoints();
-    const auto projectedControlPoints =
-      mdl::projectUv(faceA.face(), patchC->patch()).controlPoints();
-    REQUIRE(projectedControlPoints != originalControlPoints);
+    const auto wrappedControlPoints =
+      mdl::wrapUv(faceA.face(), patchC->patch()).controlPoints();
+    REQUIRE(wrappedControlPoints != originalControlPoints);
 
     const auto originalUvAttributes =
       brushB->brush().face(brushBTopFaceIndex).uvAttributes();
@@ -469,6 +471,12 @@ TEST_CASE("SetMaterialTool")
         inputState.setPickResult(pickFaceCenter(map, center));
         return inputState;
       };
+
+    // Without a texture, the offsets of a face wrap around at 1
+    const auto isSameUv = [](const vm::vec2d& lhs, const vm::vec2d& rhs) {
+      const auto delta = lhs - rhs;
+      return vm::is_zero(delta - vm::round(delta), 0.001);
+    };
 
     const auto selectPatch = [&](mdl::PatchNode& patchNode) {
       mdl::deselectAll(map);
@@ -483,16 +491,16 @@ TEST_CASE("SetMaterialTool")
         ModifierKeyState{ModifierKeys::Alt | ModifierKeys::CtrlCmd});
       CAPTURE(modifierKeys);
 
+      const auto materialOnly =
+        modifierKeys == (ModifierKeys::Alt | ModifierKeys::CtrlCmd);
+
       SECTION("clicking a patch with a selected face")
       {
-        const auto materialOnly =
-          modifierKeys == (ModifierKeys::Alt | ModifierKeys::CtrlCmd);
-
         CHECK(controller.mouseClick(makeInputState(patchCCenter, modifierKeys)));
         CHECK(patchC->patch().materialName() == "material_a");
         CHECK(
           patchC->patch().controlPoints()
-          == (materialOnly ? originalControlPoints : projectedControlPoints));
+          == (materialOnly ? originalControlPoints : wrappedControlPoints));
         CHECK(patchD->patch().materialName() == "material_d");
         CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
         CHECK(map.currentMaterialName() == "material_a");
@@ -506,9 +514,15 @@ TEST_CASE("SetMaterialTool")
       {
         selectPatch(*patchD);
 
+        const auto controlPointsWrappedFromPatchD =
+          (mdl::wrapUv(patchD->patch(), patchC->patch()) | kdl::value()).controlPoints();
+        REQUIRE(controlPointsWrappedFromPatchD != originalControlPoints);
+
         CHECK(controller.mouseClick(makeInputState(patchCCenter, modifierKeys)));
         CHECK(patchC->patch().materialName() == "material_d");
-        CHECK(patchC->patch().controlPoints() == originalControlPoints);
+        CHECK(
+          patchC->patch().controlPoints()
+          == (materialOnly ? originalControlPoints : controlPointsWrappedFromPatchD));
         CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchD});
         CHECK(map.currentMaterialName() == "material_d");
       }
@@ -521,7 +535,19 @@ TEST_CASE("SetMaterialTool")
 
         const auto& brush = brushB->brush();
         CHECK(brush.face(brushBTopFaceIndex).materialName() == "material_c");
-        CHECK(brush.face(brushBTopFaceIndex).uvAttributes() == originalUvAttributes);
+
+        CHECK(
+          (brush.face(brushBTopFaceIndex).uvAttributes() == originalUvAttributes)
+          == materialOnly);
+
+        if (!materialOnly)
+        {
+          // The UV coordinates of the patch change by 1 every 32 units
+          const auto position = vm::vec3d{100, 16, 16};
+          CHECK(isSameUv(
+            vm::vec2d{brush.face(brushBTopFaceIndex).uvCoords(position)},
+            (position - patchCCenter).xy() / 32.0));
+        }
         CHECK(brush.face(brushBSideFaceIndex).materialName() == "material_b");
         CHECK(map.selection().nodes == std::vector<mdl::Node*>{patchC});
       }
@@ -598,7 +624,7 @@ TEST_CASE("SetMaterialTool")
 
       CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
       CHECK(patchC->patch().materialName() == "material_a");
-      CHECK(patchC->patch().controlPoints() == projectedControlPoints);
+      CHECK(patchC->patch().controlPoints() == wrappedControlPoints);
       CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
 
       CHECK(tracker->update(makeInputState(faceBCenter, ModifierKeys::Alt)));
@@ -620,6 +646,62 @@ TEST_CASE("SetMaterialTool")
       CHECK(patchC->patch().materialName() == "material_c");
       CHECK(patchC->patch().controlPoints() == originalControlPoints);
       CHECK(brushB->brush().face(brushBTopFaceIndex).materialName() == "material_b");
+    }
+
+    SECTION("dragging across faces and patches keeps the material aligned")
+    {
+      // All faces and patches are in the same plane, so the alignment of the first face
+      // must apply to all of them
+      REQUIRE(mdl::setBrushFaceAttributes(
+        map,
+        {
+          .xOffset = mdl::SetValue{0.25f},
+          .rotation = mdl::SetValue{30.0f},
+          .xScale = mdl::SetValue{3.0f},
+          .yScale = mdl::SetValue{5.0f},
+        }));
+
+      auto tracker =
+        controller.acceptMouseDrag(makeInputState(patchCCenter, ModifierKeys::Alt));
+      REQUIRE(tracker != nullptr);
+
+      for (const auto& center : {patchCCenter, faceBCenter, patchDCenter})
+      {
+        CHECK(tracker->update(makeInputState(center, ModifierKeys::Alt)));
+      }
+      tracker->end(makeInputState(patchDCenter, ModifierKeys::Alt));
+
+      const auto& faceB = brushB->brush().face(brushBTopFaceIndex);
+      CHECK(faceB.materialName() == "material_a");
+      for (const auto& position : faceB.vertexPositions())
+      {
+        CAPTURE(position);
+        CHECK(isSameUv(
+          vm::vec2d{faceB.uvCoords(position)},
+          vm::vec2d{faceA.face().uvCoords(position)}));
+      }
+
+      CHECK(patchD->patch().materialName() == "material_a");
+      for (const auto& point : patchD->patch().controlPoints())
+      {
+        CAPTURE(point);
+        CHECK(isSameUv(
+          vm::slice<2>(point, 3), vm::vec2d{faceA.face().uvCoords(point.xyz())}));
+      }
+    }
+
+    SECTION("dragging across the selected patch doesn't change it")
+    {
+      selectPatch(*patchC);
+
+      auto tracker =
+        controller.acceptMouseDrag(makeInputState(patchCCenter, ModifierKeys::Alt));
+      REQUIRE(tracker != nullptr);
+
+      CHECK(tracker->update(makeInputState(patchCCenter, ModifierKeys::Alt)));
+      tracker->end(makeInputState(patchCCenter, ModifierKeys::Alt));
+
+      CHECK(patchC->patch().controlPoints() == originalControlPoints);
     }
 
     SECTION("dragging across a locked patch")
@@ -685,7 +767,7 @@ TEST_CASE("SetMaterialTool")
         CHECK(controller.mouseClick(inputState));
         CHECK(materialOfPatchC(*groupNode) == "material_a");
         CHECK(materialOfPatchC(*linkedGroupNode) == "material_a");
-        CHECK(patchC->patch().controlPoints() == projectedControlPoints);
+        CHECK(patchC->patch().controlPoints() == wrappedControlPoints);
         CHECK(brushA->parent() == groupNode);
         CHECK(map.selection().brushFaces == std::vector<mdl::BrushFaceHandle>{faceA});
       }

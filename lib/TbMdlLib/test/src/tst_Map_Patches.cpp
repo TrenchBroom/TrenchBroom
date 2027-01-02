@@ -414,15 +414,15 @@ TEST_CASE("Map_Patches")
     auto* patchNode = addNode(map, parentForNodes(map), createPatchNode("some_material"));
 
     const auto originalPatch = patchNode->patch();
-    const auto projectedPatch = projectUv(face, originalPatch);
-    REQUIRE(projectedPatch != originalPatch);
+    const auto wrappedPatch = wrapUv(face, originalPatch);
+    REQUIRE(wrappedPatch != originalPatch);
 
-    SECTION("Projects the UV coordinates onto a selected patch")
+    SECTION("Wraps the material around a selected patch")
     {
       selectNodes(map, {patchNode});
 
       CHECK(copyUvToPatches(map, face));
-      CHECK(patchNode->patch() == projectedPatch);
+      CHECK(patchNode->patch() == wrappedPatch);
 
       SECTION("Undo and redo")
       {
@@ -430,11 +430,11 @@ TEST_CASE("Map_Patches")
         CHECK(patchNode->patch() == originalPatch);
 
         map.redoCommand();
-        CHECK(patchNode->patch() == projectedPatch);
+        CHECK(patchNode->patch() == wrappedPatch);
       }
     }
 
-    SECTION("Projects the UV coordinates onto patches in linked groups")
+    SECTION("Wraps the material around patches in linked groups")
     {
       selectNodes(map, {patchNode});
 
@@ -454,13 +454,45 @@ TEST_CASE("Map_Patches")
         REQUIRE(g->childCount() == 1);
         const auto* child = dynamic_cast<const PatchNode*>(g->children().front());
         REQUIRE(child != nullptr);
-        CHECK(child->patch() == projectedPatch);
+        CHECK(child->patch() == wrappedPatch);
       }
     }
 
     SECTION("Does nothing when nothing is selected")
     {
       CHECK(copyUvToPatches(map, face));
+      CHECK(patchNode->patch() == originalPatch);
+    }
+
+    SECTION("Wraps the material of another patch")
+    {
+      const auto sourcePatch = createPatch(face, 3, 3).front();
+      const auto expectedPatch = wrapUv(sourcePatch, originalPatch) | kdl::value();
+      REQUIRE(expectedPatch != originalPatch);
+
+      selectNodes(map, {patchNode});
+
+      CHECK(copyUvToPatches(map, sourcePatch));
+      CHECK(patchNode->patch() == expectedPatch);
+
+      map.undoCommand();
+      CHECK(patchNode->patch() == originalPatch);
+    }
+
+    SECTION("Does nothing if the other patch has no valid UV alignment")
+    {
+      auto sourcePatch = createPatch(face, 3, 3).front();
+      for (size_t row = 0; row < sourcePatch.pointRowCount(); ++row)
+      {
+        for (size_t col = 0; col < sourcePatch.pointColumnCount(); ++col)
+        {
+          sourcePatch.controlPoint(row, col)[3] = 0.0;
+        }
+      }
+
+      selectNodes(map, {patchNode});
+
+      CHECK(!copyUvToPatches(map, sourcePatch));
       CHECK(patchNode->patch() == originalPatch);
     }
   }

@@ -19,6 +19,7 @@
 
 #include "mdl/Map_Patches.h"
 
+#include "base/Logger.h"
 #include "mdl/ApplyAndSwap.h"
 #include "mdl/BezierPatch.h"
 #include "mdl/ControlPointCommand.h"
@@ -35,13 +36,35 @@
 #include "kd/flat_set.h"
 #include "kd/overload.h"
 #include "kd/ranges/to.h"
+#include "kd/result.h"
 #include "kd/string_format.h"
 #include "kd/vector_utils.h"
 
 #include <ranges>
+#include <utility>
 
 namespace tb::mdl
 {
+namespace
+{
+
+bool updatePatchUv(Map& map, const auto& updatePatch)
+{
+  const auto patchNodes = map.selection().allPatches();
+  return applyAndSwap(
+    map,
+    "Copy UV Alignment",
+    patchNodes,
+    collectContainingGroups(kdl::vec_static_cast<Node*>(patchNodes)),
+    kdl::overload(
+      [](Layer&) { return true; },
+      [](Group&) { return true; },
+      [](Entity&) { return true; },
+      [](Brush&) { return true; },
+      [&](BezierPatch& patch) { return updatePatch(patch); }));
+}
+
+} // namespace
 
 void convertSelectionToPatches(
   Map& map, const size_t pointRowCount, const size_t pointColumnCount)
@@ -190,21 +213,22 @@ bool setPatchMaterial(Map& map, const std::string& materialName)
 
 bool copyUvToPatches(Map& map, const BrushFace& sourceFace)
 {
-  const auto patchNodes = map.selection().allPatches();
-  return applyAndSwap(
-    map,
-    "Copy UV Alignment",
-    patchNodes,
-    collectContainingGroups(kdl::vec_static_cast<Node*>(patchNodes)),
-    kdl::overload(
-      [](Layer&) { return true; },
-      [](Group&) { return true; },
-      [](Entity&) { return true; },
-      [](Brush&) { return true; },
-      [&](BezierPatch& patch) {
-        patch = projectUv(sourceFace, patch);
-        return true;
-      }));
+  return updatePatchUv(map, [&](BezierPatch& patch) {
+    patch = wrapUv(sourceFace, patch);
+    return true;
+  });
+}
+
+bool copyUvToPatches(Map& map, const BezierPatch& sourcePatch)
+{
+  return updatePatchUv(map, [&](BezierPatch& patch) {
+    return wrapUv(sourcePatch, patch)
+           | kdl::transform([&](auto wrappedPatch) { patch = std::move(wrappedPatch); })
+           | kdl::if_error([&](const auto& e) {
+               map.logger().error() << "Could not copy UV alignment: " << e.msg;
+             })
+           | kdl::is_success();
+  });
 }
 
 } // namespace tb::mdl

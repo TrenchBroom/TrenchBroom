@@ -17,6 +17,9 @@
  along with TrenchBroom. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "gl/Material.h"
+#include "gl/Texture.h"
+#include "gl/TextureResource.h"
 #include "mdl/BezierPatch.h"
 #include "mdl/Brush.h"
 #include "mdl/BrushBuilder.h"
@@ -25,19 +28,56 @@
 #include "mdl/MapFormat.h"
 #include "mdl/PatchUtils.h"
 #include "mdl/UvAttributes.h"
+#include "mdl/UvCoordSystem.h"
 
+#include "kd/ranges/to.h"
 #include "kd/result.h"
 
 #include "vm/approx.h"
 #include "vm/bbox.h"
+#include "vm/scalar.h"
 #include "vm/vec.h"
 
+#include <cmath>
+#include <ranges>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 namespace tb::mdl
 {
+namespace
+{
+
+/**
+ * Creates a patch by extruding the given profile (X and Z coordinates) along the given Y
+ * coordinates.
+ */
+BezierPatch extrude(const std::vector<vm::vec2d>& profile, const std::vector<double>& ys)
+{
+  auto points = std::vector<BezierPatch::Point>{};
+  for (const auto y : ys)
+  {
+    for (const auto& p : profile)
+    {
+      points.push_back(BezierPatch::Point{p.x(), y, p.y(), 9, 9});
+    }
+  }
+  return BezierPatch{ys.size(), profile.size(), std::move(points), "material"};
+}
+
+std::vector<vm::vec2d> getUvCoords(const BezierPatch& patch)
+{
+  return patch.controlPoints() | std::views::transform([](const auto& point) {
+           return vm::correct(vm::slice<2>(point, 3));
+         })
+         | kdl::ranges::to<std::vector>();
+}
+
+} // namespace
 
 TEST_CASE("PatchUtils")
 {
@@ -536,7 +576,7 @@ TEST_CASE("PatchUtils")
     }
   }
 
-  SECTION("projectUv")
+  SECTION("wrapUv")
   {
     const auto builder = BrushBuilder{MapFormat::Standard, vm::bbox3d{8192.0}};
     auto brush = builder.createCube(64.0, "material") | kdl::value();
@@ -545,64 +585,753 @@ TEST_CASE("PatchUtils")
     REQUIRE(faceIndex);
 
     auto& face = brush.face(*faceIndex);
+    REQUIRE(face.setUvAttributes(UvAttributes{{8, 16}, {2, 4}, 0}));
 
-    SECTION("Projects the UV coordinates onto every control point")
+    // The patches below touch the face if their profile starts at 32, 32
+
+    SECTION("Patch that bends away from the face")
     {
-      REQUIRE(face.setUvAttributes(UvAttributes{{8, 16}, {2, 4}, 0}));
+      const auto profile = GENERATE(
+        // upwards and downwards, starting in the direction of the face
+        std::vector<vm::vec2d>{{32, 32}, {64, 32}, {64, 64}},
+        std::vector<vm::vec2d>{{32, 32}, {64, 32}, {64, 0}},
+        // upwards and downwards, starting at a right angle
+        std::vector<vm::vec2d>{{32, 32}, {32, 64}, {64, 64}},
+        std::vector<vm::vec2d>{{32, 32}, {32, 0}, {64, 0}},
+        // flat, at a right angle
+        std::vector<vm::vec2d>{{32, 32}, {32, 64}, {32, 96}},
+        std::vector<vm::vec2d>{{32, 32}, {32, 0}, {32, -32}});
+      CAPTURE(profile);
 
-      // The patch curves away from the face, but keeps touching it at x = 32
-      const auto patch = BezierPatch{
-        3,
-        5,
-        {
-          {32, -32, 32, 9, 9},
-          {48, -32, 32, 9, 9},
-          {64, -32, 32, 9, 9},
-          {64, -32, 48, 9, 9},
-          {64, -32, 64, 9, 9},
-          {32, 0, 32, 9, 9},
-          {48, 0, 32, 9, 9},
-          {64, 0, 32, 9, 9},
-          {64, 0, 48, 9, 9},
-          {64, 0, 64, 9, 9},
-          {32, 32, 32, 9, 9},
-          {48, 32, 32, 9, 9},
-          {64, 32, 32, 9, 9},
-          {64, 32, 48, 9, 9},
-          {64, 32, 64, 9, 9},
-        },
-        "other_material"};
+      const auto patch = extrude(profile, {32, 0, -32});
+      const auto wrapped = wrapUv(face, patch);
 
       CHECK(
-        projectUv(face, patch)
-        == BezierPatch{
+        getUvCoords(wrapped)
+        == std::vector<vm::vec2d>{
+          {24, 8},
+          {40, 8},
+          {56, 8},
+          {24, 16},
+          {40, 16},
+          {56, 16},
+          {24, 24},
+          {40, 24},
+          {56, 24},
+        });
+
+      SECTION("Only changes the UV coordinates")
+      {
+        CHECK(wrapped.materialName() == patch.materialName());
+        for (size_t i = 0; i < patch.controlPoints().size(); ++i)
+        {
+          CHECK(wrapped.controlPoints()[i].xyz() == patch.controlPoints()[i].xyz());
+        }
+      }
+    }
+
+    SECTION("Patch whose last column touches the face")
+    {
+      const auto patch = extrude({{64, 64}, {64, 32}, {32, 32}}, {-32, 0, 32});
+
+      CHECK(
+        getUvCoords(wrapUv(face, patch))
+        == std::vector<vm::vec2d>{
+          {56, 24},
+          {40, 24},
+          {24, 24},
+          {56, 16},
+          {40, 16},
+          {24, 16},
+          {56, 8},
+          {40, 8},
+          {24, 8},
+        });
+    }
+
+    SECTION("Patch whose first row touches the face")
+    {
+      // The rows are at {32, 32}, {64, 32}, {64, 64}
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, -32, 32, 9, 9},
+          {32, 0, 32, 9, 9},
+          {32, 32, 32, 9, 9},
+          {64, -32, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {64, -32, 64, 9, 9},
+          {64, 0, 64, 9, 9},
+          {64, 32, 64, 9, 9},
+        },
+        "material"};
+
+      CHECK(
+        getUvCoords(wrapUv(face, patch))
+        == std::vector<vm::vec2d>{
+          {24, 24},
+          {24, 16},
+          {24, 8},
+          {40, 24},
+          {40, 16},
+          {40, 8},
+          {56, 24},
+          {56, 16},
+          {56, 8},
+        });
+    }
+
+    SECTION("Patch that bends back over the face")
+    {
+      const auto patch =
+        extrude({{32, 32}, {64, 32}, {64, 64}, {64, 96}, {32, 96}}, {32, 0, -32});
+
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(
+        std::vector(uvCoords.begin(), uvCoords.begin() + 5)
+        == std::vector<vm::vec2d>{{24, 8}, {40, 8}, {56, 8}, {72, 8}, {88, 8}});
+    }
+
+    SECTION("Patch that bends by small angles")
+    {
+      // 32 segments of length 32 that turn by 1 degree each
+      auto profile = std::vector<vm::vec2d>{{32, 32}};
+      for (size_t i = 0; i < 32; ++i)
+      {
+        const auto angle = vm::to_radians(double(i));
+        profile.push_back(
+          profile.back() + 32.0 * vm::vec2d{std::cos(angle), std::sin(angle)});
+      }
+
+      const auto uvCoords = getUvCoords(wrapUv(face, extrude(profile, {32, 0, -32})));
+      CHECK(uvCoords[0] == vm::vec2d{24, 8});
+      CHECK(vm::approx{uvCoords[32], 0.01} == vm::vec2d{24 + 32 * 16, 8});
+    }
+
+    SECTION("Patch with coinciding columns")
+    {
+      const auto patch =
+        extrude({{32, 32}, {32, 32}, {64, 32}, {64, 32}, {64, 64}}, {32, 0, -32});
+
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(
+        std::vector(uvCoords.begin(), uvCoords.begin() + 5)
+        == std::vector<vm::vec2d>{{24, 8}, {24, 8}, {40, 8}, {40, 8}, {56, 8}});
+    }
+
+    SECTION("Patch with slanted ends")
+    {
+      // The ends are slanted in the bent part only, so their edges keep their angle
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 32, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {64, 64, 64, 9, 9},
+          {32, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {64, 0, 64, 9, 9},
+          {32, -32, 32, 9, 9},
+          {64, -32, 32, 9, 9},
+          {64, -64, 64, 9, 9},
+        },
+        "material"};
+
+      CHECK(
+        getUvCoords(wrapUv(face, patch))
+        == std::vector<vm::vec2d>{
+          {24, 8},
+          {40, 8},
+          {56, 0},
+          {24, 16},
+          {40, 16},
+          {56, 16},
+          {24, 24},
+          {40, 24},
+          {56, 32},
+        });
+    }
+
+    SECTION("Patch that stands on the edge of the face and bends sideways")
+    {
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 32, 96, 9, 9},
+          {32, 0, 96, 9, 9},
+          {64, 0, 96, 9, 9},
+          {32, 32, 64, 9, 9},
+          {32, 0, 64, 9, 9},
+          {64, 0, 64, 9, 9},
+          {32, 32, 32, 9, 9},
+          {32, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+        },
+        "material"};
+
+      CHECK(
+        getUvCoords(wrapUv(face, patch))
+        == std::vector<vm::vec2d>{
+          {56, 8},
+          {56, 16},
+          {56, 24},
+          {40, 8},
+          {40, 16},
+          {40, 24},
+          {24, 8},
+          {24, 16},
+          {24, 24},
+        });
+    }
+
+    SECTION("Patch that stands on the edge of the face and bends sideways slightly")
+    {
+      // Bends by 10 degrees. All points in a row have a distance of 32.
+      const auto angle = vm::to_radians(10.0);
+      const auto x = 32 + 32 * std::sin(angle);
+      const auto y = -32 * std::cos(angle);
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 32, 96, 9, 9},
+          {32, 0, 96, 9, 9},
+          {x, y, 96, 9, 9},
+          {32, 32, 64, 9, 9},
+          {32, 0, 64, 9, 9},
+          {x, y, 64, 9, 9},
+          {32, 32, 32, 9, 9},
+          {32, 0, 32, 9, 9},
+          {x, y, 32, 9, 9},
+        },
+        "material"};
+
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(uvCoords[6] == vm::approx{vm::vec2d{24, 8}});
+      CHECK(uvCoords[7] == vm::approx{vm::vec2d{24, 16}});
+      CHECK(uvCoords[8] == vm::approx{vm::vec2d{24, 24}});
+    }
+
+    SECTION("Patch that bends in both directions")
+    {
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 32, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {64, 32, 0, 9, 9},
+          {32, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {64, 0, 0, 9, 9},
+          {32, 0, 0, 9, 9},
+          {64, 0, 0, 9, 9},
+          {64, 0, -32, 9, 9},
+        },
+        "material"};
+
+      CHECK(
+        getUvCoords(wrapUv(face, patch))
+        == std::vector<vm::vec2d>{
+          {24, 8},
+          {40, 8},
+          {56, 8},
+          {24, 16},
+          {40, 16},
+          {56, 16},
+          {24, 24},
+          {40, 24},
+          {56, 24},
+        });
+    }
+
+    SECTION("Dome whose tip touches the face")
+    {
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 0, 32, 9, 9},
+          {32, 0, 32, 9, 9},
+          {32, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {32, 32, 32, 9, 9},
+          {64, 0, 0, 9, 9},
+          {64, 32, 0, 9, 9},
+          {32, 32, 0, 9, 9},
+        },
+        "material"};
+
+      // The last column runs along the edge of the face and then bends down
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(uvCoords[2] == vm::vec2d{24, 16});
+      CHECK(uvCoords[5] == vm::vec2d{24, 8});
+      CHECK(uvCoords[8] == vm::vec2d{24, 0});
+    }
+
+    SECTION("Patch that bends in both directions and has coinciding points")
+    {
+      // The first two points in the first column coincide, so their distance comes from
+      // the second column
+      const auto patch = BezierPatch{
+        3,
+        3,
+        {
+          {32, 32, 32, 9, 9},
+          {64, 32, 32, 9, 9},
+          {64, 32, 0, 9, 9},
+          {32, 32, 32, 9, 9},
+          {64, 16, 32, 9, 9},
+          {64, 16, 0, 9, 9},
+          {32, 0, 32, 9, 9},
+          {64, 0, 32, 9, 9},
+          {48, 0, 0, 9, 9},
+        },
+        "material"};
+
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(uvCoords[0] == vm::vec2d{24, 8});
+      CHECK(uvCoords[3] == vm::vec2d{24, 12});
+      CHECK(uvCoords[6] == vm::vec2d{24, 20});
+    }
+
+    SECTION("Elbow whose inner edge is a single point")
+    {
+      // The profile at the face turns about the point {32, 32, 32} until it faces in the
+      // direction of the Y axis. All points on the inner edge coincide.
+      const auto touchingProfile = std::vector<BezierPatch::Point>{
+        {32, 32, 32, 9, 9}, {32, 0, 32, 9, 9}, {32, 0, 0, 9, 9}};
+      const auto middleProfile = std::vector<BezierPatch::Point>{
+        {32, 32, 32, 9, 9}, {64, 0, 32, 9, 9}, {64, 0, 0, 9, 9}};
+      const auto farProfile = std::vector<BezierPatch::Point>{
+        {32, 32, 32, 9, 9}, {64, 32, 32, 9, 9}, {64, 32, 0, 9, 9}};
+
+      SECTION("The last row touches the face")
+      {
+        const auto patch = BezierPatch{
           3,
-          5,
-          {
-            {32, -32, 32, 24, 24},
-            {48, -32, 32, 32, 24},
-            {64, -32, 32, 40, 24},
-            {64, -32, 48, 40, 24},
-            {64, -32, 64, 40, 24},
-            {32, 0, 32, 24, 16},
-            {48, 0, 32, 32, 16},
-            {64, 0, 32, 40, 16},
-            {64, 0, 48, 40, 16},
-            {64, 0, 64, 40, 16},
-            {32, 32, 32, 24, 8},
-            {48, 32, 32, 32, 8},
-            {64, 32, 32, 40, 8},
-            {64, 32, 48, 40, 8},
-            {64, 32, 64, 40, 8},
-          },
-          "other_material"});
+          3,
+          std::vector{farProfile, middleProfile, touchingProfile} | std::views::join
+            | kdl::ranges::to<std::vector>(),
+          "material"};
+
+        const auto uvCoords = getUvCoords(wrapUv(face, patch));
+        CHECK(
+          std::vector(uvCoords.begin() + 6, uvCoords.end())
+          == std::vector<vm::vec2d>{{24, 8}, {24, 16}, {24, 24}});
+      }
+
+      SECTION("The first row touches the face")
+      {
+        // The profiles are reversed so that the front still faces outwards
+        const auto patch = BezierPatch{
+          3,
+          3,
+          std::vector{touchingProfile, middleProfile, farProfile}
+            | std::views::transform([](const auto& profile) {
+                return std::vector(profile.rbegin(), profile.rend());
+              })
+            | std::views::join | kdl::ranges::to<std::vector>(),
+          "material"};
+
+        const auto uvCoords = getUvCoords(wrapUv(face, patch));
+        CHECK(
+          std::vector(uvCoords.begin(), uvCoords.begin() + 3)
+          == std::vector<vm::vec2d>{{24, 24}, {24, 16}, {24, 8}});
+      }
+    }
+
+    SECTION("Patch without an area")
+    {
+      const auto patch = extrude({{32, 32}, {64, 32}, {64, 64}}, {0, 0, 0});
+
+      const auto uvCoords = getUvCoords(wrapUv(face, patch));
+      CHECK(
+        std::vector(uvCoords.begin(), uvCoords.begin() + 3)
+        == std::vector<vm::vec2d>{{24, 16}, {40, 16}, {40, 16}});
+    }
+
+    SECTION("Patch that doesn't touch the face")
+    {
+      using T = std::tuple<std::vector<vm::vec2d>, std::vector<vm::vec2d>>;
+
+      const auto [profile, expectedUvCoords] = GENERATE(values<T>({
+        // parallel to the face
+        {{{32, 48}, {64, 48}, {96, 48}}, {{24, 8}, {40, 8}, {56, 8}}},
+        // at a right angle, the planes intersect at x = 48
+        {{{48, 48}, {48, 80}, {48, 112}}, {{40, 8}, {56, 8}, {72, 8}}},
+      }));
+      CAPTURE(profile);
+
+      const auto uvCoords = getUvCoords(wrapUv(face, extrude(profile, {32, 0, -32})));
+      CHECK(std::vector(uvCoords.begin(), uvCoords.begin() + 3) == expectedUvCoords);
     }
 
     SECTION("Doesn't change a patch that was created from the face")
     {
       const auto patches = createPatch(face, 3, 3);
       REQUIRE(patches.size() == 1);
-      CHECK(projectUv(face, patches.front()) == patches.front());
+      CHECK(wrapUv(face, patches.front()) == patches.front());
+    }
+
+    SECTION("From another patch")
+    {
+      SECTION("Patch that continues a bent patch")
+      {
+        // All segments have a length of 32
+        const auto profile = GENERATE(
+          std::vector<vm::vec2d>{{32, 32}, {64, 32}, {64, 64}, {64, 96}, {32, 96}},
+          std::vector<vm::vec2d>{{32, 32}, {64, 32}, {64, 0}, {64, -32}, {96, -32}},
+          std::vector<vm::vec2d>{{32, 32}, {32, 0}, {64, 0}, {64, -32}, {64, -64}});
+        CAPTURE(profile);
+
+        const auto sourceProfile = std::vector(profile.begin(), profile.begin() + 3);
+        const auto sourcePatch = wrapUv(face, extrude(sourceProfile, {32, 0, -32}));
+
+        SECTION("The first column touches the source patch")
+        {
+          const auto patch =
+            extrude(std::vector(profile.begin() + 2, profile.end()), {32, 0, -32});
+          const auto wrapped = wrapUv(sourcePatch, patch) | kdl::value();
+
+          CHECK(
+            getUvCoords(wrapped)
+            == std::vector<vm::vec2d>{
+              {56, 8},
+              {72, 8},
+              {88, 8},
+              {56, 16},
+              {72, 16},
+              {88, 16},
+              {56, 24},
+              {72, 24},
+              {88, 24},
+            });
+        }
+
+        SECTION("The last column touches the source patch")
+        {
+          const auto patch =
+            extrude(std::vector(profile.rbegin(), profile.rbegin() + 3), {-32, 0, 32});
+          const auto wrapped = wrapUv(sourcePatch, patch) | kdl::value();
+
+          CHECK(
+            getUvCoords(wrapped)
+            == std::vector<vm::vec2d>{
+              {88, 24},
+              {72, 24},
+              {56, 24},
+              {88, 16},
+              {72, 16},
+              {56, 16},
+              {88, 8},
+              {72, 8},
+              {56, 8},
+            });
+        }
+      }
+
+      SECTION("Patches that touch at a curved border")
+      {
+        // The second profile bends by 10 degrees only
+        const auto angle = vm::to_radians(10.0);
+        const auto profile = GENERATE_COPY(
+          std::vector<vm::vec2d>{{32, 32}, {64, 32}, {64, 0}},
+          std::vector<vm::vec2d>{
+            {32, 32}, {64, 32}, {64 + 32 * std::cos(angle), 32 - 32 * std::sin(angle)}});
+        CAPTURE(profile);
+
+        const auto sourcePatch = wrapUv(face, extrude(profile, {32, 0, -32}));
+
+        SECTION("The first row touches the source patch")
+        {
+          const auto patch = extrude(profile, {-32, -64, -96});
+          const auto uvCoords = getUvCoords(wrapUv(sourcePatch, patch) | kdl::value());
+          const auto expectedUvCoords = std::vector<vm::vec2d>{
+            {24, 24},
+            {40, 24},
+            {56, 24},
+            {24, 32},
+            {40, 32},
+            {56, 32},
+            {24, 40},
+            {40, 40},
+            {56, 40},
+          };
+          for (size_t i = 0; i < uvCoords.size(); ++i)
+          {
+            CAPTURE(i);
+            CHECK(uvCoords[i] == vm::approx{expectedUvCoords[i]});
+          }
+        }
+
+        SECTION("The last row touches the source patch")
+        {
+          const auto patch =
+            extrude(std::vector(profile.rbegin(), profile.rend()), {-96, -64, -32});
+          const auto uvCoords = getUvCoords(wrapUv(sourcePatch, patch) | kdl::value());
+          const auto expectedUvCoords = std::vector<vm::vec2d>{
+            {56, 40},
+            {40, 40},
+            {24, 40},
+            {56, 32},
+            {40, 32},
+            {24, 32},
+            {56, 24},
+            {40, 24},
+            {24, 24},
+          };
+          for (size_t i = 0; i < uvCoords.size(); ++i)
+          {
+            CAPTURE(i);
+            CHECK(uvCoords[i] == vm::approx{expectedUvCoords[i]});
+          }
+        }
+      }
+
+      SECTION("Patches that touch an elbow")
+      {
+        const auto straightPatch =
+          wrapUv(face, extrude({{32, 32}, {64, 32}, {64, 0}}, {32, 0, -32}));
+
+        // Turns about the Z axis at {96, -32}
+        const auto elbow = BezierPatch{
+          3,
+          3,
+          {
+            {32, -32, 32, 9, 9},
+            {64, -32, 32, 9, 9},
+            {64, -32, 0, 9, 9},
+            {32, -96, 32, 9, 9},
+            {64, -64, 32, 9, 9},
+            {64, -64, 0, 9, 9},
+            {96, -96, 32, 9, 9},
+            {96, -64, 32, 9, 9},
+            {96, -64, 0, 9, 9},
+          },
+          "material"};
+        const auto wrappedElbow = wrapUv(straightPatch, elbow) | kdl::value();
+
+        // The distances between the rows are 64, 32, and 32
+        const auto v = 24.0 + 2.0 * (128.0 / 3.0) / 4.0;
+
+        const auto elbowUvCoords = getUvCoords(wrappedElbow);
+        CHECK(elbowUvCoords[0] == vm::approx{vm::vec2d{24, 24}});
+        CHECK(elbowUvCoords[1] == vm::approx{vm::vec2d{40, 24}});
+        CHECK(elbowUvCoords[2] == vm::approx{vm::vec2d{56, 24}});
+        CHECK(elbowUvCoords[6] == vm::approx{vm::vec2d{24, v}});
+        CHECK(elbowUvCoords[7] == vm::approx{vm::vec2d{40, v}});
+        CHECK(elbowUvCoords[8] == vm::approx{vm::vec2d{56, v}});
+
+        // The scale is the same as before the elbow
+        const auto nextPatch = BezierPatch{
+          3,
+          3,
+          {
+            {96, -96, 32, 9, 9},
+            {96, -64, 32, 9, 9},
+            {96, -64, 0, 9, 9},
+            {128, -96, 32, 9, 9},
+            {128, -64, 32, 9, 9},
+            {128, -64, 0, 9, 9},
+            {160, -96, 32, 9, 9},
+            {160, -64, 32, 9, 9},
+            {160, -64, 0, 9, 9},
+          },
+          "material"};
+
+        const auto nextUvCoords =
+          getUvCoords(wrapUv(wrappedElbow, nextPatch) | kdl::value());
+        CHECK(nextUvCoords[0] == vm::approx{vm::vec2d{24, v}});
+        CHECK(nextUvCoords[1] == vm::approx{vm::vec2d{40, v}});
+        CHECK(nextUvCoords[2] == vm::approx{vm::vec2d{56, v}});
+        CHECK(nextUvCoords[6] == vm::approx{vm::vec2d{24, v + 16}});
+        CHECK(nextUvCoords[7] == vm::approx{vm::vec2d{40, v + 16}});
+        CHECK(nextUvCoords[8] == vm::approx{vm::vec2d{56, v + 16}});
+      }
+
+      SECTION("Source patch whose first columns coincide")
+      {
+        const auto sourcePatch = wrapUv(
+          face,
+          extrude({{32, 32}, {64, 32}, {64, 0}, {64, -32}, {64, -32}}, {32, 0, -32}));
+        const auto patch = extrude({{64, -32}, {64, -64}, {64, -96}}, {32, 0, -32});
+
+        const auto uvCoords = getUvCoords(wrapUv(sourcePatch, patch) | kdl::value());
+        CHECK(
+          std::vector(uvCoords.begin(), uvCoords.begin() + 3)
+          == std::vector<vm::vec2d>{{72, 8}, {88, 8}, {104, 8}});
+      }
+
+      SECTION("Source patch without a valid UV alignment")
+      {
+        const auto patch = extrude({{64, 0}, {64, -32}, {64, -64}}, {32, 0, -32});
+
+        // all UV coordinates are the same
+        CHECK(
+          wrapUv(extrude({{32, 32}, {64, 32}, {64, 0}}, {32, 0, -32}), patch).is_error());
+
+        // no area
+        CHECK(
+          wrapUv(extrude({{32, 32}, {64, 32}, {64, 0}}, {0, 0, 0}), patch).is_error());
+      }
+    }
+  }
+
+  SECTION("copyUvToFace")
+  {
+    auto material =
+      gl::Material{"material", gl::createTextureResource(gl::Texture{64, 128})};
+
+    const auto setMaterial = [&](Brush& brush) {
+      for (auto& face : brush.faces())
+      {
+        face.setMaterial(&material);
+      }
+    };
+
+    const auto getFace = [](Brush& brush, const vm::vec3d& normal) -> BrushFace& {
+      const auto faceIndex = brush.findFace(normal);
+      REQUIRE(faceIndex);
+      return brush.face(*faceIndex);
+    };
+
+    // The offsets of a face wrap around, so its UV coordinates can differ by integers
+    const auto wrapsTo = [](const vm::vec2f& lhs, const vm::vec2f& rhs) {
+      const auto delta = lhs - rhs;
+      return vm::is_zero(delta - vm::round(delta), 0.001f);
+    };
+
+    SECTION("Yields the same alignment as the face that the patch was created from")
+    {
+      const auto wrapStyle = GENERATE(WrapStyle::Projection, WrapStyle::Rotation);
+      const auto sourceNormal = GENERATE(vm::vec3d{0, 0, 1}, vm::vec3d{-1, 0, 0});
+      const auto resetToParaxial = GENERATE(true, false);
+      const auto targetNormal = GENERATE(
+        vm::vec3d{0, 0, 1},
+        vm::vec3d{0, 0, -1},
+        vm::vec3d{1, 0, 0},
+        vm::vec3d{-1, 0, 0},
+        vm::vec3d{0, 1, 0},
+        vm::vec3d{0, -1, 0});
+      CAPTURE(wrapStyle, sourceNormal, resetToParaxial, targetNormal);
+
+      const auto builder = BrushBuilder{MapFormat::Valve, vm::bbox3d{8192.0}};
+      auto brush = builder.createCube(64.0, "material") | kdl::value();
+      setMaterial(brush);
+
+      auto& sourceFace = getFace(brush, sourceNormal);
+      if (resetToParaxial)
+      {
+        sourceFace.resetUvAxesToParaxial();
+      }
+      REQUIRE(sourceFace.setUvAttributes(UvAttributes{{8, 16}, {2, 4}, 30}));
+
+      auto patch = createPatch(sourceFace, 3, 3).front();
+      patch.setMaterial(&material);
+
+      auto expectedBrush = brush;
+      auto& expectedFace = getFace(expectedBrush, targetNormal);
+      REQUIRE(expectedFace.setUvAttributes(sourceFace.uvAttributes()));
+      expectedFace.copyUvCoordSystemFromFace(
+        *sourceFace.takeUvCoordSystemSnapshot(),
+        sourceFace.uvAttributes(),
+        sourceFace.boundary(),
+        wrapStyle);
+
+      auto& face = getFace(brush, targetNormal);
+      REQUIRE(copyUvToFace(patch, face, wrapStyle));
+
+      for (const auto& position : face.vertexPositions())
+      {
+        CAPTURE(position, face.uvCoords(position), expectedFace.uvCoords(position));
+        CHECK(wrapsTo(face.uvCoords(position), expectedFace.uvCoords(position)));
+      }
+      CHECK(face.uvAttributes().scale == vm::approx{vm::vec2f{2, 4}});
+      CHECK(face.uvAttributes().rotation == vm::approx{30.0f});
+    }
+
+    SECTION("Continues a bent patch")
+    {
+      const auto mapFormat = GENERATE(MapFormat::Valve, MapFormat::Standard);
+      CAPTURE(mapFormat);
+
+      const auto builder = BrushBuilder{mapFormat, vm::bbox3d{8192.0}};
+      auto sourceBrush = builder.createCube(64.0, "material") | kdl::value();
+      setMaterial(sourceBrush);
+
+      auto& sourceFace = getFace(sourceBrush, vm::vec3d{0, 0, 1});
+      REQUIRE(sourceFace.setUvAttributes(UvAttributes{{8, 16}, {2, 4}, 0}));
+
+      // Ends at x = 64 and z = 0, facing in the direction of the X axis
+      auto patch =
+        wrapUv(sourceFace, extrude({{32, 32}, {64, 32}, {64, 0}}, {32, 0, -32}));
+      patch.setMaterial(&material);
+
+      using T = std::tuple<vm::vec2d, vm::vec3d>;
+      const auto [end, normal] = GENERATE(values<T>({
+        // continues downwards
+        {{64, -64}, {1, 0, 0}},
+        // turns by 90 degrees
+        {{128, 0}, {0, 0, 1}},
+        // turns by 45 degrees
+        {{128, -64}, {1, 0, 1}},
+      }));
+      CAPTURE(end, normal);
+
+      const auto length = vm::distance(vm::vec2d{64, 0}, end);
+      auto brush = builder.createBrush(
+                     std::vector<vm::vec3d>{
+                       {64, -32, 0},
+                       {64, 32, 0},
+                       {end.x(), -32, end.y()},
+                       {end.x(), 32, end.y()},
+                       {32, -32, -96},
+                       {32, 32, -96},
+                     },
+                     "material")
+                   | kdl::value();
+      setMaterial(brush);
+
+      auto& face = getFace(brush, vm::normalize(normal));
+      REQUIRE(copyUvToFace(patch, face, WrapStyle::Rotation));
+
+      const auto startU = 56.0;
+      const auto endU = startU + length / 2.0;
+      const auto textureSize = vm::vec2d{64, 128};
+
+      const auto expectedUvCoords = std::vector<std::tuple<vm::vec3d, vm::vec2d>>{
+        {{64, 32, 0}, {startU, 8}},
+        {{64, -32, 0}, {startU, 24}},
+        {{end.x(), 32, end.y()}, {endU, 8}},
+        {{end.x(), -32, end.y()}, {endU, 24}},
+      };
+      for (const auto& [position, expected] : expectedUvCoords)
+      {
+        CAPTURE(position, face.uvCoords(position), expected / textureSize);
+        CHECK(wrapsTo(face.uvCoords(position), vm::vec2f{expected / textureSize}));
+      }
+
+      // The face keeps the kind of UV coordinate system that the map format requires
+      CHECK(
+        face.uvCoordSystem().is<ParallelUvCoordSystem>()
+        == (mapFormat == MapFormat::Valve));
+    }
+
+    SECTION("Patch without a valid UV alignment")
+    {
+      const auto builder = BrushBuilder{MapFormat::Valve, vm::bbox3d{8192.0}};
+      auto brush = builder.createCube(64.0, "material") | kdl::value();
+
+      // all UV coordinates are the same
+      const auto patch = extrude({{32, 32}, {64, 32}, {64, 64}}, {32, 0, -32});
+      CHECK(
+        !copyUvToFace(patch, getFace(brush, vm::vec3d{0, 0, 1}), WrapStyle::Projection));
     }
   }
 }
